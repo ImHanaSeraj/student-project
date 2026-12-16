@@ -3,33 +3,41 @@ import { Menu, UserRound, X } from 'lucide-react';
 import logo from '../assets/logo.png';
 import ThemeToggle from './ThemeToggle.jsx';
 import { NAV_ITEMS, UNIVERSITY } from '../data/content.js';
-import { goToSection, navigate } from '../lib/router.js';
+import { navigate, useLocation } from '../lib/router.js';
 
 export default function Header({ page, theme, onThemeChange, onLogin }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState('home');
+  const { path, hash } = useLocation();
 
   useEffect(() => {
-    if (page !== 'home') return undefined;
-    setActive('home');
+    const hashId = hash.slice(1);
+    const validHash = NAV_ITEMS.some(({ id }) => id === hashId);
+    setActive(page === 'about' && !validHash ? 'about' : validHash ? hashId : 'home');
+
     const els = NAV_ITEMS.map((n) => document.getElementById(n.id)).filter(Boolean);
+    if (!els.length) return undefined;
+
     const io = new IntersectionObserver(
-      (entries) => entries.forEach((e) => e.isIntersecting && setActive(e.target.id)),
+      (entries) => entries.forEach((entry) => entry.isIntersecting && setActive(entry.target.id)),
       { rootMargin: '-40% 0px -55% 0px' },
     );
     els.forEach((el) => io.observe(el));
     return () => io.disconnect();
-  }, [page]);
+  }, [page, path, hash]);
 
-  const current = page === 'about' ? 'about' : active;
+  const current = active;
 
   const go = (n) => (e) => {
     e.preventDefault();
     setOpen(false);
-    if (n.to) navigate(n.to);
-    else if (page === 'about' && document.getElementById(n.id)) {
-      document.getElementById(n.id).scrollIntoView({ behavior: 'smooth', block: 'start' });
-    } else goToSection(n.id);
+    if (n.to) {
+      navigate(n.to);
+      return;
+    }
+    const sectionExists = Boolean(document.getElementById(n.id));
+    const destination = sectionExists ? window.location.pathname : '/';
+    navigate(`${destination}#${n.id}`);
   };
 
   return (
