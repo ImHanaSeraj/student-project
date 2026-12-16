@@ -9,6 +9,7 @@ import './styles/home-reference.css';
 import './styles/about-reference.css';
 import './styles/guide-reference.css';
 import './styles/contact-reference.css';
+import './styles/dashboard-reference.css';
 import App from './App.jsx';
 
 createRoot(document.getElementById('root')).render(<App />);
