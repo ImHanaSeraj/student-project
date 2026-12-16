@@ -14,9 +14,10 @@
 .about-ref-container { width: min(1140px, calc(100% - 76px)); margin-inline: auto; }
 .about-ref-hero {
   position: relative;
-  min-height: 380px;
+  min-height: 575px;
   display: flex;
   align-items: center;
+  padding: 20px 0 10px;
   overflow: hidden;
   isolation: isolate;
   color: #eff9f4;
@@ -25,14 +26,15 @@
 .about-ref-hero-image {
   position: absolute;
   z-index: 0;
-  top: 0;
-  bottom: 0;
+  top: 50%;
+  bottom: auto;
   left: 0;
   width: min(78vw, 960px);
-  height: 100%;
+  height: auto;
   max-width: none;
-  object-fit: cover;
+  object-fit: contain;
   object-position: center center;
+  transform: translateY(-50%);
   -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 78%, transparent 100%);
   mask-image: linear-gradient(90deg, #000 0%, #000 78%, transparent 100%);
 }
@@ -42,7 +44,8 @@
   display: grid;
   grid-template-columns: .78fr 1.22fr;
   align-items: center;
-  min-height: 380px;
+  width: min(1480px, calc(100% - 64px));
+  min-height: 555px;
 }
 .about-ref-hero-copy {
   grid-column: 1;
@@ -270,7 +273,7 @@
   .about-ref-hero-grid { width: calc(100% - 36px); min-height: 490px; grid-template-columns: 1fr; }
   .about-ref-hero-copy { grid-column: 1; justify-self: center; max-width: 620px; padding: 38px 0 190px; text-align: center; }
   .about-ref-hero-copy > p { margin-inline: auto; }
-  .about-ref-hero-image { top: auto; bottom: 0; left: 0; width: 100%; height: 235px; object-position: center 44%; -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 32%); mask-image: linear-gradient(180deg, transparent 0%, #000 32%); }
+  .about-ref-hero-image { top: auto; bottom: 0; left: 0; width: 100%; height: 235px; transform: none; object-fit: cover; object-position: center 44%; -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 32%); mask-image: linear-gradient(180deg, transparent 0%, #000 32%); }
   .about-ref-actions { justify-content: center; }
   .about-ref-steps { flex-wrap: wrap; justify-content: center; row-gap: 20px; }
   .about-ref-step { flex-basis: 145px; }
