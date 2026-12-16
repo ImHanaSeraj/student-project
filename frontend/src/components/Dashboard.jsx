@@ -9,7 +9,6 @@ import {
   Clock3,
   Download,
   FileText,
-  GraduationCap,
   Handshake,
   Home,
   LogOut,
@@ -86,13 +85,13 @@ export default function Dashboard({ theme, onThemeChange, onLogout }) {
         <div className="dash-brand">
           <span className="dash-brand-mark" aria-hidden="true">
             <svg className="dash-brand-seal" viewBox="0 0 100 100" fill="none">
-              <g stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M19 74C10 59 11 40 23 26M81 74c9-15 8-34-4-48" />
-                <path d="M20 67c-7 0-11-4-13-10 7 0 11 4 13 10Zm-2-12c-7-2-10-7-10-13 7 2 10 6 10 13Zm1-13c-5-4-6-10-4-15 6 4 8 9 4 15Zm8-10c-2-7 0-12 5-16 3 7 1 12-5 16Zm53 35c7 0 11-4 13-10-7 0-11 4-13 10Zm2-12c7-2 10-7 10-13-7 2-10 6-10 13Zm-1-13c5-4 6-10 4-15-6 4-8 9-4 15Zm-8-10c2-7 0-12-5-16-3 7-1 12 5 16Z" />
-                <path d="M30 72c7-5 14-5 20 1 6-6 13-6 20-1v10c-7-4-14-3-20 3-6-6-13-7-20-3V72Z" />
-                <path d="m50 12 29 14-29 14-29-14 29-14Zm-20 10v13c10 9 30 9 40 0V22M79 26v17" />
+              <g stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 82C10 65 13 43 29 25M79 82c11-17 8-39-8-57" />
+                <path d="M21 72c-7-1-12-5-14-12 8 0 13 4 15 10M18 62c-7-3-10-8-10-15 7 2 11 7 12 13M18 51c-6-4-8-10-6-16 7 4 9 9 8 15M21 41c-4-6-4-12 0-17 6 5 7 11 4 17M27 32c-2-6 0-12 5-16 4 7 2 12-3 17M79 72c7-1 12-5 14-12-8 0-13 4-15 10M82 62c7-3 10-8 10-15-7 2-11 7-12 13M82 51c6-4 8-10 6-16-7 4-9 9-8 15M79 41c4-6 4-12 0-17-6 5-7 11-4 17M73 32c2-6 0-12-5-16-4 7-2 12 3 17Z" />
+                <path d="M28 74c8-5 15-4 22 2 7-6 14-7 22-2v12c-8-4-15-3-22 3-7-6-14-7-22-3V74Z" />
+                <path d="m50 9 31 15-31 15-31-15L50 9Zm-21 22v6c11 8 31 8 42 0v-6M81 24v20" />
               </g>
-              <circle cx="79" cy="45" r="2.4" fill="currentColor" />
+              <circle cx="81" cy="45" r="2.8" fill="currentColor" />
             </svg>
           </span>
           <strong>سامانه مدیریت</strong>
