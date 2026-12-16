@@ -14,7 +14,7 @@
 .about-ref-container { width: min(1140px, calc(100% - 76px)); margin-inline: auto; }
 .about-ref-hero {
   position: relative;
-  aspect-ratio: 7 / 3;
+  min-height: 575px;
   display: flex;
   align-items: center;
   padding: 20px 0 10px;
@@ -26,19 +26,22 @@
 .about-ref-hero-image {
   position: absolute;
   z-index: 0;
-  inset: 0;
-  display: block;
-  width: 100%;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: min(80vw, 1180px);
   height: 100%;
   max-width: none;
-  object-fit: cover;
-  object-position: center;
+  object-fit: contain;
+  object-position: left center;
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 58%, transparent 88%);
+  mask-image: linear-gradient(90deg, #000 0%, #000 58%, transparent 88%);
 }
 .about-ref-hero-grid {
   position: relative;
   z-index: 2;
   display: grid;
-  grid-template-columns: .78fr 1.22fr;
+  grid-template-columns: .7fr 1.3fr;
   align-items: center;
   width: min(1480px, calc(100% - 64px));
   min-height: 0;
@@ -249,7 +252,7 @@
   z-index: 1;
   inset: 0;
   pointer-events: none;
-  background: linear-gradient(90deg, transparent 0%, transparent 48%, rgba(241, 248, 244, .88) 56%, #f1f8f4 62%);
+  background: linear-gradient(90deg, transparent 0%, transparent 58%, rgba(241, 248, 244, .82) 70%, #f1f8f4 80%);
 }
 :root[data-theme='light'] .about-ref-hero h1 { color: #112e26; }
 :root[data-theme='light'] .about-ref-hero h1 span { color: #0e8f66; }
@@ -264,12 +267,12 @@
   .about-ref-container { width: calc(100% - 48px); }
   .about-ref-feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .about-ref-panel-grid { grid-template-columns: 1fr; }
-  .about-ref-hero { aspect-ratio: auto; flex-direction: column; align-items: stretch; padding: 0; }
+  .about-ref-hero { min-height: 0; aspect-ratio: auto; flex-direction: column; align-items: stretch; padding: 0; }
   :root[data-theme='light'] .about-ref-hero::before { content: none; }
   .about-ref-hero-grid { order: 1; width: calc(100% - 36px); min-height: 0; grid-template-columns: 1fr; }
   .about-ref-hero-copy { justify-self: center; max-width: 620px; padding: 38px 0 20px; text-align: center; }
   .about-ref-hero-copy > p { margin-inline: auto; }
-  .about-ref-hero-image { position: relative; inset: auto; order: 2; width: 100%; height: auto; object-fit: contain; object-position: center; }
+  .about-ref-hero-image { position: relative; inset: auto; order: 2; width: 100%; height: auto; object-fit: contain; object-position: center; -webkit-mask-image: none; mask-image: none; }
   .about-ref-actions { justify-content: center; }
 }
 @media (max-width: 820px) {
