@@ -11,6 +11,7 @@ import './styles/guide-reference.css';
 import './styles/contact-reference.css';
 import './styles/dashboard-reference.css';
 import './styles/sidebar-logout.css';
+import './styles/sidebar-compact.css';
 import App from './App.jsx';
 
 createRoot(document.getElementById('root')).render(<App />);
