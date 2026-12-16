@@ -7,9 +7,8 @@
 .about-guide-container { width: min(1180px, calc(100% - 42px)); margin-inline: auto; }
 .about-guide-hero {
   position: relative;
+  height: 300px;
   min-height: 300px;
-  display: flex;
-  align-items: center;
   overflow: hidden;
   isolation: isolate;
   border-bottom: 1px solid rgba(66, 218, 199, .3);
@@ -21,7 +20,7 @@
   top: 0;
   bottom: 0;
   left: 0;
-  width: min(58%, 660px);
+  width: min(56%, 684px);
   height: 100%;
   max-width: none;
   object-fit: cover;
@@ -30,11 +29,14 @@
   mask-image: linear-gradient(90deg, #000 0%, #000 80%, transparent 100%);
 }
 .about-guide-hero-copy {
-  position: relative;
+  position: absolute;
   z-index: 1;
-  width: 52%;
-  margin-inline-start: auto;
-  padding: 28px 18px 30px 10px;
+  top: 50%;
+  right: 2%;
+  width: min(41%, 510px);
+  margin: 0;
+  padding: 0 8px;
+  transform: translateY(-50%);
   text-align: right;
 }
 .about-guide-hero-copy h2 {
@@ -228,11 +230,24 @@
   .about-guide-step-grid p { font-size: .62rem; }
   .about-guide-support > img { flex-basis: 36%; width: 36%; }
 }
+@media (max-width: 900px) {
+  .about-guide-hero { height: auto; min-height: 0; display: flex; flex-direction: column; }
+  .about-guide-hero > img {
+    position: relative;
+    top: auto;
+    bottom: auto;
+    left: auto;
+    width: 100%;
+    height: auto;
+    max-width: 100%;
+    object-fit: contain;
+    -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 86%, transparent 100%);
+    mask-image: linear-gradient(180deg, #000 0%, #000 86%, transparent 100%);
+  }
+  .about-guide-hero-copy { position: relative; top: auto; right: auto; transform: none; width: 100%; max-width: none; padding: 10px 20px 24px; }
+}
 @media (max-width: 760px) {
   .about-guide-container { width: calc(100% - 32px); }
-  .about-guide-hero { min-height: 320px; }
-  .about-guide-hero > img { width: 100%; opacity: .58; -webkit-mask-image: linear-gradient(90deg, #000 0%, rgba(0,0,0,.5) 48%, transparent 100%); mask-image: linear-gradient(90deg, #000 0%, rgba(0,0,0,.5) 48%, transparent 100%); }
-  .about-guide-hero-copy { width: 100%; padding: 28px 18px; position: relative; }
   .about-guide-role-grid { grid-template-columns: 1fr; }
   .about-guide-role { min-height: 118px; }
   .about-guide-role > img { flex-basis: 105px; width: 105px; height: 100px; }

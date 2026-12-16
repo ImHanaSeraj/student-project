@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { ABOUT_FEATURES, FAQ } from '../data/content.js';
 import aboutArtwork from '../assets/about-hero-art.png';
-import guideHeroArtwork from '../assets/guide-hero-art.jpg';
+import guideHeroArtwork from '../assets/guide-hero-art.png';
 import guideStepArtwork from '../assets/guide-step-art.jpg';
 import guideSupportArtwork from '../assets/guide-support-art.jpg';
 import studentGuideArtwork from '../assets/guide-role-student.jpg';
