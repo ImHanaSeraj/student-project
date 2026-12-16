@@ -1,10 +1,9 @@
-import { ShieldCheck, Clock, FileText, Headset, FilePlus2, ClipboardCheck, UserCheck, BadgeCheck, Bell, Users } from 'lucide-react';
+import { ShieldCheck, Clock, FileText, Headset, FilePlus2, ClipboardCheck, UserCheck, BadgeCheck, Bell } from 'lucide-react';
 
 export const NAV_ITEMS = [
   { id: 'home', label: 'خانه' },
   { id: 'about', label: 'معرفی سامانه', to: '/about' },
-  { id: 'steps', label: 'مراحل بررسی' },
-  { id: 'guide', label: 'راهنما' },
+  { id: 'guide', label: 'راهنما', to: '/about#guide' },
   { id: 'faq', label: 'پرسش‌های متداول' },
   { id: 'contact', label: 'تماس با ما' },
 ];
@@ -46,12 +45,3 @@ export const ABOUT_FEATURES = [
   { icon: Bell, title: 'اطلاع‌رسانی هوشمند', text: 'از آخرین تغییرات و نتایج بررسی مطلع شوید.' },
   { icon: ClipboardCheck, title: 'تاریخچه کامل', text: 'تمام مراحل بررسی و تاریخچه درخواست را ببینید.' },
 ];
-
-export const ABOUT_STEPS = [
-  { icon: FilePlus2, title: 'ثبت درخواست', by: 'توسط دانشجو' },
-  { icon: Users, title: 'بررسی', by: 'توسط استاد راهنما' },
-  { icon: Users, title: 'بررسی', by: 'توسط مدیر گروه' },
-  { icon: BadgeCheck, title: 'تأیید نهایی', by: '' },
-];
-
-export const WHY_POINTS = ['صرفه‌جویی در زمان', 'افزایش شفافیت', 'دسترسی آسان', 'امنیت بالا'];
