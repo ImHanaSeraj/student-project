@@ -3,6 +3,7 @@ import { ShieldCheck, Clock, FileText, Headset, FilePlus2, ClipboardCheck, UserC
 export const NAV_ITEMS = [
   { id: 'home', label: 'خانه' },
   { id: 'about', label: 'معرفی سامانه', to: '/about' },
+  { id: 'steps', label: 'مراحل بررسی' },
   { id: 'guide', label: 'راهنما' },
   { id: 'faq', label: 'پرسش‌های متداول' },
   { id: 'contact', label: 'تماس با ما' },

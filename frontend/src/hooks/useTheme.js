@@ -9,7 +9,7 @@ function getInitialTheme() {
   } catch {
     /* ignore */
   }
-  return window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  return 'dark';
 }
 
 export default function useTheme() {
