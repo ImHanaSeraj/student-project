@@ -41,7 +41,7 @@
 }
 .about-guide-hero-copy h2 {
   color: #a6f1c7;
-  font-size: clamp(2rem, 3.7vw, 3.1rem);
+  font-size: clamp(1.8rem, 3.2vw, 2.8rem);
   font-weight: 800;
   line-height: 1.4;
   text-shadow: 0 0 28px rgba(39, 228, 186, .2);
@@ -266,7 +266,7 @@
 }
 @media (max-width: 480px) {
   .about-guide-container { width: calc(100% - 24px); }
-  .about-guide-hero-copy h2 { font-size: 1.8rem; }
+  .about-guide-hero-copy h2 { font-size: 1.6rem; }
   .about-guide-hero-search { gap: 6px; }
   .about-guide-search button { min-width: 64px; }
   .about-guide-role > img { flex-basis: 90px; width: 90px; height: 90px; }
