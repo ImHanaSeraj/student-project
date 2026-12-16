@@ -34,11 +34,10 @@
   min-height: 575px;
   background-color: #03251f;
   background-image:
-    radial-gradient(70% 85% at 4% 42%, rgba(23, 148, 120, .18), transparent 70%),
-    linear-gradient(110deg, rgba(5, 44, 38, .08) 0%, rgba(3, 37, 31, .56) 61%, #03271f 100%),
+    linear-gradient(90deg, transparent 0%, transparent 44%, rgba(3, 37, 31, .12) 50%, rgba(3, 37, 31, .44) 57%, #03271f 68%),
     url('../assets/home-hero-art.jpg');
-  background-size: cover, cover, auto 100%;
-  background-position: center, center, calc(0% - 24px) center;
+  background-size: cover, auto 100%;
+  background-position: center, calc(0% - 24px) center;
   background-repeat: no-repeat;
 }
 .hero::before {
@@ -129,11 +128,10 @@
   .hero {
     padding: 22px 0 20px;
     background-image:
-      radial-gradient(70% 85% at 4% 42%, rgba(23, 148, 120, .23), transparent 70%),
-      linear-gradient(110deg, rgba(5, 44, 38, .1) 0%, rgba(3, 37, 31, .58) 61%, #03271f 100%),
+      linear-gradient(90deg, transparent 0%, transparent 44%, rgba(3, 37, 31, .12) 50%, rgba(3, 37, 31, .44) 57%, #03271f 68%),
       url('../assets/home-hero-art.jpg');
-    background-size: cover, cover, auto 70%;
-    background-position: center, center, left bottom;
+    background-size: cover, auto 70%;
+    background-position: center, left bottom;
   }
   .hero-grid { grid-template-columns: 1fr; min-height: 0; text-align: center; }
   .hero-text { align-items: center; text-align: center; padding: 25px 0 0; }
@@ -151,8 +149,8 @@
   .hero {
     min-height: 0;
     padding-top: 12px;
-    background-size: cover, cover, 100% auto;
-    background-position: center, center, left bottom;
+    background-size: cover, 100% auto;
+    background-position: center, left bottom;
   }
   .hero h1 { font-size: clamp(1.8rem, 8vw, 2.45rem); line-height: 1.5; }
   .hero .lead { font-size: .98rem; }
