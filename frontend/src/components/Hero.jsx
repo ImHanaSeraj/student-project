@@ -1,6 +1,6 @@
 import React from 'react';
 import { GraduationCap, PenLine, Search } from 'lucide-react';
-import heroArt from '../assets/home-hero-art.jpg';
+import heroArt from '../assets/home-hero-neon.png';
 
 export default function Hero({ onRegister, onTrack }) {
   return (
