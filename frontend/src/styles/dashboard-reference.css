@@ -98,8 +98,8 @@
 .dashboard-shell .dash-content { width: 100%; max-width: none; margin: 0; padding: 14px clamp(18px, 2vw, 30px) 18px; direction: rtl; }
 .dashboard-shell .dash-banner {
   position: relative;
-  min-height: 210px;
-  height: 210px;
+  min-height: 260px;
+  height: 260px;
   display: block;
   overflow: hidden;
   padding: 0;
@@ -109,7 +109,7 @@
   background: #e8f4ea;
 }
 .dashboard-shell .dash-banner::after { content: ''; position: absolute; z-index: 1; inset: 0; pointer-events: none; background: linear-gradient(90deg, #e8f4ea 0%, rgba(232, 244, 234, .98) 35%, rgba(232, 244, 234, .18) 68%, transparent 100%); }
-.dashboard-shell .dash-banner-art { position: absolute; z-index: 0; top: 0; right: 0; width: 64%; height: 100%; max-width: none; object-fit: cover; object-position: right center; }
+.dashboard-shell .dash-banner-art { position: absolute; z-index: 0; top: 0; right: 0; width: min(74%, 850px); height: 100%; max-width: none; object-fit: contain; object-position: right center; }
 .dashboard-shell .dash-banner-copy { position: absolute; z-index: 2; top: 0; left: 0; width: 57%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px 28px; text-align: center; }
 .dashboard-shell .dash-banner h1 { max-width: 100%; margin: 0; color: #101c16; font-size: clamp(1.45rem, 2.1vw, 2.12rem); font-weight: 850; line-height: 1.45; }
 .dashboard-shell .dash-banner p { max-width: 570px; margin: 9px 0 0; color: #35574a; font-size: .93rem; line-height: 1.8; }
@@ -243,13 +243,13 @@
   .dashboard-shell .dash-user > svg { display: none; }
   .dashboard-shell .dash-icon-btn { width: 36px; height: 36px; }
   .dashboard-shell .dash-content { padding: 10px 11px 15px; }
-  .dashboard-shell .dash-banner { height: 180px; min-height: 180px; }
-  .dashboard-shell .dash-banner-art { width: 70%; opacity: .78; }
-  .dashboard-shell .dash-banner-copy { width: 67%; padding: 14px 10px; }
+  .dashboard-shell .dash-banner { height: 270px; min-height: 270px; }
+  .dashboard-shell .dash-banner-art { top: auto; bottom: 0; width: 100%; height: 112px; opacity: .9; object-fit: contain; object-position: right bottom; }
+  .dashboard-shell .dash-banner-copy { top: 0; left: 0; width: 100%; height: auto; padding: 17px 12px; }
   .dashboard-shell .dash-banner h1 { font-size: 1.12rem; }
   .dashboard-shell .dash-banner p { margin-top: 6px; font-size: .72rem; }
-  .dashboard-shell .dash-banner::after { background: linear-gradient(90deg, #e8f4ea 0%, rgba(232, 244, 234, .96) 42%, rgba(232, 244, 234, .45) 72%, transparent 100%); }
-  :root[data-theme='dark'] .dashboard-shell .dash-banner::after { background: linear-gradient(90deg, #1a3025 0%, rgba(26, 48, 37, .96) 42%, rgba(26, 48, 37, .45) 72%, transparent 100%); }
+  .dashboard-shell .dash-banner::after { background: linear-gradient(180deg, #e8f4ea 0%, rgba(232, 244, 234, .97) 43%, rgba(232, 244, 234, .3) 73%, transparent 100%); }
+  :root[data-theme='dark'] .dashboard-shell .dash-banner::after { background: linear-gradient(180deg, #1a3025 0%, rgba(26, 48, 37, .97) 43%, rgba(26, 48, 37, .3) 73%, transparent 100%); }
   .dashboard-shell .workflow-grid { grid-template-columns: 1fr; row-gap: 40px; }
   .dashboard-shell .workflow-card { min-height: 230px; padding-inline: 20px; }
   .dashboard-shell .dash-bottom-grid { margin-top: 20px; }
