@@ -1,0 +1,88 @@
+* {
+  box-sizing: border-box;
+}
+
+:root {
+  font-family: Tahoma, Arial, sans-serif;
+  color: #172033;
+  background: #f4f7fb;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+}
+
+.app-shell {
+  min-height: 100vh;
+}
+
+.site-header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 22px 28px;
+  background: #ffffff;
+  border-bottom: 1px solid #e4eaf2;
+  box-shadow: 0 4px 18px rgba(20, 48, 85, 0.06);
+}
+
+.university-logo {
+  display: block;
+  width: 76px;
+  height: auto;
+  max-height: 112px;
+  object-fit: contain;
+}
+
+.site-heading {
+  text-align: right;
+}
+
+.site-heading h1 {
+  margin: 0 0 7px;
+  color: #0755a2;
+  font-size: clamp(20px, 3vw, 28px);
+  font-weight: 800;
+}
+
+.site-heading p {
+  margin: 0;
+  color: #66758a;
+  font-size: 14px;
+}
+
+.welcome {
+  width: min(920px, calc(100% - 32px));
+  margin: 54px auto;
+  padding: 42px 24px;
+  text-align: center;
+  background: #ffffff;
+  border: 1px solid #e5ebf3;
+  border-radius: 18px;
+  box-shadow: 0 12px 36px rgba(20, 48, 85, 0.06);
+}
+
+.welcome h2 {
+  margin: 0 0 12px;
+  color: #173b67;
+}
+
+.welcome p {
+  margin: 0;
+  color: #64748b;
+  line-height: 1.9;
+}
+
+@media (max-width: 520px) {
+  .site-header {
+    gap: 12px;
+    padding: 16px;
+  }
+
+  .university-logo {
+    width: 62px;
+  }
+}
