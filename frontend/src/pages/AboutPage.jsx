@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { BookOpen, ChevronDown, ChevronLeft, CircleHelp, GraduationCap, PenLine, Search } from 'lucide-react';
 import { ABOUT_FEATURES, ABOUT_STEPS, FAQ } from '../data/content.js';
-import heroArtwork from '../assets/about-hero-art.jpg';
+import heroArtwork from '../assets/about-hero-art.png';
 import guideArtwork from '../assets/about-guide-art.jpg';
 
 const GUIDE_STEPS = [
