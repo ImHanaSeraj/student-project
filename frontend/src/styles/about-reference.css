@@ -41,7 +41,7 @@
   z-index: 1;
   inset: 0;
   pointer-events: none;
-  background: linear-gradient(90deg, rgba(3, 45, 39, 0) 0%, rgba(3, 45, 39, .04) 43%, rgba(3, 45, 39, .68) 66%, #032c27 84%);
+  background: linear-gradient(90deg, rgba(3, 45, 39, 0) 0%, rgba(3, 45, 39, 0) 48%, rgba(3, 45, 39, .9) 56%, #032c27 62%);
 }
 .about-ref-hero-grid {
   position: relative;
@@ -253,7 +253,7 @@
   background: linear-gradient(110deg, #eaf5ee 0%, #e4f1e9 60%, #f1f8f4 100%);
 }
 :root[data-theme='light'] .about-ref-hero::before {
-  background: linear-gradient(90deg, rgba(234, 245, 238, 0) 0%, rgba(234, 245, 238, .04) 43%, rgba(234, 245, 238, .78) 66%, #f1f8f4 84%);
+  background: linear-gradient(90deg, rgba(234, 245, 238, 0) 0%, rgba(234, 245, 238, 0) 48%, rgba(234, 245, 238, .92) 56%, #f1f8f4 62%);
 }
 :root[data-theme='light'] .about-ref-hero-image { filter: brightness(1.04) saturate(1.02); }
 :root[data-theme='light'] .about-ref-hero h1 { color: #112e26; }
