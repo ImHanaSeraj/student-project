@@ -1,95 +1,105 @@
-import React from 'react';
-import { ChevronLeft, CircleCheck } from 'lucide-react';
-import AboutIllustration from '../components/AboutIllustration.jsx';
-import WhyIllustration from '../components/WhyIllustration.jsx';
-import { ABOUT_FEATURES, ABOUT_STEPS, WHY_POINTS } from '../data/content.js';
+import React, { useState } from 'react';
+import { BookOpen, ChevronDown, ChevronLeft, CircleHelp, GraduationCap, PenLine, Search } from 'lucide-react';
+import { ABOUT_FEATURES, ABOUT_STEPS, FAQ } from '../data/content.js';
+import heroArtwork from '../assets/about-hero-art.jpg';
+import guideArtwork from '../assets/about-guide-art.jpg';
 
-function Wave() {
-  return (
-    <svg className="about-wave" viewBox="0 0 1440 120" preserveAspectRatio="none" aria-hidden="true">
-      <path d="M0 70 C 240 10 420 20 700 62 C 980 104 1180 90 1440 30 V120 H0 Z" fill="#2fbf90" opacity="0.35" />
-      <path d="M0 90 C 260 40 480 50 740 84 C 1000 118 1200 104 1440 56 V120 H0 Z" fill="var(--bg)" />
-    </svg>
-  );
-}
+const GUIDE_STEPS = [
+  'ابتدا به سامانه وارد شوید.',
+  'درخواست پروپوزال خود را ثبت کنید.',
+  'وضعیت درخواست را از داشبورد پیگیری نمایید.',
+];
 
-export default function AboutPage() {
+export default function AboutPage({ onRegister, onTrack }) {
+  const [openFaq, setOpenFaq] = useState(-1);
+
   return (
-    <div className="about">
-      <section className="about-hero" aria-labelledby="about-title">
-        <div className="container about-hero-grid">
-          <div className="about-hero-text">
-            <span className="chip about-chip">معرفی سامانه</span>
+    <div className="about-reference">
+      <section className="about-ref-hero" aria-labelledby="about-title">
+        <img className="about-ref-hero-image" src={heroArtwork} alt="ساختمان دانشگاه، کتاب‌ها و برگه تأیید پروپوزال" />
+        <div className="about-ref-container about-ref-hero-grid">
+          <div className="about-ref-hero-copy">
+            <span className="about-ref-chip"><GraduationCap size={18} /> سامانه دانشگاهی</span>
             <h1 id="about-title">
               سامانه مدیریت و پیگیری
-              <span className="accent">تأییدیه پروپوزال دانشکده</span>
+              <span>تأییدیه پروپوزال دانشکده</span>
             </h1>
-            <p>
-              سامانه مدیریت و پیگیری تأییدیه پروپوزال، بستری هوشمند برای ثبت، بررسی و پیگیری وضعیت پروپوزال‌های
-              دانشجویان است. این سامانه با هدف تسهیل فرآیند اداری و افزایش شفافیت در روند بررسی طراحی شده است.
-            </p>
-          </div>
-          <div className="about-hero-visual">
-            <AboutIllustration />
+            <p>با این سامانه، به‌راحتی پروپوزال خود را ثبت کرده و وضعیت بررسی آن را پیگیری کنید.</p>
+            <div className="about-ref-actions">
+              <button className="about-ref-button primary" onClick={onRegister}><PenLine size={19} /> ثبت درخواست</button>
+              <button className="about-ref-button outline" onClick={onTrack}><Search size={19} /> پیگیری پروپوزال</button>
+            </div>
           </div>
         </div>
-        <Wave />
       </section>
 
-      <section className="about-section" aria-labelledby="about-features">
-        <div className="container">
-          <h2 id="about-features" className="about-title"><span>قابلیت‌های سامانه</span></h2>
-          <ul className="about-features">
+      <section className="about-ref-features" aria-label="قابلیت‌های سامانه">
+        <div className="about-ref-container">
+          <ul className="about-ref-feature-grid">
             {ABOUT_FEATURES.map(({ icon: Icon, title, text }) => (
-              <li key={title} className="about-feature">
-                <span className="about-feature-icon"><Icon size={28} /></span>
-                <div>
-                  <h3>{title}</h3>
-                  <p>{text}</p>
-                </div>
+              <li className="about-ref-feature" key={title}>
+                <span className="about-ref-feature-icon"><Icon size={28} /></span>
+                <div><h2>{title}</h2><p>{text}</p></div>
               </li>
             ))}
           </ul>
         </div>
       </section>
 
-      <section className="about-section" aria-labelledby="about-steps">
-        <div className="container">
-          <h2 id="about-steps" className="about-title"><span>مراحل ثبت تا تأیید پروپوزال</span></h2>
-          <ol className="about-steps">
-            {ABOUT_STEPS.map(({ icon: Icon, title, by }, i) => (
+      <section className="about-ref-process" aria-labelledby="about-process-title">
+        <div className="about-ref-container">
+          <h2 className="about-ref-section-title" id="about-process-title">مراحل ثبت تا تأیید پروپوزال</h2>
+          <ol className="about-ref-steps">
+            {ABOUT_STEPS.map(({ icon: Icon, title, by }, index) => (
               <React.Fragment key={`${title}-${by}`}>
-                <li className="about-step">
-                  <span className="about-step-node"><Icon size={30} /></span>
-                  <span className="about-step-label">
-                    {title}
-                    {by && <small>{by}</small>}
-                  </span>
+                <li className="about-ref-step">
+                  <div className="about-ref-step-icon">
+                    <span>{(index + 1).toLocaleString('fa-IR')}</span>
+                    <Icon size={30} />
+                  </div>
+                  <strong>{title}</strong>
+                  {by && <small>{by}</small>}
                 </li>
-                {i < ABOUT_STEPS.length - 1 && (
-                  <li className="about-step-link" aria-hidden="true"><ChevronLeft size={22} /></li>
-                )}
+                {index < ABOUT_STEPS.length - 1 && <li className="about-ref-step-connector" aria-hidden="true"><ChevronLeft size={19} /></li>}
               </React.Fragment>
             ))}
           </ol>
         </div>
       </section>
 
-      <section className="container about-why-wrap" aria-labelledby="about-why">
-        <div className="about-why">
-          <div className="about-why-text">
-            <h2 id="about-why">چرا از این سامانه استفاده کنیم؟</h2>
-            <p>
-              این سامانه با بهره‌گیری از فناوری‌های نوین، فرآیند تأیید پروپوزال را سریع‌تر، شفاف‌تر و مطمئن‌تر
-              می‌کند و به شما کمک می‌کند در هر مرحله، از وضعیت درخواست خود مطلع باشید.
-            </p>
-            <ul className="about-why-points">
-              {WHY_POINTS.map((p) => (
-                <li key={p}><CircleCheck size={22} /> {p}</li>
-              ))}
-            </ul>
-          </div>
-          <WhyIllustration />
+      <section className="about-ref-panels" aria-label="راهنما و پرسش‌های متداول">
+        <div className="about-ref-container about-ref-panel-grid">
+          <section className="about-ref-panel about-ref-faq" id="faq" aria-labelledby="about-faq-title">
+            <header className="about-ref-panel-heading"><h2 id="about-faq-title">پرسش‌های متداول</h2><CircleHelp size={24} /></header>
+            <div className="about-ref-faq-list">
+              {FAQ.map(({ q, a }, index) => {
+                const isOpen = openFaq === index;
+                return (
+                  <div className={`about-ref-faq-item ${isOpen ? 'expanded' : ''}`} key={q}>
+                    <button aria-expanded={isOpen} onClick={() => setOpenFaq(isOpen ? -1 : index)}>
+                      <ChevronDown size={17} /> <span>{q}</span>
+                    </button>
+                    {isOpen && <p>{a}</p>}
+                  </div>
+                );
+              })}
+            </div>
+            <a className="about-ref-more" href="/#faq">مشاهده همه سوالات <ChevronLeft size={16} /></a>
+          </section>
+
+          <section className="about-ref-panel about-ref-guide" id="guide" aria-labelledby="about-guide-title">
+            <header className="about-ref-panel-heading"><h2 id="about-guide-title">راهنمای استفاده از سامانه</h2><BookOpen size={24} /></header>
+            <div className="about-ref-guide-body">
+              <img className="about-ref-guide-art" src={guideArtwork} alt="نمایی از راهنمای سامانه روی لپ‌تاپ" />
+              <div className="about-ref-guide-copy">
+                <p>برای استفاده بهینه از سامانه، مراحل زیر را دنبال کنید:</p>
+                <ol>
+                  {GUIDE_STEPS.map((step, index) => <li key={step}><span>{(index + 1).toLocaleString('fa-IR')}</span>{step}</li>)}
+                </ol>
+                <a className="about-ref-more" href="/#guide"><ChevronLeft size={16} /> مشاهده راهنما</a>
+              </div>
+            </div>
+          </section>
         </div>
       </section>
     </div>

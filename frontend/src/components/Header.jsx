@@ -31,7 +31,7 @@ export default function Header({ page, theme, onThemeChange, onLogin }) {
   };
 
   return (
-    <header className="header">
+    <header className={`header ${page === 'about' ? 'about-header' : ''}`}>
       <div className="container header-inner">
         <a className="brand" href="/" onClick={go({ id: 'home' })}>
           <span className="brand-logo"><img src={logo} alt={`لوگوی ${UNIVERSITY}`} /></span>

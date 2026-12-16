@@ -1,4 +1,4 @@
-import { ShieldCheck, Clock, FileText, Headset, FilePlus2, ClipboardCheck, UserCheck, BadgeCheck, Layers, Palette, Bell, Settings, Users } from 'lucide-react';
+import { ShieldCheck, Clock, FileText, Headset, FilePlus2, ClipboardCheck, UserCheck, BadgeCheck, Bell, Users } from 'lucide-react';
 
 export const NAV_ITEMS = [
   { id: 'home', label: 'خانه' },
@@ -37,16 +37,14 @@ export const FAQ = [
   { q: 'اگر پروپوزال نیاز به اصلاح داشته باشد چه کنم؟', a: 'نظر داوران در سامانه نمایش داده می‌شود. پس از اعمال اصلاحات، می‌توانید نسخه‌ی جدید را ارسال کنید.' },
 ];
 
-export const UNIVERSITY = 'دانشگاه ملی مهارت';
+export const UNIVERSITY = 'دانشکده ملی مهارت';
 
 /* ===== صفحه‌ی معرفی سامانه ===== */
 export const ABOUT_FEATURES = [
-  { icon: FilePlus2, title: 'ثبت آسان درخواست', text: 'ثبت سریع و آسان پروپوزال با امکانات پیشرفته' },
-  { icon: Layers, title: 'روند شفاف بررسی', text: 'مشاهده مراحل بررسی توسط اساتید و مدیران' },
-  { icon: Clock, title: 'پیگیری آنلاین وضعیت', text: 'مشاهده لحظه‌ای وضعیت درخواست و اطلاع از آخرین تغییرات' },
-  { icon: Palette, title: 'رابط کاربری مدرن', text: 'طراحی زیبا و کاربرپسند با دو حالت روشن و تاریک' },
-  { icon: Bell, title: 'اطلاع‌رسانی هوشمند', text: 'دریافت اعلان‌ها و پیام‌های مهم از طریق پنل کاربری' },
-  { icon: Settings, title: 'مدیریت حرفه‌ای', text: 'مدیریت کاربران، دسترسی‌ها و گزارش‌های مدیریتی' },
+  { icon: ShieldCheck, title: 'امنیت بالا', text: 'اطلاعات شما با بالاترین استانداردهای امنیتی محافظت می‌شود.' },
+  { icon: Clock, title: 'پیگیری آسان', text: 'در هر زمان، وضعیت درخواست خود را مشاهده کنید.' },
+  { icon: Bell, title: 'اطلاع‌رسانی هوشمند', text: 'از آخرین تغییرات و نتایج بررسی مطلع شوید.' },
+  { icon: ClipboardCheck, title: 'تاریخچه کامل', text: 'تمام مراحل بررسی و تاریخچه درخواست را ببینید.' },
 ];
 
 export const ABOUT_STEPS = [

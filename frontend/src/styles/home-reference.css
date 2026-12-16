@@ -63,11 +63,11 @@
 }
 .hero-grid {
   width: min(1480px, calc(100% - 64px));
-  grid-template-columns: 1fr 1.02fr;
+  grid-template-columns: .88fr 1.12fr;
   gap: clamp(28px, 4vw, 72px);
   min-height: 555px;
 }
-.hero-text { text-align: right; align-items: flex-start; padding: 12px 0 28px; }
+.hero-text { text-align: right; align-items: flex-start; padding: 12px 0 28px; padding-left: clamp(16px, 2vw, 32px); }
 .hero .chip {
   color: #eefaf5;
   border: 1px solid rgba(129, 220, 185, .12);
