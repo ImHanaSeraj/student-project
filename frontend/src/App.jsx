@@ -6,6 +6,7 @@ import LoginForm from './components/LoginForm.jsx';
 import TrackForm from './components/TrackForm.jsx';
 import HomePage from './pages/HomePage.jsx';
 import AboutPage from './pages/AboutPage.jsx';
+import ContactPage from './pages/ContactPage.jsx';
 import Dashboard from './components/Dashboard.jsx';
 import useTheme from './hooks/useTheme.js';
 import { useLocation } from './lib/router.js';
@@ -16,7 +17,7 @@ export default function App() {
   const [modal, setModal] = useState(null);
   const [signedIn, setSignedIn] = useState(false);
   const close = useCallback(() => setModal(null), []);
-  const page = path === '/about' ? 'about' : 'home';
+  const page = path === '/about' ? 'about' : path === '/contact' ? 'contact' : 'home';
 
   useEffect(() => {
     if (signedIn) return;
@@ -36,9 +37,9 @@ export default function App() {
       <a className="skip-link" href="#main">پرش به محتوای اصلی</a>
       <Header page={page} theme={theme} onThemeChange={setTheme} onLogin={() => setModal('login')} />
       <main id="main" tabIndex={-1}>
-        {page === 'about' ? <AboutPage {...open} /> : <HomePage {...open} />}
+        {page === 'about' ? <AboutPage {...open} /> : page === 'contact' ? <ContactPage /> : <HomePage {...open} />}
       </main>
-      <Footer />
+      {page === 'contact' ? null : <Footer />}
       <Modal open={modal === 'login'} title="ورود به سامانه" onClose={close}>
         <LoginForm onDone={() => { close(); setSignedIn(true); }} />
       </Modal>

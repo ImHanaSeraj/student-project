@@ -5,7 +5,7 @@ export const NAV_ITEMS = [
   { id: 'about', label: 'معرفی سامانه', to: '/about' },
   { id: 'guide', label: 'راهنما', to: '/about#guide' },
   { id: 'faq', label: 'پرسش‌های متداول' },
-  { id: 'contact', label: 'تماس با ما' },
+  { id: 'contact', label: 'تماس با ما', to: '/contact' },
 ];
 
 export const FEATURES = [

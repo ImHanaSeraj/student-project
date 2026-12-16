@@ -13,7 +13,7 @@ export default function Header({ page, theme, onThemeChange, onLogin }) {
   useEffect(() => {
     const hashId = hash.slice(1);
     const validHash = NAV_ITEMS.some(({ id }) => id === hashId);
-    setActive(page === 'about' && !validHash ? 'about' : validHash ? hashId : 'home');
+    setActive(page === 'contact' ? 'contact' : page === 'about' && !validHash ? 'about' : validHash ? hashId : 'home');
 
     const els = NAV_ITEMS.map((n) => document.getElementById(n.id)).filter(Boolean);
     if (!els.length) return undefined;
@@ -41,7 +41,7 @@ export default function Header({ page, theme, onThemeChange, onLogin }) {
   };
 
   return (
-    <header className={`header ${page === 'about' ? 'about-header' : ''}`}>
+    <header className={`header ${page === 'about' ? 'about-header' : ''} ${page === 'contact' ? 'contact-header' : ''}`}>
       <div className="container header-inner">
         <a className="brand" href="/" onClick={go({ id: 'home' })}>
           <span className="brand-logo"><img src={logo} alt={`لوگوی ${UNIVERSITY}`} /></span>
