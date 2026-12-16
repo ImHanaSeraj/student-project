@@ -1,9 +1,13 @@
 import React from 'react';
 import { GraduationCap, PenLine, Search } from 'lucide-react';
+import heroArt from '../assets/home-hero-art.jpg';
 
 export default function Hero({ onRegister, onTrack }) {
   return (
     <section id="home" className="hero">
+      <div className="hero-photo" aria-hidden="true">
+        <img src={heroArt} alt="" />
+      </div>
       <div className="container hero-grid">
         <div className="hero-text">
           <span className="chip"><GraduationCap size={18} /> سامانه دانشگاهی</span>
