@@ -105,13 +105,17 @@ export default function Dashboard({ theme, onThemeChange, onLogout }) {
           ))}
         </nav>
 
+        <button type="button" className="dash-nav-logout" onClick={() => { setMenuOpen(false); onLogout(); }}>
+          <LogOut size={20} strokeWidth={1.9} />
+          <span>خروج از سیستم</span>
+        </button>
+
         <div className="dash-sidebar-bottom">
           <div className="sidebar-help">
             <Handshake size={29} />
             <strong>پل ارتباطی دانشگاه و صنعت</strong>
             <span>همراه شما در مسیر پروژه‌های دانشجویی</span>
           </div>
-          <button type="button" className="logout-btn" onClick={onLogout}><LogOut size={19} /> خروج از سیستم</button>
         </div>
       </aside>
 
