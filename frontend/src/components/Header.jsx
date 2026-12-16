@@ -27,7 +27,9 @@ export default function Header({ page, theme, onThemeChange, onLogin }) {
     e.preventDefault();
     setOpen(false);
     if (n.to) navigate(n.to);
-    else goToSection(n.id);
+    else if (page === 'about' && document.getElementById(n.id)) {
+      document.getElementById(n.id).scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else goToSection(n.id);
   };
 
   return (
