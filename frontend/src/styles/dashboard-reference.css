@@ -14,10 +14,10 @@
   position: sticky;
   inset-block-start: 0;
   z-index: 25;
-  width: 218px;
+  width: 194px;
   height: 100vh;
   min-height: 100vh;
-  flex: 0 0 218px;
+  flex: 0 0 194px;
   display: flex;
   flex-direction: column;
   padding: 24px 12px 14px;
@@ -98,8 +98,8 @@
 .dashboard-shell .dash-content { width: 100%; max-width: none; margin: 0; padding: 14px clamp(18px, 2vw, 30px) 18px; direction: rtl; }
 .dashboard-shell .dash-banner {
   position: relative;
-  min-height: 260px;
-  height: 260px;
+  min-height: 290px;
+  height: 290px;
   display: block;
   overflow: hidden;
   padding: 0;
@@ -108,9 +108,9 @@
   color: #14271e;
   background: #e8f4ea;
 }
-.dashboard-shell .dash-banner::after { content: ''; position: absolute; z-index: 1; inset: 0; pointer-events: none; background: linear-gradient(90deg, #e8f4ea 0%, rgba(232, 244, 234, .98) 35%, rgba(232, 244, 234, .18) 68%, transparent 100%); }
-.dashboard-shell .dash-banner-art { position: absolute; z-index: 0; top: 0; right: 0; width: min(74%, 850px); height: 100%; max-width: none; object-fit: contain; object-position: right center; }
-.dashboard-shell .dash-banner-copy { position: absolute; z-index: 2; top: 0; left: 0; width: 57%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px 28px; text-align: center; }
+.dashboard-shell .dash-banner::after { content: ''; position: absolute; z-index: 1; inset: 0; left: 0; top: 0; width: auto; height: auto; border-radius: 0; pointer-events: none; background: linear-gradient(90deg, rgba(232, 244, 234, .98) 0%, rgba(232, 244, 234, .9) 32%, rgba(232, 244, 234, .3) 58%, transparent 79%); }
+.dashboard-shell .dash-banner-art { position: absolute; z-index: 0; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: fill; object-position: center; }
+.dashboard-shell .dash-banner-copy { position: absolute; z-index: 2; top: 0; left: 0; width: 51%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px 28px; text-align: center; }
 .dashboard-shell .dash-banner h1 { max-width: 100%; margin: 0; color: #101c16; font-size: clamp(1.45rem, 2.1vw, 2.12rem); font-weight: 850; line-height: 1.45; }
 .dashboard-shell .dash-banner p { max-width: 570px; margin: 9px 0 0; color: #35574a; font-size: .93rem; line-height: 1.8; }
 .dashboard-shell .workflow-section { margin-top: 28px; }
@@ -184,8 +184,8 @@
 :root[data-theme='dark'] .dashboard-shell .dash-user-copy small { color: #a8b9ae; }
 :root[data-theme='dark'] .dashboard-shell .dash-icon-btn { border-color: #31463a; color: #d6eee0; background: #1a2b22; }
 :root[data-theme='dark'] .dashboard-shell .dash-banner { border-color: #345246; color: #e7f4eb; background: #1a3025; }
-:root[data-theme='dark'] .dashboard-shell .dash-banner::after { background: linear-gradient(90deg, #1a3025 0%, rgba(26, 48, 37, .98) 35%, rgba(26, 48, 37, .35) 68%, transparent 100%); }
-:root[data-theme='dark'] .dashboard-shell .dash-banner-art { filter: brightness(.72) saturate(.82); }
+:root[data-theme='dark'] .dashboard-shell .dash-banner::after { background: linear-gradient(90deg, rgba(16, 37, 28, .97) 0%, rgba(16, 37, 28, .9) 32%, rgba(16, 37, 28, .32) 58%, rgba(16, 37, 28, .04) 79%); }
+:root[data-theme='dark'] .dashboard-shell .dash-banner-art { filter: brightness(.88) saturate(.92); }
 :root[data-theme='dark'] .dashboard-shell .dash-banner h1 { color: #f0f7f2; }
 :root[data-theme='dark'] .dashboard-shell .dash-banner p { color: #c3d9ca; }
 :root[data-theme='dark'] .dashboard-shell .workflow-card,
@@ -215,7 +215,7 @@
 :root[data-theme='dark'] .dashboard-shell .notification-pop p { color: #b2c5b8; }
 
 @media (max-width: 1150px) {
-  .dashboard-shell .dash-sidebar { width: 200px; flex-basis: 200px; }
+  .dashboard-shell .dash-sidebar { width: 194px; flex-basis: 194px; }
   .dashboard-shell .workflow-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 42px; }
   .dashboard-shell .workflow-card:not(:last-child)::after { display: none; }
   .dashboard-shell .dash-bottom-grid { gap: 14px; }
@@ -243,13 +243,13 @@
   .dashboard-shell .dash-user > svg { display: none; }
   .dashboard-shell .dash-icon-btn { width: 36px; height: 36px; }
   .dashboard-shell .dash-content { padding: 10px 11px 15px; }
-  .dashboard-shell .dash-banner { height: 270px; min-height: 270px; }
-  .dashboard-shell .dash-banner-art { top: auto; bottom: 0; width: 100%; height: 112px; opacity: .9; object-fit: contain; object-position: right bottom; }
+  .dashboard-shell .dash-banner { height: 290px; min-height: 290px; }
+  .dashboard-shell .dash-banner-art { inset: auto 0 0; width: 100%; height: 145px; opacity: .96; object-fit: contain; object-position: center bottom; }
   .dashboard-shell .dash-banner-copy { top: 0; left: 0; width: 100%; height: auto; padding: 17px 12px; }
   .dashboard-shell .dash-banner h1 { font-size: 1.12rem; }
   .dashboard-shell .dash-banner p { margin-top: 6px; font-size: .72rem; }
-  .dashboard-shell .dash-banner::after { background: linear-gradient(180deg, #e8f4ea 0%, rgba(232, 244, 234, .97) 43%, rgba(232, 244, 234, .3) 73%, transparent 100%); }
-  :root[data-theme='dark'] .dashboard-shell .dash-banner::after { background: linear-gradient(180deg, #1a3025 0%, rgba(26, 48, 37, .97) 43%, rgba(26, 48, 37, .3) 73%, transparent 100%); }
+  .dashboard-shell .dash-banner::after { background: linear-gradient(180deg, rgba(232, 244, 234, .99) 0%, rgba(232, 244, 234, .95) 43%, rgba(232, 244, 234, .25) 73%, transparent 100%); }
+  :root[data-theme='dark'] .dashboard-shell .dash-banner::after { background: linear-gradient(180deg, rgba(16, 37, 28, .99) 0%, rgba(16, 37, 28, .94) 43%, rgba(16, 37, 28, .2) 73%, transparent 100%); }
   .dashboard-shell .workflow-grid { grid-template-columns: 1fr; row-gap: 40px; }
   .dashboard-shell .workflow-card { min-height: 230px; padding-inline: 20px; }
   .dashboard-shell .dash-bottom-grid { margin-top: 20px; }
