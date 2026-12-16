@@ -121,11 +121,36 @@ export default function Dashboard({ theme, onThemeChange, onLogout }) {
 
         <div className="dash-sidebar-bottom">
           <svg className="sidebar-foliage" viewBox="0 0 220 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-            <g fill="none" stroke="#83bf9c" strokeWidth="1.4" opacity=".5">
-              <path d="M-12 300C22 256 35 209 24 145M-2 279C32 245 49 210 57 168M8 300C60 270 86 234 98 190M31 300C84 279 126 252 148 212M-6 300C-2 265 4 238 15 210" />
+            <defs>
+              <linearGradient id="sidebar-leaf-fill" x1="0" y1="1" x2="1" y2="0">
+                <stop offset="0" stopColor="#4c9873" stopOpacity=".25" />
+                <stop offset="1" stopColor="#9bcbb0" stopOpacity=".34" />
+              </linearGradient>
+              <linearGradient id="sidebar-vine-line" x1="0" y1="1" x2="1" y2="0">
+                <stop offset="0" stopColor="#75ad8e" stopOpacity=".2" />
+                <stop offset="1" stopColor="#b0d4bd" stopOpacity=".34" />
+              </linearGradient>
+            </defs>
+            <g fill="none" stroke="url(#sidebar-vine-line)" strokeWidth="1.15" strokeLinecap="round">
+              <path d="M-4 302C11 276 17 252 17 229c0-36 16-66 51-88" />
+              <path d="M11 302C42 273 59 251 68 222c9-30 28-49 57-64" />
+              <path d="M-8 293C28 271 63 262 98 270c41 10 76 24 131 13" />
+              <path d="M4 300C35 281 71 280 108 291c36 11 70 14 109 3" />
+              <path d="M0 281C31 256 64 247 96 253c35 7 69 23 112 22" />
             </g>
-            <g fill="#4a9471" opacity=".48">
-              <path d="M23 205C2 190-3 174 1 153c19 11 27 27 22 52ZM27 179c-19-15-23-31-17-50 17 12 24 28 17 50ZM34 224c-1-24 9-39 28-49 3 21-7 39-28 49ZM19 247C-3 237-12 222-10 201c20 8 31 23 29 46ZM57 223c-8-21-3-38 13-52 10 19 7 36-13 52ZM37 266c-18-17-20-34-11-52 16 14 21 31 11 52ZM99 242c-9-20-5-37 11-52 10 18 8 36-11 52ZM70 267c-5-23 3-39 21-51 7 21 1 38-21 51ZM147 256c-4-23 5-39 24-49 6 21-1 38-24 49Z" />
+            <g fill="url(#sidebar-leaf-fill)" stroke="#a2ceb4" strokeOpacity=".2" strokeWidth=".8">
+              <path d="M19 239C2 229-4 214 1 198c16 7 25 20 18 41Z" />
+              <path d="M20 222C4 208 2 193 10 178c14 11 20 25 10 44Z" />
+              <path d="M23 207C12 190 14 176 26 164c10 14 11 29-3 43Z" />
+              <path d="M27 194C20 176 25 162 40 153c7 16 4 30-13 41Z" />
+              <path d="M32 185C32 166 41 154 58 150c1 18-7 31-26 35Z" />
+              <path d="M20 249C2 244-8 231-8 214c17 3 29 15 28 35Z" />
+              <path d="M35 228C26 211 29 196 43 185c9 16 8 30-8 43Z" />
+              <path d="M42 214C39 196 46 183 63 177c4 17-2 31-21 37Z" />
+              <path d="M53 199C55 181 65 170 83 169c-1 18-11 30-30 30Z" />
+              <path d="M68 235C59 219 62 205 76 194c9 15 8 29-8 41Z" />
+              <path d="M76 220C74 203 82 190 99 185c3 17-4 30-23 35Z" />
+              <path d="M96 254C91 237 97 224 113 216c6 16 1 30-17 38Z" />
             </g>
           </svg>
           <div className="sidebar-help">
