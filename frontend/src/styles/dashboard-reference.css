@@ -29,6 +29,7 @@
 }
 .dashboard-shell .dash-brand { align-items: center; gap: 3px; padding: 0 8px 18px; text-align: center; }
 .dashboard-shell .dash-brand-mark { width: 78px; height: 78px; display: grid; place-items: center; margin: 0 0 4px; border: 0; border-radius: 0; color: #f5fff9; background: transparent; }
+.dashboard-shell .dash-brand-seal { width: 74px; height: 74px; display: block; overflow: visible; }
 .dashboard-shell .dash-brand strong { font-size: 1.04rem; font-weight: 800; }
 .dashboard-shell .dash-brand small { color: #d2e7dd; font-size: .82rem; }
 .dashboard-shell .dash-nav { display: grid; gap: 5px; margin-top: 5px; }
@@ -54,8 +55,9 @@
 .dashboard-shell .dash-nav button.selected { box-shadow: inset -3px 0 #c4efcf; }
 .dashboard-shell .dash-nav button > svg { flex: 0 0 auto; color: #eef9f2; }
 .dashboard-shell .dash-nav button i { margin-right: auto; min-width: 23px; height: 23px; display: grid; place-items: center; border-radius: 50%; color: #fff; background: #e05d62; font-size: .72rem; font-style: normal; }
-.dashboard-shell .dash-sidebar-bottom { margin-top: auto; padding-top: 22px; }
-.dashboard-shell .sidebar-help { display: grid; justify-items: center; gap: 8px; padding: 15px 8px 19px; border: 0; border-top: 1px solid rgba(225, 249, 235, .13); border-radius: 0; color: #edf8f2; background: transparent; text-align: center; }
+.dashboard-shell .dash-sidebar-bottom { position: relative; min-height: 232px; display: flex; align-items: flex-end; margin-top: auto; padding-top: 18px; overflow: hidden; isolation: isolate; }
+.dashboard-shell .sidebar-foliage { position: absolute; inset: auto 0 0; z-index: -1; width: 100%; height: 232px; pointer-events: none; mask-image: linear-gradient(to bottom, transparent 0%, #000 20%, #000 100%); }
+.dashboard-shell .sidebar-help { position: relative; z-index: 1; width: 100%; display: grid; justify-items: center; gap: 8px; padding: 65px 8px 14px; border: 0; border-radius: 0; color: #edf8f2; background: transparent; text-align: center; }
 .dashboard-shell .sidebar-help > svg { color: #d5f0dc; }
 .dashboard-shell .sidebar-help strong { font-size: .82rem; }
 .dashboard-shell .sidebar-help span { color: #c1d9cc; font-size: .73rem; }

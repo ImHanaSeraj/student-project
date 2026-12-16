@@ -84,7 +84,17 @@ export default function Dashboard({ theme, onThemeChange, onLogout }) {
     <div className="dashboard-shell" dir="rtl">
       <aside className={`dash-sidebar ${menuOpen ? 'show' : ''}`}>
         <div className="dash-brand">
-          <span className="dash-brand-mark"><GraduationCap size={52} strokeWidth={1.55} /></span>
+          <span className="dash-brand-mark" aria-hidden="true">
+            <svg className="dash-brand-seal" viewBox="0 0 100 100" fill="none">
+              <g stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M19 74C10 59 11 40 23 26M81 74c9-15 8-34-4-48" />
+                <path d="M20 67c-7 0-11-4-13-10 7 0 11 4 13 10Zm-2-12c-7-2-10-7-10-13 7 2 10 6 10 13Zm1-13c-5-4-6-10-4-15 6 4 8 9 4 15Zm8-10c-2-7 0-12 5-16 3 7 1 12-5 16Zm53 35c7 0 11-4 13-10-7 0-11 4-13 10Zm2-12c7-2 10-7 10-13-7 2-10 6-10 13Zm-1-13c5-4 6-10 4-15-6 4-8 9-4 15Zm-8-10c2-7 0-12-5-16-3 7-1 12 5 16Z" />
+                <path d="M30 72c7-5 14-5 20 1 6-6 13-6 20-1v10c-7-4-14-3-20 3-6-6-13-7-20-3V72Z" />
+                <path d="m50 12 29 14-29 14-29-14 29-14Zm-20 10v13c10 9 30 9 40 0V22M79 26v17" />
+              </g>
+              <circle cx="79" cy="45" r="2.4" fill="currentColor" />
+            </svg>
+          </span>
           <strong>سامانه مدیریت</strong>
           <small>پروژه‌های دانشجویی</small>
         </div>
@@ -111,6 +121,14 @@ export default function Dashboard({ theme, onThemeChange, onLogout }) {
         </button>
 
         <div className="dash-sidebar-bottom">
+          <svg className="sidebar-foliage" viewBox="0 0 220 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+            <g fill="none" stroke="#83bf9c" strokeWidth="1.4" opacity=".5">
+              <path d="M-12 300C22 256 35 209 24 145M-2 279C32 245 49 210 57 168M8 300C60 270 86 234 98 190M31 300C84 279 126 252 148 212M-6 300C-2 265 4 238 15 210" />
+            </g>
+            <g fill="#4a9471" opacity=".48">
+              <path d="M23 205C2 190-3 174 1 153c19 11 27 27 22 52ZM27 179c-19-15-23-31-17-50 17 12 24 28 17 50ZM34 224c-1-24 9-39 28-49 3 21-7 39-28 49ZM19 247C-3 237-12 222-10 201c20 8 31 23 29 46ZM57 223c-8-21-3-38 13-52 10 19 7 36-13 52ZM37 266c-18-17-20-34-11-52 16 14 21 31 11 52ZM99 242c-9-20-5-37 11-52 10 18 8 36-11 52ZM70 267c-5-23 3-39 21-51 7 21 1 38-21 51ZM147 256c-4-23 5-39 24-49 6 21-1 38-24 49Z" />
+            </g>
+          </svg>
           <div className="sidebar-help">
             <Handshake size={29} />
             <strong>پل ارتباطی دانشگاه و صنعت</strong>
