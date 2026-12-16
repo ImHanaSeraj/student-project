@@ -4,10 +4,9 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  margin: 8px -10px 0;
+  margin: 5px -10px 0;
   padding: 0 13px;
   border: 0;
-  border-top: 1px solid rgba(225, 249, 235, .13);
   border-radius: 0;
   color: #dcece4;
   background: transparent;

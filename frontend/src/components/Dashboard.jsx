@@ -22,6 +22,8 @@ import {
 } from 'lucide-react';
 import logo from '../assets/logo.png';
 import dashboardBannerArt from '../assets/dashboard-banner-art.png';
+import dashboardSidebarCrest from '../assets/dashboard-sidebar-crest.png';
+import dashboardSidebarFooter from '../assets/dashboard-sidebar-footer.png';
 import ThemeToggle from './ThemeToggle.jsx';
 
 const workflowSteps = [
@@ -83,17 +85,7 @@ export default function Dashboard({ theme, onThemeChange, onLogout }) {
     <div className="dashboard-shell" dir="rtl">
       <aside className={`dash-sidebar ${menuOpen ? 'show' : ''}`}>
         <div className="dash-brand">
-          <span className="dash-brand-mark" aria-hidden="true">
-            <svg className="dash-brand-seal" viewBox="0 0 100 100" fill="none">
-              <g stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M21 82C10 65 13 43 29 25M79 82c11-17 8-39-8-57" />
-                <path d="M21 72c-7-1-12-5-14-12 8 0 13 4 15 10M18 62c-7-3-10-8-10-15 7 2 11 7 12 13M18 51c-6-4-8-10-6-16 7 4 9 9 8 15M21 41c-4-6-4-12 0-17 6 5 7 11 4 17M27 32c-2-6 0-12 5-16 4 7 2 12-3 17M79 72c7-1 12-5 14-12-8 0-13 4-15 10M82 62c7-3 10-8 10-15-7 2-11 7-12 13M82 51c6-4 8-10 6-16-7 4-9 9-8 15M79 41c4-6 4-12 0-17-6 5-7 11-4 17M73 32c2-6 0-12-5-16-4 7-2 12 3 17Z" />
-                <path d="M28 74c8-5 15-4 22 2 7-6 14-7 22-2v12c-8-4-15-3-22 3-7-6-14-7-22-3V74Z" />
-                <path d="m50 9 31 15-31 15-31-15L50 9Zm-21 22v6c11 8 31 8 42 0v-6M81 24v20" />
-              </g>
-              <circle cx="81" cy="45" r="2.8" fill="currentColor" />
-            </svg>
-          </span>
+          <img className="dash-brand-mark" src={dashboardSidebarCrest} alt="" aria-hidden="true" />
           <strong>سامانه مدیریت</strong>
           <small>پروژه‌های دانشجویی</small>
         </div>
@@ -120,44 +112,7 @@ export default function Dashboard({ theme, onThemeChange, onLogout }) {
         </button>
 
         <div className="dash-sidebar-bottom">
-          <svg className="sidebar-foliage" viewBox="0 0 220 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-            <defs>
-              <linearGradient id="sidebar-leaf-fill" x1="0" y1="1" x2="1" y2="0">
-                <stop offset="0" stopColor="#4c9873" stopOpacity=".25" />
-                <stop offset="1" stopColor="#9bcbb0" stopOpacity=".34" />
-              </linearGradient>
-              <linearGradient id="sidebar-vine-line" x1="0" y1="1" x2="1" y2="0">
-                <stop offset="0" stopColor="#75ad8e" stopOpacity=".2" />
-                <stop offset="1" stopColor="#b0d4bd" stopOpacity=".34" />
-              </linearGradient>
-            </defs>
-            <g fill="none" stroke="url(#sidebar-vine-line)" strokeWidth="1.15" strokeLinecap="round">
-              <path d="M-4 302C11 276 17 252 17 229c0-36 16-66 51-88" />
-              <path d="M11 302C42 273 59 251 68 222c9-30 28-49 57-64" />
-              <path d="M-8 293C28 271 63 262 98 270c41 10 76 24 131 13" />
-              <path d="M4 300C35 281 71 280 108 291c36 11 70 14 109 3" />
-              <path d="M0 281C31 256 64 247 96 253c35 7 69 23 112 22" />
-            </g>
-            <g fill="url(#sidebar-leaf-fill)" stroke="#a2ceb4" strokeOpacity=".2" strokeWidth=".8">
-              <path d="M19 239C2 229-4 214 1 198c16 7 25 20 18 41Z" />
-              <path d="M20 222C4 208 2 193 10 178c14 11 20 25 10 44Z" />
-              <path d="M23 207C12 190 14 176 26 164c10 14 11 29-3 43Z" />
-              <path d="M27 194C20 176 25 162 40 153c7 16 4 30-13 41Z" />
-              <path d="M32 185C32 166 41 154 58 150c1 18-7 31-26 35Z" />
-              <path d="M20 249C2 244-8 231-8 214c17 3 29 15 28 35Z" />
-              <path d="M35 228C26 211 29 196 43 185c9 16 8 30-8 43Z" />
-              <path d="M42 214C39 196 46 183 63 177c4 17-2 31-21 37Z" />
-              <path d="M53 199C55 181 65 170 83 169c-1 18-11 30-30 30Z" />
-              <path d="M68 235C59 219 62 205 76 194c9 15 8 29-8 41Z" />
-              <path d="M76 220C74 203 82 190 99 185c3 17-4 30-23 35Z" />
-              <path d="M96 254C91 237 97 224 113 216c6 16 1 30-17 38Z" />
-            </g>
-          </svg>
-          <div className="sidebar-help">
-            <Handshake size={29} />
-            <strong>پل ارتباطی دانشگاه و صنعت</strong>
-            <span>همراه شما در مسیر پروژه‌های دانشجویی</span>
-          </div>
+          <img className="sidebar-footer-art" src={dashboardSidebarFooter} alt="" aria-hidden="true" />
         </div>
       </aside>
 

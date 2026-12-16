@@ -20,21 +20,20 @@
   flex: 0 0 194px;
   display: flex;
   flex-direction: column;
-  padding: 24px 12px 14px;
+  padding: 0 12px;
   overflow-y: auto;
   direction: rtl;
   color: #f3fbf6;
   background: linear-gradient(160deg, #174f43 0%, #10483d 52%, #0b3d34 100%);
   box-shadow: 5px 0 22px rgba(12, 47, 39, .1);
 }
-.dashboard-shell .dash-brand { align-items: center; gap: 3px; padding: 0 8px 18px; text-align: center; }
-.dashboard-shell .dash-brand-mark { width: 78px; height: 78px; display: grid; place-items: center; margin: 0 0 4px; border: 0; border-radius: 0; color: #f5fff9; background: transparent; }
-.dashboard-shell .dash-brand-seal { width: 74px; height: 74px; display: block; overflow: visible; }
+.dashboard-shell .dash-brand { align-items: center; gap: 3px; padding: 0 8px 42px; text-align: center; }
+.dashboard-shell .dash-brand-mark { display: block; width: calc(100% + 40px); height: auto; max-width: none; margin: 0 -20px; border: 0; border-radius: 0; object-fit: contain; }
 .dashboard-shell .dash-brand strong { font-size: 1.04rem; font-weight: 800; }
 .dashboard-shell .dash-brand small { color: #d2e7dd; font-size: .82rem; }
 .dashboard-shell .dash-nav { display: grid; gap: 5px; margin-top: 5px; }
 .dashboard-shell .dash-nav button {
-  min-height: 46px;
+  min-height: 50px;
   margin-inline: -10px;
   display: flex;
   align-items: center;
@@ -55,12 +54,8 @@
 .dashboard-shell .dash-nav button.selected { box-shadow: inset -3px 0 #c4efcf; }
 .dashboard-shell .dash-nav button > svg { flex: 0 0 auto; color: #eef9f2; }
 .dashboard-shell .dash-nav button i { margin-right: auto; min-width: 23px; height: 23px; display: grid; place-items: center; border-radius: 50%; color: #fff; background: #e05d62; font-size: .72rem; font-style: normal; }
-.dashboard-shell .dash-sidebar-bottom { position: relative; min-height: 232px; display: flex; align-items: flex-end; margin-top: auto; padding-top: 18px; overflow: hidden; isolation: isolate; }
-.dashboard-shell .sidebar-foliage { position: absolute; inset: auto 0 0; z-index: 0; width: 100%; height: 232px; pointer-events: none; mask-image: linear-gradient(to bottom, transparent 0%, #000 20%, #000 100%); }
-.dashboard-shell .sidebar-help { position: relative; z-index: 1; width: 100%; display: grid; justify-items: center; gap: 8px; padding: 65px 8px 14px; border: 0; border-radius: 0; color: #edf8f2; background: transparent; text-align: center; }
-.dashboard-shell .sidebar-help > svg { color: #d5f0dc; }
-.dashboard-shell .sidebar-help strong { font-size: .82rem; }
-.dashboard-shell .sidebar-help span { color: #c1d9cc; font-size: .73rem; }
+.dashboard-shell .dash-sidebar-bottom { width: calc(100% + 24px); flex: 0 0 auto; margin: auto -12px 0; padding: 0; overflow: hidden; }
+.dashboard-shell .sidebar-footer-art { display: block; width: 100%; height: auto; max-width: none; }
 .dashboard-shell .logout-btn { min-height: 46px; display: flex; align-items: center; justify-content: flex-start; gap: 10px; width: 100%; margin-top: 4px; padding: 10px 13px; border: 0; border-top: 1px solid rgba(225, 249, 235, .13); color: #dcece4; background: transparent; text-align: right; font: inherit; font-size: .83rem; cursor: pointer; }
 .dashboard-shell .logout-btn:hover { color: #fff; }
 
