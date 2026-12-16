@@ -40,12 +40,12 @@
   top: 0;
   bottom: 0;
   left: -24px;
-  width: min(58vw, 900px);
+  width: min(76vw, 1240px);
   overflow: hidden;
   pointer-events: none;
   z-index: 0;
-  -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 72%, transparent 100%);
-  mask-image: linear-gradient(90deg, #000 0%, #000 72%, transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 78%, transparent 100%);
+  mask-image: linear-gradient(90deg, #000 0%, #000 78%, transparent 100%);
 }
 .hero-photo img {
   display: block;
@@ -124,6 +124,10 @@
   --home-ink: #0c2a22;
   --home-muted: #35594d;
   background: linear-gradient(110deg, #edf7f1 0%, #e5f2eb 58%, #f1f8f4 100%);
+}
+:root[data-theme='light'] .hero-photo {
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 66%, transparent 100%);
+  mask-image: linear-gradient(90deg, #000 0%, #000 66%, transparent 100%);
 }
 :root[data-theme='light'] .hero-photo img { filter: brightness(1.18) saturate(.9) contrast(.96); }
 :root[data-theme='light'] .hero .chip {
