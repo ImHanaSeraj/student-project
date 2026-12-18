@@ -20,7 +20,7 @@
 .supx-shell button, .supx-shell input, .supx-shell select, .supx-shell textarea { font: inherit; }
 .supx-shell button { cursor: pointer; }
 
-/* Clean, fixed navigation rail on the right */
+/* The right anchored rail */
 .supx-sidebar {
   position: fixed;
   z-index: 30;
@@ -28,62 +28,66 @@
   right: 0;
   bottom: 0;
   display: flex;
-  flex: 0 0 248px;
+  flex: 0 0 176px;
   flex-direction: column;
-  width: 248px;
+  width: 176px;
   height: 100vh;
   min-height: 100dvh;
-  padding: 24px 16px 18px;
-  overflow: hidden auto;
-  color: #233a32;
-  background: #fff;
-  border-left: 1px solid #e8efeb;
-  box-shadow: -8px 0 26px rgba(28,67,48,.035);
+  padding: 27px 13px 18px;
+  overflow: hidden;
+  color: #f3fbf7;
+  background: linear-gradient(180deg, #063f31, #064635 52%, #054432);
 }
-.supx-sidebar::after { display: none; }
+.supx-sidebar::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 0;
+  height: 245px;
+  content: '';
+  background: url('../assets/supervisor-reference-sidebar-art.jpg') center bottom / 100% 100% no-repeat;
+  pointer-events: none;
+}
 .supx-sidebar > * { position: relative; z-index: 1; }
 .supx-brand {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 12px;
-  padding: 0 2px 20px;
-  border-bottom: 1px solid #edf2ef;
-  text-align: right;
+  gap: 8px;
+  padding: 0 0 20px;
+  border-bottom: 1px solid rgba(235,249,241,.09);
+  text-align: center;
 }
-.supx-brand img { display: block; flex: 0 0 54px; width: 54px; height: 58px; padding: 5px; border: 1px solid #e5f0ea; border-radius: 13px; object-fit: contain; background: #f3faf6; }
-.supx-brand strong { color: #24473a; font-size: 12px; line-height: 1.8; font-weight: 800; white-space: normal; }
-.supx-navigation { display: flex; flex-direction: column; gap: 5px; margin-top: 22px; }
+.supx-brand img { display: block; width: 132px; height: 148px; border-radius: 0; object-fit: contain; filter: drop-shadow(0 4px 7px rgba(0,0,0,.14)); }
+.supx-brand strong { font-size: 12px; line-height: 1.7; font-weight: 750; white-space: nowrap; }
+.supx-navigation { display: flex; flex-direction: column; gap: 5px; margin-top: 40px; }
 .supx-nav-item {
-  position: relative;
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 9px;
   min-width: 0;
-  min-height: 46px;
-  padding: 0 12px;
-  border: 1px solid transparent;
-  border-radius: 11px;
-  color: #60736b;
+  min-height: 53px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px 28px 28px 10px;
+  color: rgba(243,251,247,.91);
   background: transparent;
   text-align: right;
   font-size: 11px;
-  font-weight: 650;
-  transition: background .18s ease, color .18s ease, border-color .18s ease, transform .18s ease;
+  font-weight: 600;
+  transition: background .18s ease, color .18s ease;
 }
-.supx-nav-item > svg { flex: 0 0 20px; width: 20px; color: #81958b; transition: color .18s ease; }
+.supx-nav-item > svg { flex: 0 0 22px; }
 .supx-nav-item span { flex: 1; min-width: 0; }
-.supx-nav-item small { display: grid; min-width: 21px; height: 21px; padding: 0 5px; place-items: center; border-radius: 8px; color: #557367; background: #edf5f0; font-size: 9px; font-weight: 750; }
-.supx-nav-item:hover { color: #145c43; background: #f6faf7; }
-.supx-nav-item:hover > svg { color: #18815e; }
-.supx-nav-item.active { color: #086448; border-color: #dcefe5; background: #eaf6ef; font-weight: 800; }
-.supx-nav-item.active > svg { color: #087957; }
-.supx-nav-item.active::before { position: absolute; top: 10px; right: -1px; bottom: 10px; width: 3px; border-radius: 3px 0 0 3px; content: ''; background: #0b9469; }
-.supx-nav-item.active small { color: #fff; background: #16825f; }
-.supx-sidebar-bottom { display: flex; min-height: 48px; align-items: flex-end; margin-top: auto; padding: 14px 4px 2px; border-top: 1px solid #edf2ef; color: #8a9b93; font-size: 9px; }
+.supx-nav-item small { display: grid; min-width: 20px; height: 20px; padding: 0 4px; place-items: center; border-radius: 15px; color: #eafff4; background: rgba(255,255,255,.13); font-size: 9px; }
+.supx-nav-item:hover { background: rgba(255,255,255,.1); }
+.supx-nav-item.active { color: #fff; background: linear-gradient(100deg,#1ba783,#078e73); box-shadow: 0 6px 17px rgba(0,0,0,.11); }
+.supx-sidebar-bottom { flex: 1; min-height: 0; }
 .supx-overlay { display: none; }
 
 /* Top title strip */
-.supx-main { flex: 1 1 auto; min-width: 0; margin-right: 248px; background: var(--sx-page); }
+.supx-main { flex: 1 1 auto; min-width: 0; margin-right: 176px; background: var(--sx-page); }
 .supx-topbar {
   position: relative;
   display: flex;
@@ -276,18 +280,7 @@
 
 /* Dark theme */
 .supx-dark { --sx-green: #62d6a0; --sx-green-bright: #42c98e; --sx-ink: #e8f1eb; --sx-muted: #a2b4aa; --sx-page: #101d18; --sx-card: #172820; --sx-border: #2b4236; }
-.supx-dark .supx-sidebar { color: #dcebe2; border-left-color: #2b4236; background: #16271f; box-shadow: -8px 0 26px rgba(0,0,0,.12); }
-.supx-dark .supx-brand { border-bottom-color: #2b4236; }
-.supx-dark .supx-brand img { border-color: #315342; background: #20382c; }
-.supx-dark .supx-brand strong { color: #e4f2e9; }
-.supx-dark .supx-nav-item { color: #b0c2b7; }
-.supx-dark .supx-nav-item > svg { color: #91a99b; }
-.supx-dark .supx-nav-item:hover { color: #dff4e8; background: #20372b; }
-.supx-dark .supx-nav-item.active { color: #bdf0d2; border-color: #2c5a42; background: #203c2d; }
-.supx-dark .supx-nav-item.active > svg { color: #78d6a1; }
-.supx-dark .supx-nav-item small { color: #c5dacf; background: #294438; }
-.supx-dark .supx-nav-item.active small { color: #103b28; background: #8cddb0; }
-.supx-dark .supx-sidebar-bottom { border-top-color: #2b4236; color: #93a99a; }
+.supx-dark .supx-sidebar { background: linear-gradient(180deg,#063b2d,#052e24); }
 .supx-dark .supx-topbar { background: linear-gradient(90deg,#1a2821,#1a3026 65%,#133c2d); }
 .supx-dark .supx-system-title, .supx-dark .supx-panel-heading h2 { color: #eaf3ed; }
 .supx-dark .supx-top-icon, .supx-dark .supx-user-chip { color: #e2f2e8; }
@@ -316,8 +309,9 @@
 .supx-dark .supx-modal form select, .supx-dark .supx-modal form textarea { border-color: var(--sx-border); color: var(--sx-ink); background: #1d3328; }
 
 @media (max-width: 1100px) {
-  .supx-main { margin-right: 224px; }
-  .supx-sidebar { flex-basis: 224px; width: 224px; padding-right: 14px; padding-left: 14px; }
+  .supx-main { margin-right: 160px; }
+  .supx-sidebar { flex-basis: 160px; width: 160px; padding-right: 10px; padding-left: 10px; }
+  .supx-brand img { width: 126px; height: 142px; }
   .supx-content { padding-right: 15px; padding-left: 15px; }
   .supx-stats-grid { gap: 12px; }
   .supx-stat-label { font-size: 9px; }
