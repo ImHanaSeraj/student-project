@@ -5,6 +5,7 @@
   --dash-green: #248861;
   --dash-mint: #dff2e5;
   display: flex;
+  flex-direction: row-reverse;
   min-height: 100vh;
   direction: ltr;
   color: #1a2822;
@@ -54,8 +55,8 @@
 .dashboard-shell .dash-nav button.selected { box-shadow: inset -3px 0 #c4efcf; }
 .dashboard-shell .dash-nav button > svg { flex: 0 0 auto; color: #eef9f2; }
 .dashboard-shell .dash-nav button i { margin-right: auto; min-width: 23px; height: 23px; display: grid; place-items: center; border-radius: 50%; color: #fff; background: #e05d62; font-size: .72rem; font-style: normal; }
-.dashboard-shell .dash-sidebar-bottom { position: relative; width: calc(100% + 24px); flex: 0 0 auto; margin: auto -12px 0; padding: 0; overflow: hidden; background: linear-gradient(160deg,#174f43 0%,#10483d 52%,#0b3d34 100%); }
-.dashboard-shell .sidebar-footer-art { display: block; width: 100%; height: auto; max-width: none; opacity: .78; filter: saturate(.7) brightness(.86) hue-rotate(-5deg); -webkit-mask-image: linear-gradient(180deg,transparent 0%,rgba(0,0,0,.75) 19%,#000 36%); mask-image: linear-gradient(180deg,transparent 0%,rgba(0,0,0,.75) 19%,#000 36%); }
+.dashboard-shell .dash-sidebar-bottom { position: relative; width: calc(100% + 24px); height: 212px; flex: 0 0 212px; margin: auto -12px 0; padding: 0; overflow: hidden; background: linear-gradient(160deg,#174f43 0%,#10483d 52%,#0b3d34 100%); }
+.dashboard-shell .sidebar-footer-art { display: block; width: 100%; height: 100%; max-width: none; object-fit: contain; object-position: center bottom; opacity: .78; filter: saturate(.7) brightness(.86) hue-rotate(-5deg); -webkit-mask-image: linear-gradient(180deg,transparent 0%,rgba(0,0,0,.75) 19%,#000 36%); mask-image: linear-gradient(180deg,transparent 0%,rgba(0,0,0,.75) 19%,#000 36%); }
 .dashboard-shell .logout-btn { min-height: 46px; display: flex; align-items: center; justify-content: flex-start; gap: 10px; width: 100%; margin-top: 4px; padding: 10px 13px; border: 0; border-top: 1px solid rgba(225, 249, 235, .13); color: #dcece4; background: transparent; text-align: right; font: inherit; font-size: .83rem; cursor: pointer; }
 .dashboard-shell .logout-btn:hover { color: #fff; }
 
@@ -221,7 +222,7 @@
 }
 @media (max-width: 820px) {
   .dashboard-shell { display: block; }
-  .dashboard-shell .dash-sidebar { position: fixed; top: 0; bottom: 0; left: 0; right: auto; transform: translateX(-105%); transition: transform .25s ease; box-shadow: 8px 0 30px rgba(0, 0, 0, .25); }
+  .dashboard-shell .dash-sidebar { position: fixed; top: 0; bottom: 0; left: auto; right: 0; transform: translateX(105%); transition: transform .25s ease; box-shadow: -8px 0 30px rgba(0, 0, 0, .25); }
   .dashboard-shell .dash-sidebar.show { transform: translateX(0); }
   .dashboard-shell .dash-main { width: 100%; }
   .dashboard-shell .dash-mobile-menu { width: 39px; height: 39px; display: grid; place-items: center; border: 1px solid #dfe8e1; border-radius: 11px; color: #315342; background: #fff; cursor: pointer; }
