@@ -1,0 +1,202 @@
+
+import React, { useEffect, useState } from 'react';
+import {
+  getStudentProfile,
+  updateStudentProfile,
+} from '../services/api.js';
+
+const initialForm = {
+  student_id: '',
+  academic_group: '',
+  semester_of_entry: '',
+  field_of_study: '',
+  specialization: '',
+  degree_level: '',
+  education_system: '',
+  admission_year: '',
+  completed_credits: '',
+  postal_address: '',
+  landline: '',
+  mobile: '',
+};
+
+export default function StudentProfile() {
+  const [form, setForm] = useState(initialForm);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    async function loadProfile() {
+      try {
+        const result = await getStudentProfile();
+
+        if (result.profile) {
+          const profile = result.profile;
+
+          setForm({
+            ...initialForm,
+            ...Object.fromEntries(
+              Object.keys(initialForm).map((key) => [
+                key,
+                profile[key] ?? '',
+              ])
+            ),
+          });
+        }
+      } catch (err) {
+        setError(err.message || 'دریافت اطلاعات پروفایل ناموفق بود.');
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    loadProfile();
+  }, []);
+
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+
+    setForm((previous) => ({
+      ...previous,
+      [name]: value,
+    }));
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+
+    setSaving(true);
+    setMessage('');
+    setError('');
+
+    try {
+      const data = {
+        ...form,
+        admission_year: form.admission_year
+          ? Number(form.admission_year)
+          : null,
+        completed_credits: form.completed_credits
+          ? Number(form.completed_credits)
+          : null,
+      };
+
+      const result = await updateStudentProfile(data);
+
+      setForm((previous) => ({
+        ...previous,
+        ...result.profile,
+      }));
+
+      setMessage(result.message || 'اطلاعات با موفقیت ذخیره شد.');
+    } catch (err) {
+      const validationError = Object.values(err.errors || {}).flat()[0];
+
+      setError(
+        validationError ||
+        err.message ||
+        'ذخیره اطلاعات با خطا مواجه شد.'
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) {
+    return <div className="dash-panel">در حال دریافت اطلاعات پروفایل...</div>;
+  }
+
+  const inputFields = [
+    { name: 'student_id', label: 'شماره دانشجویی' },
+    { name: 'academic_group', label: 'گروه آموزشی' },
+    { name: 'semester_of_entry', label: 'نیمسال ورود' },
+    { name: 'field_of_study', label: 'رشته تحصیلی' },
+    { name: 'specialization', label: 'گرایش' },
+    { name: 'admission_year', label: 'سال ورود', type: 'number' },
+    { name: 'completed_credits', label: 'تعداد واحدهای گذرانده', type: 'number' },
+    { name: 'mobile', label: 'شماره تلفن همراه', type: 'tel' },
+    { name: 'landline', label: 'شماره تلفن ثابت', type: 'tel' },
+  ];
+
+  return (
+    <section className="dash-panel student-profile-panel">
+      <header className="panel-heading">
+        <h2>اطلاعات تحصیلی و شخصی دانشجو</h2>
+      </header>
+
+      <form className="form student-profile-form" onSubmit={handleSubmit}>
+        {error && (
+          <p className="notice" role="alert">
+            {error}
+          </p>
+        )}
+
+        {message && (
+          <p className="notice ok" role="status">
+            {message}
+          </p>
+        )}
+
+        <div className="student-profile-grid">
+          {inputFields.map((field) => (
+            <label key={field.name}>
+              {field.label}
+              <input
+                name={field.name}
+                type={field.type || 'text'}
+                value={form[field.name]}
+                onChange={handleChange}
+                min={field.type === 'number' ? 0 : undefined}
+              />
+            </label>
+          ))}
+
+          <label>
+            مقطع تحصیلی
+            <select
+              name="degree_level"
+              value={form.degree_level}
+              onChange={handleChange}
+            >
+              <option value="">انتخاب مقطع</option>
+              <option value="associate">کاردانی</option>
+              <option value="bachelor">کارشناسی</option>
+            </select>
+          </label>
+
+          <label>
+            نوع دوره
+            <select
+              name="education_system"
+              value={form.education_system}
+              onChange={handleChange}
+            >
+              <option value="">انتخاب دوره</option>
+              <option value="day">روزانه</option>
+              <option value="evening">شبانه</option>
+            </select>
+          </label>
+
+          <label className="student-profile-full">
+            نشانی پستی
+            <textarea
+              name="postal_address"
+              value={form.postal_address}
+              onChange={handleChange}
+              rows={3}
+            />
+          </label>
+        </div>
+
+        <button
+          type="submit"
+          className="btn btn-primary"
+          disabled={saving}
+        >
+          {saving ? 'در حال ذخیره...' : 'ذخیره اطلاعات'}
+        </button>
+      </form>
+    </section>
+  );
+}

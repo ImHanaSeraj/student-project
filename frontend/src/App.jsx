@@ -3,50 +3,177 @@ import Header from './components/Header.jsx';
 import Footer from './components/Footer.jsx';
 import Modal from './components/Modal.jsx';
 import LoginForm from './components/LoginForm.jsx';
+import RegisterForm from './components/RegisterForm.jsx';
 import TrackForm from './components/TrackForm.jsx';
+
 import HomePage from './pages/HomePage.jsx';
 import AboutPage from './pages/AboutPage.jsx';
 import ContactPage from './pages/ContactPage.jsx';
+
 import Dashboard from './components/Dashboard.jsx';
 import useTheme from './hooks/useTheme.js';
 import { useLocation } from './lib/router.js';
 
+import { getCurrentUser, logout } from './services/api.js';
+
 export default function App() {
   const { theme, setTheme } = useTheme();
   const { path, hash } = useLocation();
+
   const [modal, setModal] = useState(null);
-  const [signedIn, setSignedIn] = useState(false);
+  const [user, setUser] = useState(null);
+  const [checkingAuth, setCheckingAuth] = useState(true);
+
   const close = useCallback(() => setModal(null), []);
-  const page = path === '/about' ? 'about' : path === '/contact' ? 'contact' : 'home';
 
+  const page =
+    path === '/about'
+      ? 'about'
+      : path === '/contact'
+        ? 'contact'
+        : 'home';
+
+  // بررسی وضعیت ورود کاربر هنگام بارگذاری برنامه
   useEffect(() => {
-    if (signedIn) return;
-    const el = hash ? document.getElementById(hash.slice(1)) : null;
-    if (el) el.scrollIntoView({ block: 'start' });
-    else window.scrollTo({ top: 0, behavior: 'instant' });
-  }, [path, hash, signedIn]);
+    let isMounted = true;
 
-  if (signedIn) {
-    return <Dashboard theme={theme} onThemeChange={setTheme} onLogout={() => setSignedIn(false)} />;
+    const checkLogin = async () => {
+      const token = localStorage.getItem('student_project_token');
+
+      if (!token) {
+        if (isMounted) {
+          setCheckingAuth(false);
+        }
+        return;
+      }
+
+      try {
+        const result = await getCurrentUser();
+
+        if (isMounted) {
+          setUser(result.user);
+          localStorage.setItem(
+            'student_project_user',
+            JSON.stringify(result.user)
+          );
+        }
+      } catch (error) {
+        if (isMounted) {
+          localStorage.removeItem('student_project_token');
+          localStorage.removeItem('student_project_user');
+          setUser(null);
+        }
+      } finally {
+        if (isMounted) {
+          setCheckingAuth(false);
+        }
+      }
+    };
+
+    checkLogin();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // مدیریت اسکرول صفحات
+  useEffect(() => {
+    if (user || checkingAuth) return;
+
+    const el = hash ? document.getElementById(hash.slice(1)) : null;
+
+    if (el) {
+      el.scrollIntoView({ block: 'start' });
+    } else {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+  }, [path, hash, user, checkingAuth]);
+
+  // خروج از حساب کاربری
+  const handleLogout = async () => {
+    try {
+      await logout();
+    } finally {
+      setUser(null);
+      setModal(null);
+    }
+  };
+
+  // ورود یا ثبت‌نام موفق
+  const handleAuthSuccess = (loggedInUser) => {
+    setModal(null);
+    setUser(loggedInUser);
+  };
+
+  // نمایش هنگام بررسی ورود
+  if (checkingAuth) {
+    return <div className="notice">در حال بررسی وضعیت ورود...</div>;
   }
 
-  const open = { onRegister: () => setModal('register'), onTrack: () => setModal('track') };
+  // نمایش داشبورد کاربر واردشده
+  if (user) {
+    return (
+      <Dashboard
+        theme={theme}
+        onThemeChange={setTheme}
+        onLogout={handleLogout}
+        user={user}
+      />
+    );
+  }
+
+  const open = {
+    onRegister: () => setModal('register'),
+    onTrack: () => setModal('track'),
+  };
 
   return (
     <>
-      <a className="skip-link" href="#main">پرش به محتوای اصلی</a>
-      <Header page={page} theme={theme} onThemeChange={setTheme} onLogin={() => setModal('login')} />
+      <a className="skip-link" href="#main">
+        پرش به محتوای اصلی
+      </a>
+
+      <Header
+        page={page}
+        theme={theme}
+        onThemeChange={setTheme}
+        onLogin={() => setModal('login')}
+      />
+
       <main id="main" tabIndex={-1}>
-        {page === 'about' ? <AboutPage {...open} /> : page === 'contact' ? <ContactPage /> : <HomePage {...open} />}
+        {page === 'about' ? (
+          <AboutPage {...open} />
+        ) : page === 'contact' ? (
+          <ContactPage />
+        ) : (
+          <HomePage {...open} />
+        )}
       </main>
+
       {page === 'contact' ? null : <Footer />}
-      <Modal open={modal === 'login'} title="ورود به سامانه" onClose={close}>
-        <LoginForm onDone={() => { close(); setSignedIn(true); }} />
+
+      <Modal
+        open={modal === 'login'}
+        title="ورود به سامانه"
+        onClose={close}
+      >
+        <LoginForm onDone={handleAuthSuccess} />
       </Modal>
-      <Modal open={modal === 'register'} title="ثبت درخواست" onClose={close}>
-        <LoginForm hint="برای ثبت درخواست ابتدا وارد سامانه شوید." onDone={() => { close(); setSignedIn(true); }} />
+
+      <Modal
+        open={modal === 'register'}
+        title="ثبت‌ نام دانشجو"
+        onClose={close}
+      >
+        <RegisterForm onDone={handleAuthSuccess} />
       </Modal>
-      <Modal open={modal === 'track'} title="پیگیری پروپوزال" onClose={close}>
+
+      <Modal
+        open={modal === 'track'}
+        title="پیگیری پروپوزال"
+        onClose={close}
+      >
         <TrackForm />
       </Modal>
     </>

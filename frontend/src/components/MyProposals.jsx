@@ -1,0 +1,696 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  FileText,
+  Plus,
+  CalendarDays,
+  Clock3,
+  Eye,
+  RefreshCw,
+  FileSearch,
+  X,
+  CheckCircle2,
+  AlertCircle,
+  ChevronLeft,
+  UserRound,
+  Users,
+  History,
+  CircleDot,
+  RotateCcw,
+  Ban,
+  LoaderCircle,
+} from 'lucide-react';
+
+import {
+  getProposals,
+  getProposal,
+} from '../services/api.js';
+
+import '../styles/my-proposals.css';
+
+const statusLabels = {
+  draft: 'پیش‌نویس',
+  submitted: 'ثبت‌شده و در انتظار بررسی',
+  supervisor_review: 'در حال بررسی استاد راهنما',
+  revision_requested: 'نیازمند اصلاح',
+  supervisor_approved: 'تأیید استاد راهنما',
+  department_review: 'در انتظار بررسی مدیر گروه',
+  approved: 'تأیید نهایی',
+  rejected: 'رد شده',
+};
+
+const stageLabels = {
+  supervisor: 'بررسی استاد راهنما',
+  department_head: 'بررسی مدیر گروه',
+};
+
+const decisionLabels = {
+  pending: 'در انتظار بررسی',
+  approved: 'تأیید شده',
+  revision_requested: 'درخواست اصلاح',
+  rejected: 'رد شده',
+};
+
+const decisionIcons = {
+  pending: Clock3,
+  approved: CheckCircle2,
+  revision_requested: RotateCcw,
+  rejected: Ban,
+};
+
+export default function MyProposals({ onCreateNew }) {
+  const [proposals, setProposals] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const [selectedProposal, setSelectedProposal] = useState(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState('');
+
+  // دریافت فهرست پروپوزال‌های دانشجو
+  const loadProposals = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError('');
+
+      const response = await getProposals();
+
+      setProposals(
+        Array.isArray(response?.proposals)
+          ? response.proposals
+          : []
+      );
+    } catch (err) {
+      setError(
+        err.message || 'دریافت فهرست پروپوزال‌ها با مشکل مواجه شد.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadProposals();
+  }, [loadProposals]);
+
+  // تبدیل تاریخ
+  const formatDate = (date) => {
+    if (!date) return 'ثبت نشده';
+
+    const parsedDate = new Date(date);
+
+    if (Number.isNaN(parsedDate.getTime())) {
+      return 'ثبت نشده';
+    }
+
+    return parsedDate.toLocaleDateString('fa-IR');
+  };
+
+  // تبدیل تاریخ و ساعت
+  const formatDateTime = (date) => {
+    if (!date) return 'ثبت نشده';
+
+    const parsedDate = new Date(date);
+
+    if (Number.isNaN(parsedDate.getTime())) {
+      return 'ثبت نشده';
+    }
+
+    return parsedDate.toLocaleString('fa-IR', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    });
+  };
+
+  const getStatusLabel = (status) => {
+    return statusLabels[status] || 'وضعیت نامشخص';
+  };
+
+  const getDecisionLabel = (decision) => {
+    return decisionLabels[decision] || 'وضعیت نامشخص';
+  };
+
+  // دریافت جزئیات کامل پروپوزال
+  const openProposalDetails = async (proposalId) => {
+    try {
+      setSelectedProposal(null);
+      setDetailError('');
+      setDetailLoading(true);
+
+      const response = await getProposal(proposalId);
+
+      if (!response?.proposal) {
+        throw new Error('اطلاعات پروپوزال دریافت نشد.');
+      }
+
+      setSelectedProposal(response.proposal);
+    } catch (err) {
+      setDetailError(
+        err.message || 'دریافت جزئیات پروپوزال با مشکل مواجه شد.'
+      );
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
+  // بستن جزئیات
+  const closeDetails = () => {
+    setSelectedProposal(null);
+    setDetailError('');
+  };
+
+  // مرتب‌سازی تاریخچه بررسی‌ها
+  const getSortedApprovals = (proposal) => {
+    const approvals = Array.isArray(proposal?.approvals)
+      ? proposal.approvals
+      : [];
+
+    return [...approvals].sort((a, b) => {
+      const dateA = a.reviewed_at
+        ? new Date(a.reviewed_at).getTime()
+        : 0;
+
+      const dateB = b.reviewed_at
+        ? new Date(b.reviewed_at).getTime()
+        : 0;
+
+      return dateA - dateB;
+    });
+  };
+
+  // تشخیص مرحله فعلی گردش‌کار
+  const getCurrentStage = (status) => {
+    if (status === 'draft') {
+      return 'draft';
+    }
+
+    if (
+      status === 'submitted' ||
+      status === 'supervisor_review'
+    ) {
+      return 'supervisor';
+    }
+
+    if (
+      status === 'supervisor_approved' ||
+      status === 'department_review'
+    ) {
+      return 'department_head';
+    }
+
+    if (status === 'approved') {
+      return 'completed';
+    }
+
+    if (
+      status === 'revision_requested' ||
+      status === 'rejected'
+    ) {
+      return 'stopped';
+    }
+
+    return 'unknown';
+  };
+
+  // نمایش هر بررسی در تاریخچه
+  const renderApprovalItem = (approval) => {
+    const Icon = decisionIcons[approval.decision] || CircleDot;
+
+    const reviewerRole =
+      approval.reviewer?.role === 'supervisor'
+        ? 'استاد راهنما'
+        : approval.reviewer?.role === 'department_head'
+          ? 'مدیر گروه'
+          : 'بررسی‌کننده';
+
+    return (
+      <article
+        className={`proposal-history-item ${approval.decision || 'pending'}`}
+        key={approval.id}
+      >
+        <div className="proposal-history-marker">
+          <Icon size={19} />
+        </div>
+
+        <div className="proposal-history-content">
+          <div className="proposal-history-heading">
+            <strong>
+              {stageLabels[approval.stage] || 'مرحله بررسی'}
+            </strong>
+
+            <span className={`proposal-decision ${approval.decision || 'pending'}`}>
+              {getDecisionLabel(approval.decision)}
+            </span>
+          </div>
+
+          <div className="proposal-history-reviewer">
+            <UserRound size={15} />
+
+            <span>
+              {approval.reviewer?.name || 'نامشخص'}
+            </span>
+
+            <small>{reviewerRole}</small>
+          </div>
+
+          <div className="proposal-history-date">
+            <CalendarDays size={14} />
+            <span>{formatDateTime(approval.reviewed_at)}</span>
+          </div>
+
+          {approval.comments && (
+            <div className="proposal-history-comments">
+              <strong>توضیحات بررسی‌کننده:</strong>
+              <p>{approval.comments}</p>
+            </div>
+          )}
+        </div>
+      </article>
+    );
+  };
+
+  // نمایش کامل گردش‌کار پروپوزال
+  const renderWorkflowHistory = (proposal) => {
+    const approvals = getSortedApprovals(proposal);
+    const currentStage = getCurrentStage(proposal.status);
+
+    const supervisorApprovals = approvals.filter(
+      (item) => item.stage === 'supervisor'
+    );
+
+    const departmentApprovals = approvals.filter(
+      (item) => item.stage === 'department_head'
+    );
+
+    return (
+      <section className="proposal-history-section">
+        <div className="proposal-section-title">
+          <History size={21} />
+          <h3>تاریخچه بررسی و پیگیری</h3>
+        </div>
+
+        {/* ثبت اولیه پروپوزال */}
+        <div className="proposal-submitted-event">
+          <span className="proposal-submitted-icon">
+            <FileText size={19} />
+          </span>
+
+          <div>
+            <strong>
+              {proposal.status === 'draft'
+                ? 'ذخیره پیش‌نویس پروپوزال'
+                : 'ثبت و ارسال پروپوزال'}
+            </strong>
+
+            <small>
+              {formatDateTime(proposal.submitted_at)}
+            </small>
+          </div>
+
+          <span className="proposal-decision approved">
+            {proposal.status === 'draft' ? 'پیش‌نویس' : 'ثبت شده'}
+          </span>
+        </div>
+
+        <div className="proposal-history-list">
+
+          {/* مرحله استاد راهنما */}
+          <div className="proposal-history-stage">
+            <div className="proposal-stage-heading">
+              <UserRound size={19} />
+              <strong>مرحله اول: استاد راهنما</strong>
+            </div>
+
+            {supervisorApprovals.length > 0 ? (
+              supervisorApprovals.map(renderApprovalItem)
+            ) : (
+              <div className="proposal-stage-pending">
+                <Clock3 size={17} />
+
+                <span>
+                  {currentStage === 'draft'
+                    ? 'پروپوزال هنوز ارسال نشده است.'
+                    : currentStage === 'supervisor'
+                      ? 'پروپوزال در انتظار بررسی استاد راهنما است.'
+                      : 'هنوز سابقه بررسی برای این مرحله ثبت نشده است.'}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* مرحله مدیر گروه */}
+          <div className="proposal-history-stage">
+            <div className="proposal-stage-heading">
+              <Users size={19} />
+              <strong>مرحله دوم: مدیر گروه</strong>
+            </div>
+
+            {departmentApprovals.length > 0 ? (
+              departmentApprovals.map(renderApprovalItem)
+            ) : (
+              <div className="proposal-stage-pending">
+                <Clock3 size={17} />
+
+                <span>
+                  {currentStage === 'department_head'
+                    ? 'پروپوزال در انتظار بررسی مدیر گروه است.'
+                    : currentStage === 'completed'
+                      ? 'تأیید مدیر گروه در سوابق ثبت نشده است.'
+                      : currentStage === 'stopped'
+                        ? 'این مرحله هنوز به جریان بررسی نرسیده است.'
+                        : 'پس از تأیید استاد راهنما، پروپوزال به مدیر گروه ارجاع می‌شود.'}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* مرحله مسئول ارتباط با صنعت */}
+          <div className="proposal-history-stage final">
+            <div className="proposal-stage-heading">
+              <CheckCircle2 size={19} />
+              <strong>مرحله نهایی: مسئول ارتباط با صنعت</strong>
+            </div>
+
+            {proposal.status === 'approved' ? (
+              <div className="proposal-stage-pending approved">
+                <CheckCircle2 size={17} />
+
+                <span>
+                  پروپوزال توسط مدیر گروه تأیید شده و برای پیگیری اداری به مسئول ارتباط با صنعت تحویل شده است.
+                </span>
+              </div>
+            ) : (
+              <div className="proposal-stage-pending">
+                <Clock3 size={17} />
+
+                <span>
+                  این مرحله پس از تأیید مدیر گروه آغاز می‌شود.
+                </span>
+              </div>
+            )}
+          </div>
+
+        </div>
+      </section>
+    );
+  };
+
+  return (
+    <section className="my-proposals" dir="rtl">
+
+      {/* سربرگ صفحه */}
+      <header className="my-proposals-header">
+        <div>
+          <span className="my-proposals-eyebrow">
+            مدیریت درخواست‌ها
+          </span>
+
+          <h1>پروپوزال‌های من</h1>
+
+          <p>
+            در این بخش می‌توانید پیشنهادهای پروژه خود را مشاهده و پیگیری کنید.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          className="my-proposals-primary"
+          onClick={onCreateNew}
+        >
+          <Plus size={19} />
+          ثبت پروپوزال جدید
+        </button>
+      </header>
+
+      {/* آمار پروپوزال‌ها */}
+      <div className="my-proposals-summary">
+        <div className="my-proposals-summary-icon">
+          <FileText size={25} />
+        </div>
+
+        <div>
+          <span>تعداد کل پروپوزال‌های ثبت‌شده</span>
+
+          <strong>
+            {proposals.length.toLocaleString('fa-IR')}
+          </strong>
+        </div>
+      </div>
+
+      {/* وضعیت بارگذاری */}
+      {loading && (
+        <div className="my-proposals-state">
+          <RefreshCw className="spin" size={30} />
+          <p>در حال دریافت اطلاعات پروپوزال‌ها...</p>
+        </div>
+      )}
+
+      {/* پیام خطا */}
+      {!loading && error && (
+        <div className="my-proposals-state error">
+          <AlertCircle size={30} />
+          <p>{error}</p>
+
+          <button
+            type="button"
+            onClick={loadProposals}
+          >
+            <RefreshCw size={16} />
+            تلاش مجدد
+          </button>
+        </div>
+      )}
+
+      {/* فهرست خالی */}
+      {!loading && !error && proposals.length === 0 && (
+        <div className="my-proposals-empty">
+          <div className="my-proposals-empty-icon">
+            <FileSearch size={42} />
+          </div>
+
+          <h2>هنوز پروپوزالی ثبت نکرده‌اید</h2>
+
+          <p>
+            پس از ثبت پیشنهاد پروژه، اطلاعات و مراحل بررسی آن
+            در این قسمت نمایش داده خواهد شد.
+          </p>
+
+          <button
+            type="button"
+            className="my-proposals-primary"
+            onClick={onCreateNew}
+          >
+            <Plus size={18} />
+            ثبت اولین پروپوزال
+          </button>
+        </div>
+      )}
+
+      {/* فهرست پروپوزال‌ها */}
+      {!loading && !error && proposals.length > 0 && (
+        <div className="my-proposals-list">
+          {proposals.map((proposal) => (
+            <article
+              className="my-proposal-card"
+              key={proposal.id}
+            >
+              <div className="my-proposal-card-icon">
+                <FileText size={24} />
+              </div>
+
+              <div className="my-proposal-card-content">
+                <h2>{proposal.title}</h2>
+
+                <div className="my-proposal-meta">
+                  <span>
+                    <CalendarDays size={15} />
+                    {formatDate(proposal.submitted_at)}
+                  </span>
+
+                  <span>
+                    <Clock3 size={15} />
+                    {getStatusLabel(proposal.status)}
+                  </span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                className="my-proposal-view"
+                onClick={() => openProposalDetails(proposal.id)}
+              >
+                <Eye size={17} />
+                مشاهده جزئیات
+                <ChevronLeft size={15} />
+              </button>
+            </article>
+          ))}
+        </div>
+      )}
+
+      {/* وضعیت دریافت جزئیات */}
+      {detailLoading && (
+        <div className="my-proposal-modal-backdrop">
+          <div className="my-proposal-detail-loading">
+            <LoaderCircle className="spin" size={34} />
+            <p>در حال دریافت جزئیات و تاریخچه بررسی...</p>
+          </div>
+        </div>
+      )}
+
+      {/* خطای دریافت جزئیات */}
+      {!detailLoading && detailError && (
+        <div className="my-proposal-modal-backdrop">
+          <div className="my-proposal-detail-error">
+            <AlertCircle size={32} />
+            <p>{detailError}</p>
+
+            <button
+              type="button"
+              className="my-proposals-primary"
+              onClick={() => setDetailError('')}
+            >
+              بستن
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* پنجره جزئیات پروپوزال */}
+      {selectedProposal && (
+        <div
+          className="my-proposal-modal-backdrop"
+          onClick={closeDetails}
+        >
+          <article
+            className="my-proposal-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="proposal-detail-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <header>
+              <div>
+                <span className="my-proposals-eyebrow">
+                  پرونده پروژه
+                </span>
+
+                <h2 id="proposal-detail-title">
+                  جزئیات پروپوزال
+                </h2>
+              </div>
+
+              <button
+                type="button"
+                aria-label="بستن"
+                onClick={closeDetails}
+              >
+                <X size={20} />
+              </button>
+            </header>
+
+            <div className="my-proposal-modal-status">
+              <CheckCircle2 size={19} />
+              {getStatusLabel(selectedProposal.status)}
+            </div>
+
+            <h3>{selectedProposal.title}</h3>
+
+            <div className="my-proposal-detail">
+              <strong>استاد راهنما:</strong>
+              <p>
+                {selectedProposal.supervisor?.name || 'ثبت نشده'}
+              </p>
+            </div>
+
+            <div className="my-proposal-detail">
+              <strong>تاریخ ثبت:</strong>
+              <p>{formatDate(selectedProposal.submitted_at)}</p>
+            </div>
+
+            <div className="my-proposal-detail">
+              <strong>توضیحات کوتاه:</strong>
+              <p>
+                {selectedProposal.short_description || 'ثبت نشده'}
+              </p>
+            </div>
+
+            <div className="my-proposal-detail">
+              <strong>اهداف پروژه:</strong>
+              <p>
+                {selectedProposal.objectives || 'ثبت نشده'}
+              </p>
+            </div>
+
+            <div className="my-proposal-detail">
+              <strong>شرح کامل پروژه:</strong>
+              <p>
+                {selectedProposal.project_description || 'ثبت نشده'}
+              </p>
+            </div>
+
+            <div className="my-proposal-detail">
+              <strong>روش اجرای پروژه:</strong>
+              <p>
+                {selectedProposal.methodology || 'ثبت نشده'}
+              </p>
+            </div>
+
+            <div className="my-proposal-detail">
+              <strong>تاریخ شروع:</strong>
+              <p>{formatDate(selectedProposal.start_date)}</p>
+            </div>
+
+            <div className="my-proposal-detail">
+              <strong>تاریخ پایان پیش‌بینی‌شده:</strong>
+              <p>{formatDate(selectedProposal.expected_end_date)}</p>
+            </div>
+
+            <div className="my-proposal-detail">
+              <strong>جامعه بهره‌مند:</strong>
+              <p>
+                {selectedProposal.beneficiary_community || 'ثبت نشده'}
+              </p>
+            </div>
+
+            <div className="my-proposal-detail">
+              <strong>امکانات و تجهیزات موردنیاز:</strong>
+              <p>
+                {selectedProposal.required_facilities || 'ثبت نشده'}
+              </p>
+            </div>
+
+            <div className="my-proposal-detail">
+              <strong>توضیحات تکمیلی:</strong>
+              <p>
+                {selectedProposal.additional_explanations || 'ثبت نشده'}
+              </p>
+            </div>
+
+            <div className="my-proposal-detail">
+              <strong>کلیدواژه‌ها:</strong>
+              <p>
+                {selectedProposal.keywords
+                  ?.map((item) => item.keyword)
+                  .join('، ') || 'ثبت نشده'}
+              </p>
+            </div>
+
+            {/* تاریخچه بررسی‌ها */}
+            {renderWorkflowHistory(selectedProposal)}
+
+            <footer>
+              <button
+                type="button"
+                className="my-proposals-primary"
+                onClick={closeDetails}
+              >
+                بستن جزئیات
+              </button>
+            </footer>
+          </article>
+        </div>
+      )}
+
+    </section>
+  );
+}

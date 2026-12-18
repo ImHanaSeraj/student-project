@@ -1,0 +1,622 @@
+
+/* =========================================
+   Shared Dashboard - Supervisor / Department Head
+   Emerald Green Design
+========================================= */
+
+.supervisor-dashboard {
+  --sd-primary: #168b70;
+  --sd-primary-dark: #10634f;
+  --sd-accent: #50c878;
+  --sd-background: #f2f8f4;
+  --sd-surface: #ffffff;
+  --sd-surface-soft: #f6fbf7;
+  --sd-text: #173d32;
+  --sd-muted: #718c7e;
+  --sd-border: #dfede3;
+  --sd-shadow: 0 12px 35px rgba(24, 83, 59, 0.07);
+
+  width: 100%;
+  min-height: 100vh;
+  padding: 32px;
+  box-sizing: border-box;
+  color: var(--sd-text);
+  background: var(--sd-background);
+  font-family: inherit;
+  animation: sdFadeIn 0.4s ease;
+}
+
+@keyframes sdFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Header */
+
+.supervisor-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 25px;
+  padding: 30px;
+  margin-bottom: 25px;
+  border: 1px solid var(--sd-border);
+  border-radius: 24px;
+  background: var(--sd-surface);
+  box-shadow: var(--sd-shadow);
+}
+
+.supervisor-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  padding: 7px 14px;
+  border-radius: 30px;
+  background: rgba(80, 200, 120, 0.12);
+  color: var(--sd-primary);
+  font-size: 12px;
+  font-weight: 850;
+}
+
+.supervisor-header h1 {
+  margin: 15px 0 10px;
+  color: var(--sd-text);
+  font-size: clamp(24px, 3vw, 32px);
+  font-weight: 900;
+  line-height: 1.6;
+}
+
+.supervisor-header p {
+  margin: 5px 0;
+  color: var(--sd-muted);
+  font-size: 13px;
+  line-height: 2;
+}
+
+.supervisor-header-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.supervisor-refresh,
+.supervisor-logout {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 43px;
+  padding: 0 19px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: 0.25s ease;
+}
+
+.supervisor-refresh {
+  background: var(--sd-primary);
+  color: #ffffff;
+}
+
+.supervisor-refresh:hover {
+  background: var(--sd-primary-dark);
+  transform: translateY(-2px);
+  box-shadow: 0 7px 18px rgba(22, 139, 112, 0.2);
+}
+
+.supervisor-logout {
+  border-color: #f0dddd;
+  background: #fff5f5;
+  color: #b44e4e;
+}
+
+.supervisor-logout:hover {
+  background: #ffeaea;
+  transform: translateY(-2px);
+}
+
+/* Summary */
+
+.supervisor-summary {
+  display: flex;
+  align-items: center;
+  width: min(100%, 280px);
+  min-height: 115px;
+  box-sizing: border-box;
+  padding: 22px 25px;
+  margin-bottom: 25px;
+  border: 1px solid var(--sd-border);
+  border-radius: 20px;
+  background: var(--sd-surface);
+  box-shadow: var(--sd-shadow);
+}
+
+.supervisor-summary span {
+  display: block;
+  margin-bottom: 10px;
+  color: var(--sd-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.supervisor-summary strong {
+  display: block;
+  color: var(--sd-primary);
+  font-size: 32px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+/* Message */
+
+.supervisor-message {
+  padding: 15px 20px;
+  margin-bottom: 20px;
+  border: 1px solid rgba(22, 139, 112, 0.2);
+  border-radius: 14px;
+  background: rgba(80, 200, 120, 0.1);
+  color: var(--sd-primary-dark);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.9;
+}
+
+/* Loading / Empty / Error */
+
+.supervisor-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 13px;
+  min-height: 245px;
+  padding: 35px;
+  border: 1px solid var(--sd-border);
+  border-radius: 23px;
+  background: var(--sd-surface);
+  color: var(--sd-muted);
+  text-align: center;
+  box-shadow: var(--sd-shadow);
+}
+
+.supervisor-state h2 {
+  margin: 0;
+  color: var(--sd-text);
+  font-size: 19px;
+  font-weight: 900;
+}
+
+.supervisor-state p {
+  max-width: 600px;
+  margin: 0;
+  color: var(--sd-muted);
+  font-size: 13px;
+  line-height: 2;
+}
+
+.supervisor-error {
+  color: #bd5252;
+}
+
+.supervisor-state button {
+  padding: 11px 20px;
+  border: 0;
+  border-radius: 11px;
+  background: var(--sd-primary);
+  color: #fff;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+/* Proposal List */
+
+.supervisor-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.supervisor-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 22px;
+  min-width: 0;
+  padding: 24px;
+  border: 1px solid var(--sd-border);
+  border-radius: 20px;
+  background: var(--sd-surface);
+  box-shadow: var(--sd-shadow);
+  transition: 0.25s ease;
+}
+
+.supervisor-card:hover {
+  transform: translateY(-4px);
+  border-color: #9ed4b3;
+  box-shadow: 0 16px 35px rgba(24, 83, 59, 0.11);
+}
+
+.supervisor-card-content {
+  min-width: 0;
+}
+
+.supervisor-card-content h2 {
+  margin: 0 0 19px;
+  color: var(--sd-text);
+  font-size: 16px;
+  font-weight: 900;
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+}
+
+.supervisor-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 11px;
+}
+
+.supervisor-meta span {
+  display: inline-flex;
+  align-items: center;
+  padding: 7px 11px;
+  border: 1px solid var(--sd-border);
+  border-radius: 9px;
+  background: var(--sd-surface-soft);
+  color: var(--sd-muted);
+  font-size: 11px;
+  line-height: 1.8;
+}
+
+.supervisor-view {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  padding: 0 19px;
+  border: 1px solid rgba(22, 139, 112, 0.2);
+  border-radius: 11px;
+  background: rgba(80, 200, 120, 0.1);
+  color: var(--sd-primary-dark);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 850;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.supervisor-view:hover {
+  background: var(--sd-primary);
+  color: #fff;
+  border-color: var(--sd-primary);
+  transform: translateY(-2px);
+}
+
+/* Modal */
+
+.supervisor-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(3, 30, 23, 0.68);
+  backdrop-filter: blur(7px);
+}
+
+.supervisor-modal {
+  width: min(700px, 100%);
+  max-height: 88vh;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 28px;
+  border: 1px solid var(--sd-border);
+  border-radius: 23px;
+  background: var(--sd-surface);
+  color: var(--sd-text);
+  box-shadow: 0 25px 80px rgba(0, 0, 0, 0.25);
+}
+
+.supervisor-modal > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  padding-bottom: 18px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--sd-border);
+}
+
+.supervisor-modal > header h2 {
+  margin: 0;
+  color: var(--sd-text);
+  font-size: 18px;
+  font-weight: 900;
+}
+
+.supervisor-modal > header button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 11px;
+  background: var(--sd-surface-soft);
+  color: var(--sd-text);
+  font-size: 25px;
+  cursor: pointer;
+}
+
+.supervisor-modal > header button:hover {
+  background: #fceaea;
+  color: #b84b4b;
+}
+
+.supervisor-modal > header button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.supervisor-detail {
+  padding: 15px 0;
+  border-bottom: 1px solid var(--sd-border);
+  line-height: 1.9;
+}
+
+.supervisor-detail strong {
+  display: block;
+  margin-bottom: 7px;
+  color: var(--sd-text);
+  font-size: 12px;
+  font-weight: 850;
+}
+
+.supervisor-detail p {
+  margin: 0;
+  color: var(--sd-muted);
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.supervisor-modal form {
+  display: grid;
+  gap: 11px;
+  margin-top: 22px;
+}
+
+.supervisor-modal form label {
+  margin-top: 7px;
+  color: var(--sd-text);
+  font-size: 12px;
+  font-weight: 850;
+}
+
+.supervisor-modal form select,
+.supervisor-modal form textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 13px 15px;
+  border: 1px solid var(--sd-border);
+  border-radius: 12px;
+  outline: none;
+  background: var(--sd-surface-soft);
+  color: var(--sd-text);
+  font-family: inherit;
+  font-size: 13px;
+  transition: 0.2s ease;
+}
+
+.supervisor-modal form select:focus,
+.supervisor-modal form textarea:focus {
+  border-color: var(--sd-primary);
+  box-shadow: 0 0 0 3px rgba(22, 139, 112, 0.12);
+}
+
+.supervisor-modal form textarea {
+  resize: vertical;
+  line-height: 2;
+}
+
+.supervisor-modal form select:disabled,
+.supervisor-modal form textarea:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.supervisor-submit {
+  min-height: 47px;
+  margin-top: 12px;
+  padding: 12px 20px;
+  border: 0;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #50c878, #168b70);
+  color: #fff;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 850;
+  cursor: pointer;
+  transition: 0.25s ease;
+}
+
+.supervisor-submit:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 9px 22px rgba(22, 139, 112, 0.22);
+}
+
+.supervisor-submit:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* =========================================
+   DARK THEME - Deep Emerald
+========================================= */
+
+:root[data-theme='dark'] .supervisor-dashboard {
+  --sd-primary: #50c878;
+  --sd-primary-dark: #8be0a5;
+  --sd-background: #05271f;
+  --sd-surface: #123b30;
+  --sd-surface-soft: #194638;
+  --sd-text: #edf8f0;
+  --sd-muted: #a5c5b3;
+  --sd-border: #285646;
+  --sd-shadow: 0 12px 35px rgba(0, 0, 0, 0.14);
+}
+
+:root[data-theme='dark'] .supervisor-header,
+:root[data-theme='dark'] .supervisor-summary,
+:root[data-theme='dark'] .supervisor-state,
+:root[data-theme='dark'] .supervisor-card,
+:root[data-theme='dark'] .supervisor-modal {
+  background: var(--sd-surface);
+  border-color: var(--sd-border);
+  color: var(--sd-text);
+}
+
+:root[data-theme='dark'] .supervisor-eyebrow {
+  background: rgba(80, 200, 120, 0.13);
+  color: #78dda0;
+}
+
+:root[data-theme='dark'] .supervisor-refresh {
+  background: #1d654d;
+  color: #e6f8eb;
+}
+
+:root[data-theme='dark'] .supervisor-refresh:hover {
+  background: #287d5d;
+}
+
+:root[data-theme='dark'] .supervisor-logout {
+  background: #482d31;
+  border-color: #654044;
+  color: #ffbcbc;
+}
+
+:root[data-theme='dark'] .supervisor-message {
+  background: #194638;
+  border-color: #326c50;
+  color: #b5edc5;
+}
+
+:root[data-theme='dark'] .supervisor-meta span {
+  background: #194638;
+  border-color: #285646;
+  color: #b4d1c0;
+}
+
+:root[data-theme='dark'] .supervisor-view {
+  background: #1d654d;
+  border-color: #347c5e;
+  color: #e6f8eb;
+}
+
+:root[data-theme='dark'] .supervisor-view:hover {
+  background: #50a977;
+  color: #06271e;
+}
+
+:root[data-theme='dark'] .supervisor-modal form select,
+:root[data-theme='dark'] .supervisor-modal form textarea {
+  background: #0b2e24;
+  border-color: #315b49;
+  color: #edf8f0;
+}
+
+:root[data-theme='dark'] .supervisor-modal > header button {
+  background: #194638;
+  color: #e3f3eb;
+}
+
+:root[data-theme='dark'] .supervisor-modal > header button:hover {
+  background: #593338;
+  color: #ffc3c3;
+}
+
+:root[data-theme='dark'] .supervisor-submit {
+  background: linear-gradient(135deg, #50c878, #21865d);
+  color: #05271f;
+}
+
+/* Responsive */
+
+@media (max-width: 900px) {
+  .supervisor-dashboard {
+    padding: 22px;
+  }
+
+  .supervisor-list {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 650px) {
+  .supervisor-dashboard {
+    padding: 14px;
+  }
+
+  .supervisor-header {
+    align-items: stretch;
+    flex-direction: column;
+    padding: 22px;
+  }
+
+  .supervisor-header-actions {
+    width: 100%;
+  }
+
+  .supervisor-header-actions button {
+    flex: 1;
+  }
+
+  .supervisor-summary {
+    width: 100%;
+  }
+
+  .supervisor-card {
+    padding: 19px;
+  }
+
+  .supervisor-meta {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .supervisor-meta span {
+    width: fit-content;
+    max-width: 100%;
+  }
+
+  .supervisor-modal {
+    padding: 19px;
+  }
+}
+
+@media (max-width: 400px) {
+  .supervisor-header-actions {
+    flex-direction: column;
+  }
+
+  .supervisor-header-actions button {
+    width: 100%;
+  }
+
+  .supervisor-state {
+    padding: 25px 17px;
+  }
+}

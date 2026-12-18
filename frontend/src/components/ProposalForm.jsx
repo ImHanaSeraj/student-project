@@ -1,0 +1,920 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  BookOpen,
+  Check,
+  CheckCircle2,
+  ClipboardList,
+  FileText,
+  GraduationCap,
+  Lightbulb,
+  Plus,
+  Send,
+  Tag,
+  Trash2,
+  Users,
+  CalendarDays,
+  Building2,
+  Wrench,
+  Target,
+  AlignRight,
+  AlertCircle,
+  LoaderCircle,
+  ChevronDown,
+  ChevronRight,
+  Search,
+} from 'lucide-react';
+
+import {
+  createProposal,
+  getAvailableSupervisors,
+} from '../services/api.js';
+
+import '../styles/proposal-form.css';
+
+const initialForm = {
+  title: '',
+  short_description: '',
+  objectives: '',
+  project_description: '',
+  methodology: '',
+  start_date: '',
+  expected_end_date: '',
+  beneficiary_community: '',
+  required_facilities: '',
+  additional_explanations: '',
+};
+
+const steps = [
+  { title: 'اطلاعات اولیه', icon: FileText },
+  { title: 'جزئیات پژوهش', icon: Lightbulb },
+  { title: 'استاد راهنما', icon: Users },
+  { title: 'تأیید نهایی', icon: CheckCircle2 },
+];
+
+function ProposalForm({ onSuccess, onBack }) {
+  const [form, setForm] = useState(initialForm);
+  const [keywords, setKeywords] = useState(['', '', '']);
+
+  const [supervisors, setSupervisors] = useState([]);
+  const [supervisorId, setSupervisorId] = useState('');
+  const [supervisorsLoading, setSupervisorsLoading] = useState(true);
+  const [supervisorError, setSupervisorError] = useState('');
+
+  const [supervisorOpen, setSupervisorOpen] = useState(false);
+  const [supervisorSearch, setSupervisorSearch] = useState('');
+
+  const supervisorPickerRef = useRef(null);
+
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const [activeStep, setActiveStep] = useState(0);
+
+  // دریافت استادان راهنمای مجاز
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadSupervisors = async () => {
+      setSupervisorsLoading(true);
+      setSupervisorError('');
+
+      try {
+        const result = await getAvailableSupervisors();
+
+        if (!isMounted) return;
+
+        const available = Array.isArray(result.supervisors)
+          ? result.supervisors
+          : [];
+
+        setSupervisors(available);
+
+        if (available.length === 0) {
+          setSupervisorError(
+            'در حال حاضر استاد راهنمای فعالی برای گروه آموزشی شما ثبت نشده است.'
+          );
+        }
+      } catch (requestError) {
+        if (!isMounted) return;
+
+        setSupervisorError(
+          requestError.message ||
+          'دریافت فهرست استادان راهنما انجام نشد.'
+        );
+      } finally {
+        if (isMounted) {
+          setSupervisorsLoading(false);
+        }
+      }
+    };
+
+    loadSupervisors();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // بستن فهرست استادان با کلیک بیرون یا Escape
+  useEffect(() => {
+    const handleOutsideClick = (event) => {
+      if (
+        supervisorPickerRef.current &&
+        !supervisorPickerRef.current.contains(event.target)
+      ) {
+        setSupervisorOpen(false);
+      }
+    };
+
+    const handleEscape = (event) => {
+      if (event.key === 'Escape') {
+        setSupervisorOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleEscape);
+
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, []);
+
+  const cleanKeywords = useMemo(
+    () => keywords.map((item) => item.trim()).filter(Boolean),
+    [keywords]
+  );
+
+  const selectedSupervisor = supervisors.find(
+    (supervisor) => String(supervisor.id) === String(supervisorId)
+  );
+
+  const filteredSupervisors = supervisors.filter((supervisor) =>
+    supervisor.name
+      ?.toLocaleLowerCase('fa-IR')
+      .includes(supervisorSearch.trim().toLocaleLowerCase('fa-IR'))
+  );
+
+  // به‌روزرسانی فیلدهای فرم
+  const updateField = (event) => {
+    const { name, value } = event.target;
+
+    setForm((previous) => ({
+      ...previous,
+      [name]: value,
+    }));
+  };
+
+  // به‌روزرسانی کلیدواژه
+  const updateKeyword = (index, value) => {
+    setKeywords((previous) =>
+      previous.map((item, currentIndex) =>
+        currentIndex === index ? value : item
+      )
+    );
+  };
+
+  // افزودن کلیدواژه
+  const addKeyword = () => {
+    if (keywords.length < 8) {
+      setKeywords((previous) => [...previous, '']);
+    }
+  };
+
+  // حذف کلیدواژه
+  const removeKeyword = (index) => {
+    if (keywords.length <= 3) return;
+
+    setKeywords((previous) =>
+      previous.filter((_, currentIndex) => currentIndex !== index)
+    );
+  };
+
+  // انتخاب استاد راهنما
+  const chooseSupervisor = (supervisor) => {
+    setSupervisorId(String(supervisor.id));
+    setSupervisorOpen(false);
+    setSupervisorSearch('');
+    setError('');
+  };
+
+  // اعتبارسنجی اطلاعات فرم
+  const validateForm = () => {
+    if (!form.title.trim()) {
+      return 'لطفاً عنوان پیشنهادی پروژه را وارد کنید.';
+    }
+
+    if (!form.project_description.trim()) {
+      return 'شرح کامل پروژه الزامی است.';
+    }
+
+    if (form.project_description.trim().length < 100) {
+      return 'شرح پروژه باید حداقل ۱۰۰ نویسه داشته باشد.';
+    }
+
+    if (!form.methodology.trim()) {
+      return 'لطفاً روش اجرای پروژه را وارد کنید.';
+    }
+
+    if (!supervisorId) {
+      return 'لطفاً استاد راهنمای خود را انتخاب کنید.';
+    }
+
+    if (cleanKeywords.length < 3) {
+      return 'حداقل سه کلیدواژه وارد کنید.';
+    }
+
+    const normalizedKeywords = cleanKeywords.map((item) =>
+      item.toLocaleLowerCase('fa-IR')
+    );
+
+    if (new Set(normalizedKeywords).size !== normalizedKeywords.length) {
+      return 'کلیدواژه‌های تکراری را حذف کنید.';
+    }
+
+    if (
+      form.start_date &&
+      form.expected_end_date &&
+      form.expected_end_date < form.start_date
+    ) {
+      return 'تاریخ پایان نمی‌تواند قبل از تاریخ شروع باشد.';
+    }
+
+    return '';
+  };
+
+  // ثبت پروپوزال
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+
+    setError('');
+    setSuccess('');
+
+    const validationError = validateForm();
+
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      const result = await createProposal({
+        ...form,
+        supervisor_id: Number(supervisorId),
+        keywords: cleanKeywords,
+      });
+
+      setSuccess(result.message || 'پروپوزال با موفقیت ثبت شد.');
+
+      setForm(initialForm);
+      setKeywords(['', '', '']);
+      setSupervisorId('');
+      setSupervisorSearch('');
+      setSupervisorOpen(false);
+      setActiveStep(0);
+
+      if (onSuccess) {
+        onSuccess(result.proposal);
+      }
+    } catch (requestError) {
+      const validationMessages = requestError.errors
+        ? Object.values(requestError.errors).flat()
+        : [];
+
+      setError(
+        validationMessages[0] ||
+        requestError.message ||
+        'ثبت پروپوزال انجام نشد. لطفاً دوباره تلاش کنید.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="proposal-page" dir="rtl">
+
+      {/* دکمه بازگشت */}
+      <div className="proposal-form-top-actions">
+        <button
+          type="button"
+          className="proposal-back-button"
+          onClick={onBack}
+          disabled={!onBack || loading}
+        >
+          <ChevronRight size={19} />
+          <span>بازگشت به پروپوزال‌های من</span>
+        </button>
+      </div>
+
+      {/* Header Banner */}
+      <section className="proposal-hero">
+        <div className="proposal-hero-decoration proposal-leaf-one" />
+        <div className="proposal-hero-decoration proposal-leaf-two" />
+
+        <div className="proposal-hero-content">
+          <span className="proposal-hero-eyebrow">
+            <GraduationCap size={17} />
+            سامانه پژوهش و فناوری
+          </span>
+
+          <h1>ثبت پروپوزال پایان‌نامه</h1>
+
+          <p>
+            مسیر ایده تا پژوهش را با ثبت دقیق اطلاعات پروژه خود آغاز کنید.
+          </p>
+        </div>
+
+        <div className="proposal-hero-illustration">
+          <div className="proposal-hero-book">
+            <BookOpen size={82} strokeWidth={1.25} />
+            <GraduationCap size={43} />
+          </div>
+
+          <span className="proposal-hero-spark proposal-spark-one">✦</span>
+          <span className="proposal-hero-spark proposal-spark-two">✧</span>
+        </div>
+      </section>
+
+      {/* Progress */}
+      <section className="proposal-progress">
+        <div className="proposal-progress-line">
+          <span
+            className="proposal-progress-line-fill"
+            style={{ width: `${(activeStep / 3) * 100}%` }}
+          />
+        </div>
+
+        {steps.map((step, index) => {
+          const StepIcon = step.icon;
+          const completed = index < activeStep;
+          const active = index === activeStep;
+
+          return (
+            <button
+              type="button"
+              key={step.title}
+              className={`proposal-progress-step ${
+                active ? 'active' : ''
+              } ${completed ? 'completed' : ''}`}
+              onClick={() => setActiveStep(index)}
+            >
+              <span className="proposal-progress-icon">
+                {completed ? (
+                  <Check size={21} />
+                ) : (
+                  <StepIcon size={21} />
+                )}
+              </span>
+
+              <span className="proposal-progress-title">
+                {step.title}
+              </span>
+            </button>
+          );
+        })}
+      </section>
+
+      <form className="proposal-form" onSubmit={handleSubmit}>
+
+        {/* Section 1: اطلاعات اولیه */}
+        <section className="proposal-card">
+          <div className="proposal-card-heading">
+            <div className="proposal-card-heading-icon">
+              <FileText size={21} />
+            </div>
+
+            <div>
+              <h2>اطلاعات اولیه</h2>
+              <p>عنوان و مشخصات پایه پروپوزال خود را وارد کنید.</p>
+            </div>
+
+            <span className="proposal-section-number">۰۱</span>
+          </div>
+
+          <div className="proposal-fields-grid">
+            <div className="proposal-field proposal-field-full">
+              <label htmlFor="proposal-title">
+                عنوان پیشنهادی
+                <span className="required-star">*</span>
+              </label>
+
+              <div className="proposal-input-wrap">
+                <AlignRight size={18} />
+
+                <input
+                  id="proposal-title"
+                  name="title"
+                  type="text"
+                  value={form.title}
+                  onChange={updateField}
+                  placeholder="عنوان پیشنهادی پروژه را وارد کنید..."
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="proposal-field proposal-field-full">
+              <label htmlFor="proposal-short-description">
+                چکیده پیشنهادی
+              </label>
+
+              <textarea
+                id="proposal-short-description"
+                name="short_description"
+                value={form.short_description}
+                onChange={updateField}
+                placeholder="خلاصه‌ای از موضوع و هدف اصلی پروژه بنویسید..."
+                rows={3}
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* Section 2: جزئیات پژوهش */}
+        <section className="proposal-card">
+          <div className="proposal-card-heading">
+            <div className="proposal-card-heading-icon">
+              <Lightbulb size={21} />
+            </div>
+
+            <div>
+              <h2>چکیده و توضیحات پژوهش</h2>
+              <p>جزئیات علمی و اجرایی پروژه را تکمیل کنید.</p>
+            </div>
+
+            <span className="proposal-section-number">۰۲</span>
+          </div>
+
+          <div className="proposal-fields-grid">
+            <div className="proposal-field proposal-field-full">
+              <label htmlFor="proposal-objectives">
+                اهداف پروژه
+              </label>
+
+              <textarea
+                id="proposal-objectives"
+                name="objectives"
+                value={form.objectives}
+                onChange={updateField}
+                placeholder="اهداف اصلی و فرعی پروژه را شرح دهید..."
+                rows={3}
+              />
+            </div>
+
+            <div className="proposal-field proposal-field-full">
+              <div className="proposal-label-row">
+                <label htmlFor="proposal-description">
+                  شرح کامل پروژه
+                  <span className="required-star">*</span>
+                </label>
+
+                <span className="proposal-character-count">
+                  {form.project_description.length} نویسه
+                </span>
+              </div>
+
+              <textarea
+                id="proposal-description"
+                name="project_description"
+                value={form.project_description}
+                onChange={updateField}
+                placeholder="شرح پروژه، ضرورت انجام آن، مسئله مورد بررسی و نتایج مورد انتظار را توضیح دهید..."
+                rows={6}
+                required
+              />
+
+              <small className="proposal-field-hint">
+                حداقل ۱۰۰ نویسه وارد کنید.
+              </small>
+            </div>
+
+            <div className="proposal-field proposal-field-full">
+              <label htmlFor="proposal-methodology">
+                روش اجرای پروژه
+                <span className="required-star">*</span>
+              </label>
+
+              <textarea
+                id="proposal-methodology"
+                name="methodology"
+                value={form.methodology}
+                onChange={updateField}
+                placeholder="روش تحقیق، مراحل اجرا و شیوه جمع‌آوری اطلاعات را توضیح دهید..."
+                rows={4}
+                required
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* Section 3: زمان‌بندی و امکانات */}
+        <section className="proposal-card">
+          <div className="proposal-card-heading">
+            <div className="proposal-card-heading-icon">
+              <CalendarDays size={21} />
+            </div>
+
+            <div>
+              <h2>زمان‌بندی و امکانات</h2>
+              <p>برنامه زمانی و نیازمندی‌های اجرای پروژه را مشخص کنید.</p>
+            </div>
+
+            <span className="proposal-section-number">۰۳</span>
+          </div>
+
+          <div className="proposal-fields-grid">
+            <div className="proposal-field">
+              <label htmlFor="proposal-start-date">
+                تاریخ شروع پیشنهادی
+              </label>
+
+              <input
+                id="proposal-start-date"
+                name="start_date"
+                type="date"
+                value={form.start_date}
+                onChange={updateField}
+              />
+            </div>
+
+            <div className="proposal-field">
+              <label htmlFor="proposal-end-date">
+                تاریخ پایان پیشنهادی
+              </label>
+
+              <input
+                id="proposal-end-date"
+                name="expected_end_date"
+                type="date"
+                value={form.expected_end_date}
+                onChange={updateField}
+                min={form.start_date || undefined}
+              />
+            </div>
+
+            <div className="proposal-field proposal-field-full">
+              <label htmlFor="proposal-beneficiary">
+                جامعه بهره‌مند از نتایج پروژه
+              </label>
+
+              <div className="proposal-input-wrap">
+                <Building2 size={18} />
+
+                <input
+                  id="proposal-beneficiary"
+                  name="beneficiary_community"
+                  type="text"
+                  value={form.beneficiary_community}
+                  onChange={updateField}
+                  placeholder="افراد، سازمان‌ها یا گروه‌های بهره‌مند..."
+                />
+              </div>
+            </div>
+
+            <div className="proposal-field proposal-field-full">
+              <label htmlFor="proposal-facilities">
+                امکانات و تجهیزات موردنیاز
+              </label>
+
+              <div className="proposal-input-wrap">
+                <Wrench size={18} />
+
+                <input
+                  id="proposal-facilities"
+                  name="required_facilities"
+                  type="text"
+                  value={form.required_facilities}
+                  onChange={updateField}
+                  placeholder="تجهیزات، نرم‌افزارها و امکانات موردنیاز..."
+                />
+              </div>
+            </div>
+
+            <div className="proposal-field proposal-field-full">
+              <label htmlFor="proposal-additional">
+                توضیحات تکمیلی
+              </label>
+
+              <textarea
+                id="proposal-additional"
+                name="additional_explanations"
+                value={form.additional_explanations}
+                onChange={updateField}
+                placeholder="در صورت نیاز توضیحات بیشتری درباره پروژه بنویسید..."
+                rows={3}
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* Section 4: انتخاب استاد راهنما */}
+        <section className="proposal-card">
+          <div className="proposal-card-heading">
+            <div className="proposal-card-heading-icon">
+              <Users size={21} />
+            </div>
+
+            <div>
+              <h2>انتخاب استاد راهنما</h2>
+              <p>
+                استاد راهنمای موردنظر خود را از میان استادان گروه آموزشی انتخاب کنید.
+              </p>
+            </div>
+
+            <span className="proposal-section-number">۰۴</span>
+          </div>
+
+          <div className="proposal-fields-grid">
+            <div className="proposal-field proposal-field-full">
+              <label>
+                استاد راهنما
+                <span className="required-star">*</span>
+              </label>
+
+              <div className="sp-picker" ref={supervisorPickerRef}>
+                <button
+                  type="button"
+                  className={`sp-trigger ${supervisorOpen ? 'is-open' : ''}`}
+                  onClick={() => {
+                    if (!supervisorsLoading && supervisors.length > 0) {
+                      setSupervisorOpen((previous) => !previous);
+                    }
+                  }}
+                  disabled={supervisorsLoading || supervisors.length === 0}
+                  aria-expanded={supervisorOpen}
+                  aria-haspopup="listbox"
+                >
+                  <span className="sp-trigger-icon">
+                    {supervisorsLoading ? (
+                      <LoaderCircle
+                        size={21}
+                        className="proposal-loading-icon"
+                      />
+                    ) : (
+                      <GraduationCap size={22} />
+                    )}
+                  </span>
+
+                  <span className="sp-trigger-content">
+                    <span className="sp-trigger-title">
+                      {selectedSupervisor
+                        ? selectedSupervisor.name
+                        : supervisorsLoading
+                          ? 'در حال دریافت استادان راهنما...'
+                          : 'انتخاب استاد راهنما'}
+                    </span>
+
+                    <span className="sp-trigger-subtitle">
+                      {selectedSupervisor
+                        ? selectedSupervisor.academic_group ||
+                          'استاد راهنمای انتخاب‌شده'
+                        : supervisors.length > 0
+                          ? `${supervisors.length} استاد راهنما در دسترس است`
+                          : 'استادی برای گروه آموزشی شما ثبت نشده است'}
+                    </span>
+                  </span>
+
+                  {selectedSupervisor && (
+                    <CheckCircle2
+                      size={20}
+                      className="sp-selected-icon"
+                    />
+                  )}
+
+                  <ChevronDown
+                    size={20}
+                    className={`sp-chevron ${
+                      supervisorOpen ? 'rotated' : ''
+                    }`}
+                  />
+                </button>
+
+                {supervisorOpen && (
+                  <div className="sp-dropdown">
+                    <div className="sp-search">
+                      <Search size={17} className="sp-search-icon" />
+
+                      <input
+                        type="text"
+                        value={supervisorSearch}
+                        onChange={(event) =>
+                          setSupervisorSearch(event.target.value)
+                        }
+                        placeholder="جست‌وجوی نام استاد..."
+                        autoFocus
+                      />
+                    </div>
+
+                    <div
+                      className="sp-list"
+                      role="listbox"
+                      aria-label="فهرست استادان راهنما"
+                    >
+                      {filteredSupervisors.length > 0 ? (
+                        filteredSupervisors.map((supervisor) => {
+                          const isSelected =
+                            String(supervisor.id) === String(supervisorId);
+
+                          return (
+                            <button
+                              type="button"
+                              key={supervisor.id}
+                              role="option"
+                              aria-selected={isSelected}
+                              className={`sp-option ${
+                                isSelected ? 'selected' : ''
+                              }`}
+                              onClick={() => chooseSupervisor(supervisor)}
+                            >
+                              <span className="sp-avatar">
+                                <GraduationCap size={20} />
+                              </span>
+
+                              <span className="sp-option-info">
+                                <span className="sp-option-name">
+                                  {supervisor.name}
+                                </span>
+
+                                <span className="sp-option-group">
+                                  {supervisor.academic_group || 'گروه آموزشی'}
+                                </span>
+                              </span>
+
+                              {isSelected && (
+                                <CheckCircle2
+                                  size={19}
+                                  className="sp-option-check"
+                                />
+                              )}
+                            </button>
+                          );
+                        })
+                      ) : (
+                        <div className="sp-empty">
+                          <Search size={23} />
+                          <p>استادی با این نام پیدا نشد.</p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {supervisorsLoading && (
+                <small className="sp-status">
+                  <LoaderCircle
+                    size={14}
+                    className="proposal-loading-icon"
+                  />
+                  در حال دریافت فهرست استادان راهنما...
+                </small>
+              )}
+
+              {!supervisorsLoading && supervisorError && (
+                <small className="sp-status error">
+                  <AlertCircle size={15} />
+                  {supervisorError}
+                </small>
+              )}
+
+              {!supervisorsLoading &&
+                supervisors.length > 0 &&
+                !selectedSupervisor && (
+                  <small className="sp-status">
+                    <Users size={15} />
+                    فقط استادان فعال گروه آموزشی شما نمایش داده می‌شوند.
+                  </small>
+                )}
+
+              {selectedSupervisor && (
+                <small className="sp-status success">
+                  <CheckCircle2 size={15} />
+                  استاد راهنمای شما انتخاب شده است.
+                </small>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* Section 5: کلیدواژه‌ها */}
+        <section className="proposal-card proposal-keywords-card">
+          <div className="proposal-card-heading">
+            <div className="proposal-card-heading-icon">
+              <Tag size={21} />
+            </div>
+
+            <div>
+              <h2>کلیدواژه‌ها</h2>
+              <p>واژه‌های اصلی مرتبط با موضوع پژوهش را مشخص کنید.</p>
+            </div>
+
+            <span className="proposal-section-number">۰۵</span>
+          </div>
+
+          <div className="proposal-keywords-description">
+            <Target size={18} />
+            حداقل سه کلیدواژه و حداکثر هشت کلیدواژه وارد کنید.
+          </div>
+
+          <div className="proposal-keyword-list">
+            {keywords.map((keyword, index) => (
+              <div className="proposal-keyword-input" key={index}>
+                <span className="proposal-keyword-index">
+                  {String(index + 1).padStart(2, '0')}
+                </span>
+
+                <input
+                  type="text"
+                  value={keyword}
+                  onChange={(event) =>
+                    updateKeyword(index, event.target.value)
+                  }
+                  placeholder={`کلیدواژه شماره ${index + 1}`}
+                  aria-label={`کلیدواژه شماره ${index + 1}`}
+                />
+
+                {keywords.length > 3 && (
+                  <button
+                    type="button"
+                    className="proposal-remove-keyword"
+                    onClick={() => removeKeyword(index)}
+                    aria-label="حذف کلیدواژه"
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            className="proposal-add-keyword"
+            onClick={addKeyword}
+            disabled={keywords.length >= 8}
+          >
+            <Plus size={18} />
+            افزودن کلیدواژه
+          </button>
+        </section>
+
+        {/* پیام خطا */}
+        {error && (
+          <div className="proposal-message error">
+            <AlertCircle size={19} />
+            <span>{error}</span>
+          </div>
+        )}
+
+        {/* پیام موفقیت */}
+        {success && (
+          <div className="proposal-message success">
+            <CheckCircle2 size={19} />
+            <span>{success}</span>
+          </div>
+        )}
+
+        {/* دکمه ثبت */}
+        <div className="proposal-submit-area">
+          <div className="proposal-submit-note">
+            <ClipboardList size={19} />
+            <span>
+              لطفاً پیش از ارسال، اطلاعات واردشده را بررسی کنید.
+            </span>
+          </div>
+
+          <button
+            type="submit"
+            className="proposal-submit-button"
+            disabled={
+              loading ||
+              supervisorsLoading ||
+              supervisors.length === 0
+            }
+          >
+            {loading ? (
+              <>
+                <LoaderCircle
+                  className="proposal-loading-icon"
+                  size={20}
+                />
+                در حال ثبت پروپوزال...
+              </>
+            ) : (
+              <>
+                <Send size={20} />
+                ثبت و ارسال پروپوزال
+              </>
+            )}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+export default ProposalForm;

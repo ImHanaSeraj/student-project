@@ -1,0 +1,354 @@
+const API_BASE_URL = 'http://127.0.0.1:8000/api';
+
+// =====================================================
+// درخواست اصلی ارتباط با سرور
+// =====================================================
+
+async function request(endpoint, options = {}) {
+  const token = localStorage.getItem('student_project_token');
+
+  const headers = {
+    Accept: 'application/json',
+    ...options.headers,
+  };
+
+  const hasBody = options.body !== undefined && options.body !== null;
+
+  const isFormData =
+    typeof FormData !== 'undefined' &&
+    options.body instanceof FormData;
+
+  if (hasBody && !isFormData) {
+    headers['Content-Type'] = 'application/json';
+  }
+
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  let response;
+
+  try {
+    response = await fetch(`${API_BASE_URL}${endpoint}`, {
+      ...options,
+      headers,
+    });
+  } catch {
+    throw new Error(
+      'ارتباط با سرور برقرار نشد. اجرای بک‌اند و اتصال شبکه را بررسی کنید.'
+    );
+  }
+
+  let data = {};
+
+  try {
+    const responseText = await response.text();
+
+    if (responseText) {
+      try {
+        data = JSON.parse(responseText);
+      } catch {
+        data = { message: responseText };
+      }
+    }
+  } catch {
+    throw new Error('دریافت پاسخ از سرور با مشکل مواجه شد.');
+  }
+
+  if (!response.ok) {
+    const error = new Error(
+      data.message || 'درخواست با خطا مواجه شد.'
+    );
+
+    error.status = response.status;
+    error.errors = data.errors || {};
+    error.data = data;
+
+    throw error;
+  }
+
+  return data;
+}
+
+// =====================================================
+// احراز هویت
+// =====================================================
+
+export async function register(data) {
+  const result = await request('/register', {
+    method: 'POST',
+    body: JSON.stringify({
+      name: data.name,
+      email: data.email,
+      password: data.password,
+      password_confirmation: data.password_confirmation,
+    }),
+  });
+
+  if (result.token) {
+    localStorage.setItem('student_project_token', result.token);
+    localStorage.setItem(
+      'student_project_user',
+      JSON.stringify(result.user)
+    );
+  }
+
+  return result;
+}
+
+export async function login(email, password) {
+  const result = await request('/login', {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+  });
+
+  if (result.token) {
+    localStorage.setItem('student_project_token', result.token);
+    localStorage.setItem(
+      'student_project_user',
+      JSON.stringify(result.user)
+    );
+  }
+
+  return result;
+}
+
+export async function getCurrentUser() {
+  return request('/user', {
+    method: 'GET',
+  });
+}
+
+export async function logout() {
+  try {
+    return await request('/logout', {
+      method: 'POST',
+    });
+  } finally {
+    localStorage.removeItem('student_project_token');
+    localStorage.removeItem('student_project_user');
+  }
+}
+
+// =====================================================
+// پروفایل تحصیلی دانشجو
+// =====================================================
+
+export async function getStudentProfile() {
+  return request('/student-profile', {
+    method: 'GET',
+  });
+}
+
+export async function updateStudentProfile(profileData) {
+  return request('/student-profile', {
+    method: 'PUT',
+    body: JSON.stringify(profileData),
+  });
+}
+
+// =====================================================
+// پروپوزال‌های دانشجو
+// =====================================================
+
+export async function createProposal(proposalData) {
+  return request('/proposals', {
+    method: 'POST',
+    body: JSON.stringify(proposalData),
+  });
+}
+
+export async function getProposals() {
+  return request('/proposals', {
+    method: 'GET',
+  });
+}
+
+export async function getProposal(id) {
+  if (!id) {
+    throw new Error('شناسه پروپوزال معتبر نیست.');
+  }
+
+  return request(`/proposals/${encodeURIComponent(id)}`, {
+    method: 'GET',
+  });
+}
+
+// ویرایش پروپوزال برگشت‌خورده برای اصلاح
+export async function updateProposal(id, proposalData) {
+  if (!id) {
+    throw new Error('شناسه پروپوزال معتبر نیست.');
+  }
+
+  return request(`/proposals/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify(proposalData),
+  });
+}
+
+// =====================================================
+// استادان راهنما
+// =====================================================
+
+export async function getAvailableSupervisors() {
+  return request('/available-supervisors', {
+    method: 'GET',
+  });
+}
+
+// =====================================================
+// پنل استاد راهنما
+// =====================================================
+
+// دریافت پروپوزال‌های ارجاع‌شده به استاد
+export async function getSupervisorProposals() {
+  return request('/supervisor/proposals', {
+    method: 'GET',
+  });
+}
+
+// ثبت نتیجه بررسی استاد راهنما
+export async function reviewProposalBySupervisor(id, reviewData) {
+  if (!id) {
+    throw new Error('شناسه پروپوزال معتبر نیست.');
+  }
+
+  return request(
+    `/proposals/${encodeURIComponent(id)}/supervisor-review`,
+    {
+      method: 'POST',
+      body: JSON.stringify(reviewData),
+    }
+  );
+}
+
+// =====================================================
+// پنل مدیر گروه
+// =====================================================
+
+// دریافت پروپوزال‌های ارجاع‌شده به مدیر گروه
+export async function getDepartmentHeadProposals() {
+  return request('/department-head/proposals', {
+    method: 'GET',
+  });
+}
+
+// ثبت نتیجه بررسی مدیر گروه
+export async function reviewProposalByDepartmentHead(id, reviewData) {
+  if (!id) {
+    throw new Error('شناسه پروپوزال معتبر نیست.');
+  }
+
+  return request(
+    `/proposals/${encodeURIComponent(id)}/department-review`,
+    {
+      method: 'POST',
+      body: JSON.stringify(reviewData),
+    }
+  );
+}
+
+// =====================================================
+// مدیریت گروه‌های آموزشی
+// =====================================================
+
+// دریافت تمام گروه‌های آموزشی فعال
+export async function getAcademicGroups() {
+  return request('/academic-groups', {
+    method: 'GET',
+  });
+}
+
+// افزودن گروه آموزشی جدید
+export async function createAcademicGroup(name) {
+  const groupName = String(name || '').trim();
+
+  if (!groupName) {
+    throw new Error('لطفاً نام گروه آموزشی را وارد کنید.');
+  }
+
+  return request('/academic-groups', {
+    method: 'POST',
+    body: JSON.stringify({
+      name: groupName,
+    }),
+  });
+}
+
+// دریافت گروه‌های تحت مدیریت مسئول ارتباط با صنعت
+export async function getManagedAcademicGroups() {
+  return request('/industry-liaison/academic-groups', {
+    method: 'GET',
+  });
+}
+
+// ذخیره گروه‌های انتخاب‌شده توسط مسئول ارتباط با صنعت
+export async function updateManagedAcademicGroups(groupIds) {
+  if (!Array.isArray(groupIds)) {
+    throw new Error('فهرست گروه‌های آموزشی معتبر نیست.');
+  }
+
+  return request('/industry-liaison/academic-groups', {
+    method: 'PUT',
+    body: JSON.stringify({
+      group_ids: groupIds.map(Number),
+    }),
+  });
+}
+
+// =====================================================
+// مدیریت استادان و مدیران گروه
+// =====================================================
+
+// دریافت فهرست استادان و مدیران گروه
+export async function getAcademicStaff(filters = {}) {
+  const params = new URLSearchParams();
+
+  if (filters.role) {
+    params.append('role', filters.role);
+  }
+
+  if (filters.academic_group) {
+    params.append('academic_group', filters.academic_group);
+  }
+
+  const query = params.toString();
+
+  return request(
+    `/academic-staff${query ? `?${query}` : ''}`,
+    { method: 'GET' }
+  );
+}
+
+// ایجاد حساب استاد یا مدیر گروه
+export async function createAcademicStaff(data) {
+  return request('/academic-staff', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+// ویرایش اطلاعات استاد یا مدیر گروه
+export async function updateAcademicStaff(id, data) {
+  return request(`/academic-staff/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(data),
+  });
+}
+
+// فعال یا غیرفعال‌کردن حساب
+export async function updateAcademicStaffStatus(id, isActive) {
+  return request(`/academic-staff/${id}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({
+      is_active: isActive,
+    }),
+  });
+}
+
+// دریافت پروپوزال‌های تأییدشده
+export async function getApprovedProposals() {
+  return request('/academic-staff/approved-proposals', {
+    method: 'GET',
+  });
+}

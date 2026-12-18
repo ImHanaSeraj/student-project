@@ -1,4 +1,41 @@
+
+# Dependencies
 node_modules/
 vendor/
+
+# Environment files and secrets
 .env
+.env.*
+!.env.example
+
+# Build outputs
 dist/
+build/
+.next/
+
+# Local databases
+*.sqlite
+*.sqlite3
+*.db
+
+# Installer files
+*.msi
+*.exe
+
+# Laravel temporary files
+backend/temp-laravel/
+backend/storage/logs/*
+backend/bootstrap/cache/*.php
+
+# Frontend dependencies
+frontend/node_modules/
+
+# IDE and operating system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logs and temporary files
+*.log
+*.tmp

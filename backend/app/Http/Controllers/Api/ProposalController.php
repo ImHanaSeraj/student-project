@@ -1,0 +1,346 @@
+<?php
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\Proposal;
+use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class ProposalController extends Controller
+{
+    /**
+     * بررسی دسترسی دانشجو
+     */
+    private function ensureStudent(Request $request): void
+    {
+        if (!$request->user() || !$request->user()->hasRole('student')) {
+            abort(403, 'فقط دانشجو به این بخش دسترسی دارد.');
+        }
+    }
+
+    /**
+     * قوانین اعتبارسنجی اطلاعات پروپوزال
+     */
+    private function validateProposal(Request $request): array
+    {
+        return $request->validate([
+            'title' => [
+                'required',
+                'string',
+                'max:255',
+            ],
+
+            'short_description' => [
+                'nullable',
+                'string',
+            ],
+
+            'objectives' => [
+                'nullable',
+                'string',
+            ],
+
+            'project_description' => [
+                'required',
+                'string',
+                'min:100',
+            ],
+
+            'methodology' => [
+                'required',
+                'string',
+            ],
+
+            'start_date' => [
+                'nullable',
+                'date',
+            ],
+
+            'expected_end_date' => [
+                'nullable',
+                'date',
+                'after_or_equal:start_date',
+            ],
+
+            'beneficiary_community' => [
+                'nullable',
+                'string',
+            ],
+
+            'required_facilities' => [
+                'nullable',
+                'string',
+            ],
+
+            'additional_explanations' => [
+                'nullable',
+                'string',
+            ],
+
+            'keywords' => [
+                'required',
+                'array',
+                'min:3',
+            ],
+
+            'keywords.*' => [
+                'required',
+                'string',
+                'max:100',
+                'distinct:ignore_case',
+            ],
+        ], [
+            'title.required' => 'عنوان پروژه الزامی است.',
+            'project_description.required' => 'شرح کامل پروژه الزامی است.',
+            'project_description.min' => 'شرح پروژه باید حداقل ۱۰۰ نویسه باشد.',
+            'methodology.required' => 'روش اجرای پروژه الزامی است.',
+            'expected_end_date.after_or_equal' => 'تاریخ پایان نمی‌تواند قبل از تاریخ شروع باشد.',
+            'keywords.required' => 'حداقل سه کلیدواژه وارد کنید.',
+            'keywords.min' => 'حداقل سه کلیدواژه وارد کنید.',
+            'keywords.*.distinct' => 'کلیدواژه‌ها نباید تکراری باشند.',
+        ]);
+    }
+
+    /**
+     * بررسی گروه آموزشی دانشجو
+     */
+    private function getStudentAcademicGroup(User $student): string
+    {
+        $studentProfile = $student->studentProfile;
+
+        if (!$studentProfile || !$studentProfile->academic_group) {
+            throw ValidationException::withMessages([
+                'academic_group' => [
+                    'ابتدا اطلاعات تحصیلی و گروه آموزشی خود را در پروفایل تکمیل کنید.',
+                ],
+            ]);
+        }
+
+        return $studentProfile->academic_group;
+    }
+
+    /**
+     * ذخیره کلیدواژه‌ها
+     */
+    private function saveKeywords(Proposal $proposal, array $keywords): void
+    {
+        $proposal->keywords()->delete();
+
+        $proposal->keywords()->createMany(
+            collect($keywords)
+                ->map(fn ($keyword) => [
+                    'keyword' => trim($keyword),
+                ])
+                ->all()
+        );
+    }
+
+    /**
+     * نمایش پروپوزال‌های دانشجوی واردشده
+     */
+    public function index(Request $request)
+    {
+        $this->ensureStudent($request);
+
+        $proposals = Proposal::with([
+            'keywords',
+            'supervisor:id,name',
+        ])
+            ->where('student_id', $request->user()->id)
+            ->latest()
+            ->get();
+
+        return response()->json([
+            'success' => true,
+            'proposals' => $proposals,
+        ]);
+    }
+
+    /**
+     * نمایش جزئیات پروپوزال همراه با تاریخچه بررسی‌ها
+     */
+    public function show(Request $request, $id)
+    {
+        $this->ensureStudent($request);
+
+        $proposal = Proposal::with([
+            'keywords',
+            'supervisor:id,name',
+            'approvals.reviewer:id,name,role,roles',
+        ])
+            ->where('student_id', $request->user()->id)
+            ->where('id', $id)
+            ->firstOrFail();
+
+        return response()->json([
+            'success' => true,
+            'proposal' => $proposal,
+        ]);
+    }
+
+    /**
+     * ثبت پروپوزال جدید و ارجاع به استاد راهنما
+     */
+    public function store(Request $request)
+    {
+        $this->ensureStudent($request);
+
+        $student = $request->user();
+
+        $validated = $this->validateProposal($request);
+
+        $supervisorId = $request->validate([
+            'supervisor_id' => [
+                'required',
+                'integer',
+                'exists:users,id',
+            ],
+        ], [
+            'supervisor_id.required' => 'انتخاب استاد راهنما الزامی است.',
+            'supervisor_id.exists' => 'استاد راهنمای انتخاب‌شده معتبر نیست.',
+        ])['supervisor_id'];
+
+        $academicGroup = $this->getStudentAcademicGroup($student);
+
+        // بررسی استاد راهنما با پشتیبانی از حساب‌های چندنقشی
+        $supervisor = User::query()
+            ->where('id', $supervisorId)
+            ->where('is_active', true)
+            ->where('academic_group', $academicGroup)
+            ->first();
+
+        if (!$supervisor || !$supervisor->hasRole('supervisor')) {
+            throw ValidationException::withMessages([
+                'supervisor_id' => [
+                    'استاد راهنمای انتخاب‌شده فعال نیست یا به گروه آموزشی شما تعلق ندارد.',
+                ],
+            ]);
+        }
+
+        $proposal = DB::transaction(function () use (
+            $validated,
+            $student,
+            $supervisor
+        ) {
+            $proposal = Proposal::create([
+                'student_id' => $student->id,
+                'supervisor_id' => $supervisor->id,
+
+                'title' => $validated['title'],
+                'short_description' => $validated['short_description'] ?? null,
+                'objectives' => $validated['objectives'] ?? null,
+                'project_description' => $validated['project_description'],
+                'methodology' => $validated['methodology'],
+
+                'start_date' => $validated['start_date'] ?? null,
+                'expected_end_date' => $validated['expected_end_date'] ?? null,
+
+                'beneficiary_community' => $validated['beneficiary_community'] ?? null,
+                'required_facilities' => $validated['required_facilities'] ?? null,
+                'additional_explanations' => $validated['additional_explanations'] ?? null,
+
+                'status' => 'supervisor_review',
+                'submitted_at' => now(),
+            ]);
+
+            $this->saveKeywords($proposal, $validated['keywords']);
+
+            return $proposal->load([
+                'keywords',
+                'supervisor:id,name',
+            ]);
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'پروپوزال با موفقیت ثبت و برای استاد راهنما ارسال شد.',
+            'proposal' => $proposal,
+        ], 201);
+    }
+
+    /**
+     * ویرایش پروپوزالی که برای اصلاح به دانشجو برگشته است
+     */
+    public function update(Request $request, $id)
+    {
+        $this->ensureStudent($request);
+
+        $student = $request->user();
+
+        $proposal = Proposal::query()
+            ->where('student_id', $student->id)
+            ->where('id', $id)
+            ->firstOrFail();
+
+        if ($proposal->status !== 'revision_requested') {
+            throw ValidationException::withMessages([
+                'proposal' => [
+                    'فقط پروپوزال‌هایی که برای اصلاح بازگردانده شده‌اند قابل ویرایش هستند.',
+                ],
+            ]);
+        }
+
+        $revisionStage = $proposal->revision_stage;
+
+        if (!in_array($revisionStage, ['supervisor', 'department_head'], true)) {
+            throw ValidationException::withMessages([
+                'revision_stage' => [
+                    'مرحله درخواست اصلاح پروپوزال معتبر نیست.',
+                ],
+            ]);
+        }
+
+        $validated = $this->validateProposal($request);
+
+        DB::transaction(function () use (
+            $proposal,
+            $validated,
+            $revisionStage
+        ) {
+            $proposal->update([
+                'title' => $validated['title'],
+                'short_description' => $validated['short_description'] ?? null,
+                'objectives' => $validated['objectives'] ?? null,
+                'project_description' => $validated['project_description'],
+                'methodology' => $validated['methodology'],
+
+                'start_date' => $validated['start_date'] ?? null,
+                'expected_end_date' => $validated['expected_end_date'] ?? null,
+
+                'beneficiary_community' => $validated['beneficiary_community'] ?? null,
+                'required_facilities' => $validated['required_facilities'] ?? null,
+                'additional_explanations' => $validated['additional_explanations'] ?? null,
+
+                // بازگشت به مرحله‌ای که درخواست اصلاح داده بود
+                'status' => $revisionStage === 'supervisor'
+                    ? 'supervisor_review'
+                    : 'department_review',
+
+                // درخواست اصلاح قبلی پس از ارسال مجدد بسته می‌شود
+                'revision_stage' => null,
+
+                'submitted_at' => now(),
+            ]);
+
+            // سوابق بررسی قبلی حذف نمی‌شوند
+            $this->saveKeywords($proposal, $validated['keywords']);
+        });
+
+        $proposal->refresh();
+
+        $proposal->load([
+            'keywords',
+            'supervisor:id,name',
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => $revisionStage === 'supervisor'
+                ? 'پروپوزال اصلاح و مجدداً برای استاد راهنما ارسال شد.'
+                : 'پروپوزال اصلاح و مجدداً برای مدیر گروه ارسال شد.',
+            'proposal' => $proposal,
+        ]);
+    }
+}
