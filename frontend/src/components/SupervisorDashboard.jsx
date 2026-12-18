@@ -128,7 +128,8 @@ export default function SupervisorDashboard({
     if (nextOpen && noticeWrapRef.current) {
       const anchor = noticeWrapRef.current.getBoundingClientRect();
       const viewportWidth = document.documentElement.clientWidth;
-      const width = Math.max(0, Math.min(260, viewportWidth - 24));
+      const maxWidth = viewportWidth <= 640 ? 220 : 300;
+      const width = Math.max(0, Math.min(maxWidth, viewportWidth - 24));
       const right = Math.max(12, viewportWidth - Math.min(anchor.right, viewportWidth - 12));
       setNoticePosition({ top: anchor.bottom + 10, right, width });
     }
@@ -170,7 +171,8 @@ export default function SupervisorDashboard({
       if (!noticeWrapRef.current) return;
       const anchor = noticeWrapRef.current.getBoundingClientRect();
       const viewportWidth = document.documentElement.clientWidth;
-      const width = Math.max(0, Math.min(260, viewportWidth - 24));
+      const maxWidth = viewportWidth <= 640 ? 220 : 300;
+      const width = Math.max(0, Math.min(maxWidth, viewportWidth - 24));
       const right = Math.max(12, viewportWidth - Math.min(anchor.right, viewportWidth - 12));
       setNoticePosition({ top: anchor.bottom + 10, right, width });
     };
