@@ -1,7 +1,8 @@
 /* Reference recreation for the proposal-entry view; scoped to preserve other dashboards. */
+.proposal-active .dash-sidebar { width: 203px; flex-basis: 203px; }
 .proposal-active .dash-content { width: 100%; max-width: 1540px; padding: 15px clamp(18px, 2.1vw, 34px) 34px; }
-.proposal-active .dash-brand { padding-top: 10px; padding-bottom: 27px; }
-.proposal-active .dash-brand-mark { width: calc(100% + 34px); margin-inline: -17px; }
+.proposal-active .dash-brand { gap: 2px; padding-top: 18px; padding-bottom: 24px; }
+.proposal-active .dash-brand-mark { width: 126px; height: 84px; margin-inline: 0; object-fit: contain; }
 .proposal-active .dash-brand strong { font-size: .94rem; white-space: nowrap; }
 .proposal-active .dash-sidebar-bottom { width: calc(100% + 24px); margin-inline: -12px; }
 .proposal-active .sidebar-footer-art { width: 100%; height: auto; object-fit: contain; }
@@ -43,6 +44,8 @@
 .proposal-active .proposal-card-heading h2 { color: #16382e; font-size: .96rem; font-weight: 850; }
 .proposal-active .proposal-card-heading p,.proposal-active .proposal-section-number { display: none; }
 .proposal-active .proposal-fields-grid { gap: 17px 30px; }
+.proposal-active .proposal-form > .proposal-card:first-child .proposal-fields-grid { grid-template-columns: 1fr 1fr; }
+.proposal-active .proposal-form > .proposal-card:first-child .proposal-field-full { grid-column: auto; }
 .proposal-active .proposal-field { gap: 7px; }
 .proposal-active .proposal-field label { color: var(--text); font-size: .87rem; font-weight: 700; }
 .proposal-active .proposal-field input,.proposal-active .proposal-field textarea,.proposal-active .proposal-keyword-input input,.proposal-active .proposal-field select { border-color: #d8dfe2; border-radius: 15px; color: var(--text); background-color: var(--surface-strong); font-size: .85rem; box-shadow: 0 2px 5px rgba(20, 48, 40, .035); }
@@ -51,7 +54,9 @@
 .proposal-active .proposal-field select { width: 100%; padding: 12px 15px; appearance: auto; }
 .proposal-active .proposal-input-wrap input { padding-right: 43px !important; }
 .proposal-active .proposal-keywords-description { display: none; }
-.proposal-active .proposal-keyword-list { display: flex; flex-wrap: wrap; gap: 9px; }
+.proposal-active .proposal-keywords-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: 16px; }
+.proposal-active .proposal-keyword-list { grid-column: 1; display: flex; flex-wrap: wrap; gap: 9px; }
+.proposal-active .proposal-keywords-card > .proposal-add-keyword { grid-column: 2; grid-row: 1; align-self: center; margin-top: 0; }
 .proposal-active .proposal-keyword-input { min-width: 160px; width: auto; min-height: 43px; display: flex; align-items: center; gap: 8px; padding: 4px 11px; border: 1px solid transparent; border-radius: 999px; background: #d8f4eb; }
 .proposal-active .proposal-keyword-index { display: none; }
 .proposal-active .proposal-keyword-input input { width: 140px; min-height: 30px; padding: 2px 4px; border: 0; border-radius: 0; color: #173b30; background: transparent; box-shadow: none; text-align: center; }
@@ -82,6 +87,7 @@
   .proposal-active .proposal-fields-grid { gap: 16px 20px; }
 }
 @media (max-width: 820px) {
+  .proposal-active .dash-sidebar { width: 203px; flex-basis: 203px; }
   .proposal-active .dash-content { padding: 14px 16px 26px; }
   .proposal-active .dash-topbar { grid-template-columns: 1fr; display: flex; min-height: 72px; gap: 12px; }
   .proposal-active .dash-top-actions { margin-right: auto; }
@@ -112,6 +118,10 @@
   .proposal-active .proposal-card-heading { top: 9px; min-height: 42px; padding-inline: 12px 15px; }
   .proposal-active .proposal-card-heading h2 { font-size: .83rem; }
   .proposal-active .proposal-fields-grid { grid-template-columns: 1fr; }
+  .proposal-active .proposal-form > .proposal-card:first-child .proposal-fields-grid { grid-template-columns: 1fr; }
+  .proposal-active .proposal-form > .proposal-card:first-child .proposal-field-full { grid-column: 1; }
+  .proposal-active .proposal-keywords-card { grid-template-columns: 1fr; }
+  .proposal-active .proposal-keywords-card > .proposal-add-keyword { grid-column: 1; grid-row: 2; justify-self: start; }
   .proposal-active .proposal-field label { font-size: .78rem; }
   .proposal-active .proposal-field input,.proposal-active .proposal-field select { min-height: 46px; font-size: .77rem; }
   .proposal-active .proposal-field textarea { min-height: 90px; font-size: .77rem; }

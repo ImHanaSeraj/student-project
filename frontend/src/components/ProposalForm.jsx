@@ -275,6 +275,7 @@ function ProposalForm({ onSuccess, onBack }) {
 
       setForm(initialForm);
       setKeywords(['', '', '']);
+      setAcademicField('');
       setSupervisorId('');
       setSupervisorSearch('');
       setSupervisorOpen(false);
@@ -407,7 +408,7 @@ function ProposalForm({ onSuccess, onBack }) {
                 رشته تحصیلی
                 <span className="required-star">*</span>
               </label>
-              <select id="proposal-academic-field" value={academicField} onChange={(event) => setAcademicField(event.target.value)} required>
+              <select id="proposal-academic-field" value={academicField} onChange={(event) => setAcademicField(event.target.value)}>
                 <option value="">انتخاب رشته...</option>
                 <option value="computer">مهندسی کامپیوتر</option>
                 <option value="it">فناوری اطلاعات</option>
