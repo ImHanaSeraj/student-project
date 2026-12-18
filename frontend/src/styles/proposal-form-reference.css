@@ -19,12 +19,11 @@
 .proposal-active .new-proposal-page { padding: 0; }
 .proposal-active .proposal-page { padding: 0 0 22px; }
 .proposal-active .proposal-form-top-actions { display: none; }
-.proposal-active .proposal-hero { min-height: 142px; height: 142px; justify-content: center; padding: 18px 24px; border-color: #d4ede3; border-radius: 18px; background: linear-gradient(105deg, #d8f4e9, #e5f8f0 55%, #d0f0e3); box-shadow: 0 4px 12px rgba(20, 105, 72, .055); }
+.proposal-active .proposal-hero { min-height: 142px; height: auto; aspect-ratio: 1271 / 141; justify-content: center; padding: 0; border-color: #d4ede3; border-radius: 18px; background: #d8f4e9; box-shadow: 0 4px 12px rgba(20, 105, 72, .055); }
 .proposal-active .proposal-hero::before { display: none; }
-.proposal-active .proposal-hero-ref-left,.proposal-active .proposal-hero-ref-right { position: absolute; top: 0; z-index: 0; width: 23%; height: 100%; object-fit: cover; pointer-events: none; }
-.proposal-active .proposal-hero-ref-left { left: 0; object-position: left center; }
-.proposal-active .proposal-hero-ref-right { right: 0; object-position: right center; }
-.proposal-active .proposal-hero-content { z-index: 1; width: min(60%, 600px); max-width: none; margin-inline: 10% 15%; text-align: right; }
+.proposal-active .proposal-hero-reference-image { position: absolute; inset: 0; z-index: 0; display: block; width: 100%; height: 100%; max-width: none; object-fit: contain; object-position: center; pointer-events: none; }
+.proposal-active .proposal-dark-banner { display: none; }
+.proposal-active .proposal-reference-accessible-copy { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .proposal-active .proposal-hero h1 { color: #112b22; font-size: clamp(1.5rem, 2.25vw, 2.1rem); font-weight: 850; line-height: 1.5; }
 .proposal-active .proposal-hero p { margin-top: 4px; color: #203d31; font-size: .9rem; }
 .proposal-active .proposal-progress { margin: 20px 5% 8px; }
@@ -66,8 +65,9 @@
 .proposal-active .proposal-submit-area { display: flex; justify-content: flex-start; padding-top: 0; }
 .proposal-active .proposal-submit-note { display: none; }
 .proposal-active .proposal-submit-button { min-width: 290px; min-height: 55px; border-radius: 999px; background: linear-gradient(105deg, #0b624c, #08725a); font-size: .95rem; }
-:root[data-theme='dark'] .proposal-active .proposal-hero { border-color: #29483a; background: linear-gradient(105deg, #183c30, #1d4738 55%, #173c30); }
-:root[data-theme='dark'] .proposal-active .proposal-hero-ref-left,:root[data-theme='dark'] .proposal-active .proposal-hero-ref-right { filter: brightness(.56) saturate(.85); }
+:root[data-theme='dark'] .proposal-active .proposal-hero { border-color: #29483a; background: #123529; }
+:root[data-theme='dark'] .proposal-active .proposal-light-banner { display: none; }
+:root[data-theme='dark'] .proposal-active .proposal-dark-banner { display: block; }
 :root[data-theme='dark'] .proposal-active .proposal-hero h1,:root[data-theme='dark'] .proposal-active .proposal-hero p { color: #eef9f2; }
 :root[data-theme='dark'] .proposal-active .proposal-progress-line { background: #40534a; }
 :root[data-theme='dark'] .proposal-active .proposal-progress-step { color: #aabbb0; }
@@ -103,11 +103,10 @@
   .proposal-active .dash-topbar { gap: 8px; min-height: 66px; padding-inline: 10px; }
   .proposal-active .dash-user-copy { display: none; }
   .proposal-active .dash-user { padding: 0; }
-  .proposal-active .proposal-hero { height: 154px; min-height: 154px; }
-  .proposal-active .proposal-hero-ref-left { width: 31%; opacity: .68; }
-  .proposal-active .proposal-hero-ref-right { width: 34%; }
-  .proposal-active .proposal-hero-content { width: 90%; margin: 0; text-align: center; }
-  .proposal-active .proposal-hero h1 { font-size: 1.25rem; }
+  .proposal-active .proposal-hero { display: flex; flex-direction: column; align-items: stretch; aspect-ratio: auto; height: auto; min-height: 0; padding: 0 0 12px; }
+  .proposal-active .proposal-hero-reference-image { position: relative; inset: auto; width: 100%; height: auto; }
+  .proposal-active .proposal-reference-accessible-copy { position: relative; width: auto; height: auto; padding: 5px 12px 0; margin: 0; overflow: visible; clip: auto; white-space: normal; text-align: center; }
+  .proposal-active .proposal-hero h1 { font-size: 1.18rem; }
   .proposal-active .proposal-hero p { max-width: 88%; margin: 5px auto 0; font-size: .72rem; }
   .proposal-active .proposal-progress { margin: 17px 0 10px; }
   .proposal-active .proposal-progress-line { top: 18px; }
