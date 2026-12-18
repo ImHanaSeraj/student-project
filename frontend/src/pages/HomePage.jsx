@@ -1,7 +1,7 @@
 import React from 'react';
 import Hero from '../components/Hero.jsx';
 import FeatureCards from '../components/FeatureCards.jsx';
-import ScrollStory from '../components/ScrollStory.jsx';
+import Timeline from '../components/Timeline.jsx';
 import Guide from '../components/Guide.jsx';
 import Faq from '../components/Faq.jsx';
 
@@ -10,7 +10,7 @@ export default function HomePage({ onRegister, onTrack }) {
     <>
       <Hero onRegister={onRegister} onTrack={onTrack} />
       <FeatureCards />
-      <ScrollStory />
+      <Timeline />
       <Guide />
       <Faq />
     </>
