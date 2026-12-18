@@ -22,6 +22,7 @@ import './styles/scroll-progress.css';
 import './styles/page-effects.css';
 import './styles/interactive-effects.css';
 import './styles/loading-feedback.css';
+import './styles/footer-design.css';
 
 import App from './App.jsx';
 
