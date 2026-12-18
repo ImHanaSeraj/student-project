@@ -97,6 +97,8 @@
 .supx-system-title { display: flex; align-items: center; gap: 9px; color: #182620; font-size: 16px; font-weight: 850; }
 .supx-system-title svg { color: #65b873; }
 .supx-topbar-actions { display: flex; align-items: center; gap: 15px; }
+.supx-topbar-actions > .theme-toggle { flex: 0 0 auto; padding: 3px; border-color: rgba(34,68,52,.12); background: rgba(255,255,255,.75); }
+.supx-topbar-actions > .theme-toggle button { width: 34px; height: 34px; }
 .supx-top-icon { position: relative; display: grid; flex: 0 0 42px; width: 42px; height: 42px; place-items: center; border: 0; border-radius: 12px; color: #173c30; background: transparent; }
 .supx-top-icon:hover { background: rgba(4,92,64,.08); }
 .supx-notice-button small { position: absolute; top: -2px; right: -1px; display: grid; min-width: 18px; height: 18px; padding: 0 4px; place-items: center; border-radius: 12px; color: #fff; background: #e3414c; font-size: 9px; font-weight: 800; }
@@ -276,8 +278,9 @@
 .supx-dark { --sx-green: #62d6a0; --sx-green-bright: #42c98e; --sx-ink: #e8f1eb; --sx-muted: #a2b4aa; --sx-page: #101d18; --sx-card: #172820; --sx-border: #2b4236; }
 .supx-dark .supx-sidebar { background: linear-gradient(180deg,#063b2d,#052e24); }
 .supx-dark .supx-topbar { background: linear-gradient(90deg,#1a2821,#1a3026 65%,#133c2d); }
-.supx-dark .supx-system-title, .supx-dark .supx-panel-heading h2, .supx-dark .supx-stat-card > strong, .supx-dark .supx-stat-label { color: #eaf3ed; }
-.supx-dark .supx-stat-card { border-color: var(--sx-border); filter: brightness(.72) saturate(.85); }
+.supx-dark .supx-system-title, .supx-dark .supx-panel-heading h2 { color: #eaf3ed; }
+.supx-dark .supx-stat-card { border-color: rgba(34,77,57,.12); filter: none; }
+.supx-dark .supx-stat-card > strong, .supx-dark .supx-stat-label { color: #111b22; }
 .supx-dark .supx-panel, .supx-dark .supx-section-page { border-color: var(--sx-border); background: var(--sx-card); }
 .supx-dark .supx-panel-heading { border-color: var(--sx-border); }
 .supx-dark .supx-table thead { background: #21392e; }
@@ -322,6 +325,9 @@
   .supx-system-title { gap: 5px; font-size: 11px; }
   .supx-system-title svg { width: 17px; }
   .supx-topbar-actions { gap: 3px; }
+  .supx-settings-top, .supx-refresh-top { display: none; }
+  .supx-topbar-actions > .theme-toggle { padding: 2px; gap: 1px; }
+  .supx-topbar-actions > .theme-toggle button { width: 27px; height: 27px; }
   .supx-top-icon { flex-basis: 34px; width: 34px; height: 34px; }
   .supx-top-icon svg { width: 19px; }
   .supx-user-chip { gap: 5px; }

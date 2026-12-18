@@ -358,7 +358,7 @@ export default function SupervisorDashboard({
   const renderSettingsPage = () => (
     <section className="supx-section-page">
       <PageHeading title="تنظیمات" description="تنظیمات نمایشی پنل استاد راهنما." />
-      <div className="supx-setting-row"><div><strong>پوستهٔ سامانه</strong><span>حالت روشن یا تیره را انتخاب کنید.</span></div>{onThemeChange && <ThemeToggle theme={theme} onChange={onThemeChange} />}</div>
+      <div className="supx-setting-row"><div><strong>پوستهٔ سامانه</strong><span>برای تغییر حالت نمایش از کلید بالای صفحه استفاده کنید.</span></div></div>
       <div className="supx-setting-row"><div><strong>حساب کاربری</strong><span>{user?.email || 'ایمیل ثبت نشده است'}</span></div><UserRound size={22} /></div>
     </section>
   );
@@ -384,8 +384,9 @@ export default function SupervisorDashboard({
         <header className="supx-topbar">
           <div className="supx-system-title"><span>سامانه مدیریت پروژه‌های دانشجویی</span><Leaf size={23} fill="currentColor" /></div>
           <div className="supx-topbar-actions">
-            <button type="button" className="supx-top-icon" onClick={() => navigate('settings')} aria-label="تنظیمات"><Settings size={23} /></button>
-            <button type="button" className="supx-top-icon" onClick={loadProposals} aria-label="به‌روزرسانی اطلاعات" title="به‌روزرسانی"><RefreshCw size={20} /></button>
+            {onThemeChange && <ThemeToggle theme={theme} onChange={onThemeChange} />}
+            <button type="button" className="supx-top-icon supx-settings-top" onClick={() => navigate('settings')} aria-label="تنظیمات"><Settings size={23} /></button>
+            <button type="button" className="supx-top-icon supx-refresh-top" onClick={loadProposals} aria-label="به‌روزرسانی اطلاعات" title="به‌روزرسانی"><RefreshCw size={20} /></button>
             <div className="supx-notice-wrap">
               <button type="button" className="supx-top-icon supx-notice-button" onClick={() => { setNoticeOpen((open) => !open); setUserMenuOpen(false); }} aria-label="اطلاعیه‌ها"><Bell size={23} />{badgeCount > 0 && <small>{faNumber(badgeCount)}</small>}</button>
               {noticeOpen && <div className="supx-dropdown supx-notice-dropdown"><strong>آخرین اطلاعیه‌ها</strong>{activity.length ? activity.slice(0, 3).map((item) => <button type="button" key={item.id} onClick={() => navigate('announcements')}><span>{statusMessage(item.status)}</span><small>{item.title || 'پروپوزال بدون عنوان'}</small></button>) : <p>{error ? 'اطلاعیه‌ها پس از اتصال به سامانه نمایش داده می‌شوند.' : 'اطلاعیه‌ای ثبت نشده است.'}</p>}</div>}
