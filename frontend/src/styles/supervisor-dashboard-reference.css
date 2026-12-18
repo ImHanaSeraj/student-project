@@ -98,7 +98,7 @@
 .supx-nav-item:hover { color: #fff; background: rgba(255,255,255,.1); transform: translateX(-2px); }
 .supx-nav-item.active { color: #fff; background: linear-gradient(100deg,#0bb77c,#08a96f); box-shadow: 0 8px 20px rgba(0,196,126,.19); }
 .supx-nav-item.active > svg { opacity: 1; }
-.supx-nav-item.revision-request-nav-item span { font-size: 11px; line-height: 1.4; text-align: center; }
+.supx-nav-item.revision-request-nav-item span { font-size: 12px; line-height: 1.2; text-align: center; white-space: nowrap; }
 .supx-sidebar-bottom { display: flex; flex-direction: column; gap: 9px; min-height: 50px; margin-top: auto; padding: 9px 0; color: rgba(238,250,242,.76); font-size: 10px; font-weight: 650; text-align: center; }
 .supx-sidebar-logout { display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; min-height: 50px; padding: 9px 12px; border: 1px solid rgba(224,247,233,.16); border-radius: 16px; color: #eefaf2; background: rgba(255,255,255,.07); font-size: 12px; font-weight: 700; transition: background .18s ease; }
 .supx-sidebar-logout:hover { background: rgba(255,255,255,.14); }
