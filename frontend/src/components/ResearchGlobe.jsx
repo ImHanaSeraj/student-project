@@ -149,8 +149,8 @@ export default function ResearchGlobe() {
             <svg
               className="research-globe-svg"
               viewBox="0 0 500 500"
-              role="img"
-              aria-label={`کرهٔ پژوهشی تعاملی؛ حوزهٔ انتخاب‌شده: ${selected.label}. برای چرخاندن بکشید یا از کلیدهای جهت‌دار استفاده کنید.`}
+              role="group"
+              aria-label={`کرهٔ پژوهشی تعاملی؛ برای دیدن حوزه‌ها کره را بچرخانید و نام هر حوزه را انتخاب کنید. حوزهٔ انتخاب‌شده: ${selected.label}.`}
               onPointerDown={handlePointerDown}
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
@@ -189,15 +189,40 @@ export default function ResearchGlobe() {
                 {paths.map(({ d, key }) => <path className="research-globe-connection" key={key} d={d} />)}
               </g>
               <circle className="research-globe-rim" cx={CENTER} cy={CENTER} r={RADIUS} />
-              {projectedAreas.map(({ id, label, color, point }, index) => {
-                const visible = point.depth > 0;
+              {projectedAreas.map(({ id, label, detail, color, point }) => {
+                const visible = point.depth > .04;
                 const selectedNode = selectedId === id;
                 const nodeRadius = selectedNode ? 7.5 : 5;
+                const labelWidth = label.length * 6.3 + 20;
+                const chooseArea = () => {
+                  setSelectedId(id);
+                  lastInteraction.current = performance.now();
+                };
                 return (
-                  <g key={id} className={`research-globe-node${selectedNode ? ' selected' : ''}${visible ? '' : ' far-side'}`}>
-                    {selectedNode && visible && <circle cx={point.x} cy={point.y} r="15" fill={color} opacity=".12" />}
-                    <circle cx={point.x} cy={point.y} r={nodeRadius} fill={color} filter={visible ? 'url(#research-globe-glow)' : undefined} />
-                    {visible && <text x={point.x} y={point.y - 12 - (index % 2) * 3} textAnchor="middle">{label}</text>}
+                  <g
+                    key={id}
+                    className={`research-globe-node${selectedNode ? ' selected' : ''}${visible ? '' : ' far-side'}`}
+                    style={{ '--node-color': color }}
+                    role="button"
+                    tabIndex={visible ? 0 : -1}
+                    aria-label={`${label}: ${detail}`}
+                    aria-pressed={selectedNode}
+                    onClick={chooseArea}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        chooseArea();
+                      }
+                    }}
+                  >
+                    <title>{label} — {detail}</title>
+                    {selectedNode && visible && <circle className="research-globe-node-halo" cx={point.x} cy={point.y} r="16" fill={color} opacity=".16" />}
+                    <circle className="research-globe-node-point" cx={point.x} cy={point.y} r={nodeRadius} fill={color} filter={visible ? 'url(#research-globe-glow)' : undefined} />
+                    {visible && <g className="research-globe-label" transform={`translate(${point.x},${point.y - 17})`}>
+                      <rect x={-labelWidth / 2} y={-9} width={labelWidth} height="19" rx="9.5" />
+                      <text textAnchor="middle" y="4">{label}</text>
+                    </g>}
                   </g>
                 );
               })}
@@ -214,19 +239,7 @@ export default function ResearchGlobe() {
               <span className="research-globe-selected-icon" style={{ '--area-color': selected.color }}><SelectedIcon size={26} /></span>
               <div><h3>{selected.label}</h3><p>{selected.detail}</p></div>
             </div>
-            <div className="research-globe-area-list" aria-label="انتخاب حوزهٔ پژوهشی">
-              {AREAS.map(({ id, label, icon: Icon, color }) => (
-                <button
-                  key={id}
-                  type="button"
-                  className={`research-globe-area${selectedId === id ? ' active' : ''}`}
-                  style={{ '--area-color': color }}
-                  aria-pressed={selectedId === id}
-                  onClick={() => { setSelectedId(id); lastInteraction.current = performance.now(); }}
-                ><Icon size={16} /><span>{label}</span></button>
-              ))}
-            </div>
-            <div className="research-globe-network-note"><span><Sparkles size={16} /></span><p>هر نقطه یک حوزهٔ پژوهشی و هر پیوند، فرصتی برای همکاری میان‌رشته‌ای را نشان می‌دهد.</p></div>
+            <div className="research-globe-network-note"><span><Sparkles size={16} /></span><p>کره را بکشید یا از کلیدهای جهت‌نما استفاده کنید؛ نام‌های روی سطح را انتخاب کنید تا توضیحات هر حوزه را ببینید.</p></div>
           </div>
         </div>
       </div>
