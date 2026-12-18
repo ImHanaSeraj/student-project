@@ -170,9 +170,16 @@
 .about-guide-faq-list { display: grid; gap: 6px; padding: 0 12px 12px; }
 .about-guide-faq-item { overflow: hidden; border: 1px solid rgba(128, 170, 164, .18); border-radius: 10px; background: rgba(255, 255, 255, .035); }
 .about-guide-faq-item button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 7px 10px; border: 0; color: #e4efeb; background: transparent; text-align: right; font: inherit; font-size: .75rem; cursor: pointer; }
-.about-guide-faq-item button svg { flex: 0 0 auto; transition: transform .18s ease; }
+.about-guide-faq-item button svg { flex: 0 0 auto; transition: transform .38s cubic-bezier(.2,.75,.3,1); }
 .about-guide-faq-item.expanded button svg { transform: rotate(180deg); }
-.about-guide-faq-item > p { padding: 0 34px 10px; color: #aec7bf; font-size: .7rem; line-height: 1.8; }
+.about-guide-faq-answer { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .42s cubic-bezier(.2,.75,.3,1), opacity .28s ease; }
+.about-guide-faq-item.expanded .about-guide-faq-answer { grid-template-rows: 1fr; opacity: 1; }
+.about-guide-faq-answer-inner { min-height: 0; overflow: hidden; transform: translateY(-7px); transition: transform .42s cubic-bezier(.2,.75,.3,1); }
+.about-guide-faq-item.expanded .about-guide-faq-answer-inner { transform: translateY(0); }
+.about-guide-faq-answer-inner > p { padding: 0 34px 10px; color: #aec7bf; font-size: .7rem; line-height: 1.8; }
+@media (prefers-reduced-motion: reduce) {
+  .about-guide-faq-item button svg,.about-guide-faq-answer,.about-guide-faq-answer-inner { transition: none; }
+}
 .about-guide-no-results { padding: 14px 10px; color: #aec7bf; font-size: .8rem; }
 .about-guide-support { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 10px 10px 10px 14px; direction: ltr; border-color: rgba(69, 220, 197, .64); background: radial-gradient(70% 100% at 85% 50%, rgba(20, 187, 141, .2), transparent 72%), linear-gradient(110deg, #0a342e, #05221f); }
 .about-guide-support-copy { flex: 1; min-width: 0; direction: rtl; text-align: right; }
@@ -208,7 +215,7 @@
 :root[data-theme='light'] .about-guide-step-grid p { color: #59786d; }
 :root[data-theme='light'] .about-guide-faq-item { border-color: rgba(14, 100, 76, .15); background: #f6faf7; }
 :root[data-theme='light'] .about-guide-faq-item button { color: #183d32; }
-:root[data-theme='light'] .about-guide-faq-item > p,
+:root[data-theme='light'] .about-guide-faq-answer-inner > p,
 :root[data-theme='light'] .about-guide-no-results { color: #527166; }
 :root[data-theme='light'] .about-guide-support { background: linear-gradient(120deg, #f0f8f3, #e0f2e8); }
 :root[data-theme='light'] .about-guide-support-copy h2 { color: #12382e; }

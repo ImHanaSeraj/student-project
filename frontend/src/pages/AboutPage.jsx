@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useId, useMemo, useState } from 'react';
 import {
   BookOpen,
   CheckCircle2,
@@ -39,6 +39,7 @@ const GUIDE_STEPS = [
 
 export default function AboutPage({ onRegister, onTrack }) {
   const [openFaq, setOpenFaq] = useState(-1);
+  const accordionId = useId().replace(/:/g, '');
   const [search, setSearch] = useState('');
   const visibleFaq = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
@@ -141,10 +142,12 @@ export default function AboutPage({ onRegister, onTrack }) {
                   const expanded = openFaq === index;
                   return (
                     <div className={`about-guide-faq-item ${expanded ? 'expanded' : ''}`} key={q}>
-                      <button aria-expanded={expanded} onClick={() => setOpenFaq(expanded ? -1 : index)}>
+                      <button aria-expanded={expanded} aria-controls={`${accordionId}-guide-answer-${index}`} onClick={() => setOpenFaq(expanded ? -1 : index)}>
                         <ChevronDown size={16} /><span>{q}</span>
                       </button>
-                      {expanded && <p>{a}</p>}
+                      <div className="about-guide-faq-answer" id={`${accordionId}-guide-answer-${index}`} aria-hidden={!expanded} inert={!expanded}>
+                        <div className="about-guide-faq-answer-inner"><p>{a}</p></div>
+                      </div>
                     </div>
                   );
                 }) : <p className="about-guide-no-results">موردی برای این جستجو پیدا نشد.</p>}
