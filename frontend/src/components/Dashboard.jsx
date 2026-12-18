@@ -1,5 +1,5 @@
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 import {
   Bell,
@@ -33,6 +33,7 @@ import MyProposals from './MyProposals.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 import StudentProfile from './StudentProfile.jsx';
 import ProposalForm from './ProposalForm.jsx';
+import SuccessMark from './SuccessMark.jsx';
 
 // =====================================================
 // برچسب نقش‌ها
@@ -229,6 +230,13 @@ function StudentDashboard({
   const [active, setActive] = useState('داشبورد');
   const [menuOpen, setMenuOpen] = useState(false);
   const [noticeOpen, setNoticeOpen] = useState(false);
+  const [proposalSuccess, setProposalSuccess] = useState(false);
+
+  useEffect(() => {
+    if (!proposalSuccess) return undefined;
+    const timer = window.setTimeout(() => setProposalSuccess(false), 5200);
+    return () => window.clearTimeout(timer);
+  }, [proposalSuccess]);
 
   const userName = user?.name || 'کاربر سامانه';
 
@@ -252,6 +260,10 @@ function StudentDashboard({
   const openProfile = () => navigateTo('پروفایل');
   const openProposals = () => navigateTo('پروپوزال‌های من');
   const openNewProposal = () => navigateTo('ثبت پروپوزال');
+  const handleProposalSuccess = () => {
+    setProposalSuccess(true);
+    openProposals();
+  };
 
   const renderDashboard = () => (
     <>
@@ -409,6 +421,7 @@ function StudentDashboard({
 
   return (
     <div className={`dashboard-shell ${active === 'ثبت پروپوزال' ? 'proposal-active' : ''}`} dir="rtl">
+      {proposalSuccess && <div className="success-feedback-toast" role="status" aria-live="polite"><SuccessMark /><span>پروپوزال با موفقیت ارسال شد.</span><button type="button" className="success-feedback-dismiss" onClick={() => setProposalSuccess(false)} aria-label="بستن پیام موفقیت"><X size={16} /></button></div>}
       {menuOpen && <button className="dash-sidebar-overlay" type="button" aria-label="بستن منو" onClick={() => setMenuOpen(false)} />}
       <aside className={`dash-sidebar ${menuOpen ? 'show' : ''}`}>
         <div className="dash-brand">
@@ -525,7 +538,7 @@ function StudentDashboard({
             <section className="new-proposal-page">
               <ProposalForm
                 onBack={openProposals}
-                onSuccess={openProposals}
+                onSuccess={handleProposalSuccess}
               />
             </section>
           )}

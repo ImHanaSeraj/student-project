@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import industryHero from '../assets/industry-dashboard-reference-hero.jpg';
 import industryActivityArt from '../assets/industry-dashboard-reference-activity-art.jpg';
 import industryCrest from '../assets/logo.png';
+import SkeletonCards from './SkeletonCards.jsx';
+import SuccessMark from './SuccessMark.jsx';
 import { Activity, Sun, Moon, ArrowLeft, Leaf,
   LayoutDashboard,
   Users,
@@ -1128,7 +1130,7 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout }) {
 
           {success && (
             <div className="il-alert il-alert-success">
-              <CheckCircle2 size={18} />
+              <SuccessMark />
               {success}
               <button onClick={() => setSuccess('')}>
                 <X size={16} />
@@ -1137,10 +1139,7 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout }) {
           )}
 
           {loading ? (
-            <div className="il-loading">
-              <RefreshCw size={27} className="il-spin" />
-              <span>در حال دریافت اطلاعات...</span>
-            </div>
+            <SkeletonCards count={4} />
           ) : (
             <>
               {activePage === 'dashboard' && renderDashboard()}

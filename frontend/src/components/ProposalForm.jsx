@@ -30,6 +30,7 @@ import {
 } from '../services/api.js';
 
 import PersianDatePicker from './PersianDatePicker.jsx';
+import SuccessMark from './SuccessMark.jsx';
 import '../styles/proposal-form.css';
 import '../styles/proposal-form-reference.css';
 import proposalWideBanner from '../assets/proposal-wide-banner.jpg';
@@ -868,7 +869,7 @@ function ProposalForm({ onSuccess, onBack }) {
         {/* پیام موفقیت */}
         {success && (
           <div className="proposal-message success">
-            <CheckCircle2 size={19} />
+            <SuccessMark />
             <span>{success}</span>
           </div>
         )}

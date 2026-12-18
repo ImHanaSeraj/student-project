@@ -1,5 +1,6 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
+import SkeletonCards from './SkeletonCards.jsx';
 import { getStudentProfile } from '../services/api.js';
 import {
   GraduationCap,
@@ -81,9 +82,7 @@ export default function StudentProfileSummary({ onEdit }) {
       </header>
 
       {loading ? (
-        <div className="profile-summary-message">
-          در حال دریافت اطلاعات تحصیلی...
-        </div>
+        <SkeletonCards count={1} layout="compact" />
       ) : error ? (
         <div className="profile-summary-message error">
           <p>{error}</p>

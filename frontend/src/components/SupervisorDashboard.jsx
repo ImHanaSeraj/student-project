@@ -29,6 +29,8 @@ import {
 import ThemeToggle from './ThemeToggle.jsx';
 import supervisorBanner from '../assets/supervisor-reference-banner.jpg';
 import supervisorCrest from '../assets/logo.png';
+import SkeletonCards from './SkeletonCards.jsx';
+import SuccessMark from './SuccessMark.jsx';
 import supervisorSkillCard from '../assets/supervisor-reference-skill-card.jpg';
 import '../styles/supervisor-dashboard-reference.css';
 
@@ -459,16 +461,17 @@ export default function SupervisorDashboard({
         </header>
 
         <main className="supx-content page-transition" key={activePage}>
-          {message && !selectedProposal && <div className="supx-toast"><CheckCircle2 size={19} />{message}<button type="button" onClick={() => setMessage('')} aria-label="بستن"><X size={16} /></button></div>}
+          {message && !selectedProposal && <div className="supx-toast"><SuccessMark />{message}<button type="button" onClick={() => setMessage('')} aria-label="بستن"><X size={16} /></button></div>}
           {error && <div className="supx-error"><XCircle size={18} /><span>{error}</span><button type="button" onClick={loadProposals}>تلاش دوباره</button></div>}
-          {loading && !statsLoaded && <div className="supx-loading"><RefreshCw size={22} className="supx-spin" />در حال دریافت اطلاعات...</div>}
-          {activePage === 'dashboard' && renderDashboard()}
-          {activePage === 'proposals' && renderProposalsPage()}
-          {activePage === 'students' && renderStudentsPage()}
-          {activePage === 'revisions' && renderRevisionsPage()}
-          {activePage === 'announcements' && renderAnnouncementsPage()}
-          {activePage === 'reports' && renderReportsPage()}
-          {activePage === 'settings' && renderSettingsPage()}
+          {loading && !statsLoaded ? <SkeletonCards count={4} /> : <>
+            {activePage === 'dashboard' && renderDashboard()}
+            {activePage === 'proposals' && renderProposalsPage()}
+            {activePage === 'students' && renderStudentsPage()}
+            {activePage === 'revisions' && renderRevisionsPage()}
+            {activePage === 'announcements' && renderAnnouncementsPage()}
+            {activePage === 'reports' && renderReportsPage()}
+            {activePage === 'settings' && renderSettingsPage()}
+          </>}
         </main>
       </div>
 

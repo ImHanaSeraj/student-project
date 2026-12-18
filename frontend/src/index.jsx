@@ -21,6 +21,7 @@ import './styles/section-reveal.css';
 import './styles/scroll-progress.css';
 import './styles/page-effects.css';
 import './styles/interactive-effects.css';
+import './styles/loading-feedback.css';
 
 import App from './App.jsx';
 

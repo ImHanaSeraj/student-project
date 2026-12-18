@@ -22,6 +22,8 @@ import {
   UserRound,
 } from 'lucide-react';
 import ThemeToggle from './ThemeToggle.jsx';
+import SkeletonCards from './SkeletonCards.jsx';
+import SuccessMark from './SuccessMark.jsx';
 import {
   getDepartmentHeadProposals,
   reviewProposalByDepartmentHead,
@@ -349,9 +351,9 @@ export default function DepartmentHeadDashboard({
 
         <main className="dh-content page-transition" key={activeSection}>
           <div className="dh-content-heading"><ContentIcon size={18} /><span>{activeLabel}</span><button type="button" onClick={loadProposals} aria-label="به‌روزرسانی اطلاعات"><RefreshCw size={16} /></button></div>
-          {message && !selectedProposal && <div className="dh-alert" role="status"><Check size={18} />{message}<button type="button" aria-label="بستن پیام" onClick={() => setMessage('')}><X size={16} /></button></div>}
+          {message && !selectedProposal && <div className="dh-alert" role="status"><SuccessMark />{message}<button type="button" aria-label="بستن پیام" onClick={() => setMessage('')}><X size={16} /></button></div>}
           {error && <div className="dh-alert dh-alert-error" role="alert">{error}<button type="button" onClick={loadProposals}>تلاش دوباره</button></div>}
-          {loading ? <div className="dh-loading"><RefreshCw className="dh-spin" size={28} /><span>در حال دریافت اطلاعات گروه...</span></div> : <>
+          {loading ? <SkeletonCards count={4} /> : <>
             {activeSection === 'dashboard' && renderOverview()}
             {activeSection === 'proposals' && renderProposalList()}
             {activeSection === 'reports' && renderReports()}

@@ -26,6 +26,7 @@ import {
 } from '../services/api.js';
 
 import '../styles/my-proposals.css';
+import SkeletonCards from './SkeletonCards.jsx';
 
 const statusLabels = {
   draft: 'پیش‌نویس',
@@ -437,12 +438,7 @@ export default function MyProposals({ onCreateNew }) {
       </div>
 
       {/* وضعیت بارگذاری */}
-      {loading && (
-        <div className="my-proposals-state">
-          <RefreshCw className="spin" size={30} />
-          <p>در حال دریافت اطلاعات پروپوزال‌ها...</p>
-        </div>
-      )}
+      {loading && <SkeletonCards count={3} layout="list" />}
 
       {/* پیام خطا */}
       {!loading && error && (

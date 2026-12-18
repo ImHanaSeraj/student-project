@@ -1,5 +1,6 @@
 
 import React, { useEffect, useState } from 'react';
+import SkeletonCards from './SkeletonCards.jsx';
 import {
   getStudentProfile,
   updateStudentProfile,
@@ -104,7 +105,7 @@ export default function StudentProfile() {
   };
 
   if (loading) {
-    return <div className="dash-panel">در حال دریافت اطلاعات پروفایل...</div>;
+    return <SkeletonCards count={3} />;
   }
 
   const inputFields = [
