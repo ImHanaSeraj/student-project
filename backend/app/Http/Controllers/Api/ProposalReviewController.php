@@ -82,10 +82,38 @@ class ProposalReviewController extends Controller
             ->latest()
             ->get();
 
+        $groupStatistics = Proposal::query()
+            ->whereHas('student.studentProfile', function ($query) use ($departmentHead) {
+                $query->where('academic_group', $departmentHead->academic_group);
+            })
+            ->selectRaw(
+                'COUNT(*) as total, '
+                . 'SUM(CASE WHEN status IN (?, ?) THEN 1 ELSE 0 END) as pending, '
+                . 'SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as approved, '
+                . 'SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as rejected',
+                ['supervisor_approved', 'department_review', 'approved', 'rejected']
+            )
+            ->first();
+
+        $recentActivity = Proposal::with('student:id,name')
+            ->whereHas('student.studentProfile', function ($query) use ($departmentHead) {
+                $query->where('academic_group', $departmentHead->academic_group);
+            })
+            ->latest('updated_at')
+            ->limit(3)
+            ->get(['id', 'student_id', 'title', 'status', 'updated_at']);
+
         return response()->json([
             'success' => true,
             'academic_group' => $departmentHead->academic_group,
             'proposals' => $proposals,
+            'statistics' => [
+                'total' => (int) ($groupStatistics->total ?? 0),
+                'pending' => (int) ($groupStatistics->pending ?? 0),
+                'approved' => (int) ($groupStatistics->approved ?? 0),
+                'rejected' => (int) ($groupStatistics->rejected ?? 0),
+            ],
+            'activity' => $recentActivity,
         ]);
     }
 

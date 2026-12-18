@@ -1,23 +1,74 @@
-
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  BarChart3,
+  Bell,
+  BookOpen,
+  Check,
+  CheckCircle2,
+  ChevronLeft,
+  ClipboardList,
+  Clock3,
+  FileCheck2,
+  FileText,
+  Home,
+  LogOut,
+  Menu,
+  MessageSquare,
+  RefreshCw,
+  Settings,
+  Users,
+  X,
+  XCircle,
+  UserRound,
+} from 'lucide-react';
+import ThemeToggle from './ThemeToggle.jsx';
 import {
   getDepartmentHeadProposals,
   reviewProposalByDepartmentHead,
 } from '../services/api';
-import '../styles/supervisor-dashboard.css';
+import departmentHeadBanner from '../assets/department-head-banner.jpg';
+import departmentHeadCrest from '../assets/department-head-crest.jpg';
+import '../styles/department-head-dashboard.css';
+
+const EMPTY_STATS = { total: 0, pending: 0, approved: 0, rejected: 0 };
 
 const statusLabels = {
-  supervisor_approved: 'تأییدشده توسط استاد راهنما',
+  submitted: 'ثبت پروپوزال',
+  supervisor_review: 'در انتظار بررسی استاد',
+  supervisor_approved: 'در انتظار بررسی مدیر گروه',
   department_review: 'در انتظار بررسی مدیر گروه',
+  approved: 'تأییدشده',
+  revision_requested: 'درخواست اصلاح',
+  rejected: 'ردشده',
 };
+
+const sectionItems = [
+  { id: 'dashboard', label: 'داشبورد', icon: Home },
+  { id: 'proposals', label: 'پروپوزال‌های گروه', icon: ClipboardList },
+  { id: 'reports', label: 'گزارش‌ها', icon: BarChart3 },
+  { id: 'messages', label: 'پیام‌ها و یادداشت‌ها', icon: MessageSquare },
+  { id: 'settings', label: 'تنظیمات', icon: Settings },
+  { id: 'profile', label: 'پروفایل', icon: UserRound },
+];
+
+function formatDate(value) {
+  if (!value) return 'تاریخ نامشخص';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? 'تاریخ نامشخص' : date.toLocaleDateString('fa-IR');
+}
 
 export default function DepartmentHeadDashboard({
   user,
+  theme = 'light',
+  onThemeChange,
   onLogout,
   onChangeRole,
 }) {
   const [proposals, setProposals] = useState([]);
   const [academicGroup, setAcademicGroup] = useState('');
+  const [statistics, setStatistics] = useState(EMPTY_STATS);
+  const [statisticsReady, setStatisticsReady] = useState(false);
+  const [activity, setActivity] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [selectedProposal, setSelectedProposal] = useState(null);
@@ -25,23 +76,22 @@ export default function DepartmentHeadDashboard({
   const [comments, setComments] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState('');
+  const [activeSection, setActiveSection] = useState('dashboard');
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const loadProposals = async () => {
     try {
       setLoading(true);
       setError('');
-
       const response = await getDepartmentHeadProposals();
-
-      setProposals(
-        Array.isArray(response?.proposals)
-          ? response.proposals
-          : []
-      );
-
+      setProposals(Array.isArray(response?.proposals) ? response.proposals : []);
       setAcademicGroup(response?.academic_group || '');
+      setStatistics({ ...EMPTY_STATS, ...(response?.statistics || {}) });
+      setStatisticsReady(Boolean(response?.statistics));
+      setActivity(Array.isArray(response?.activity) ? response.activity : []);
     } catch (err) {
-      setError(err.message || 'دریافت پروپوزال‌ها ناموفق بود.');
+      setStatisticsReady(false);
+      setError(err.message || 'دریافت اطلاعات گروه ناموفق بود.');
     } finally {
       setLoading(false);
     }
@@ -51,11 +101,27 @@ export default function DepartmentHeadDashboard({
     loadProposals();
   }, []);
 
+  const notes = useMemo(() => proposals.flatMap((proposal) =>
+    (proposal.approvals || [])
+      .filter((approval) => approval.comments?.trim())
+      .map((approval) => ({ ...approval, proposalTitle: proposal.title, proposalId: proposal.id }))
+  ), [proposals]);
+
+  const openSection = (section) => {
+    setActiveSection(section);
+    setMenuOpen(false);
+  };
+
+  const startReview = (proposal) => {
+    setSelectedProposal(proposal);
+    setDecision('approved');
+    setComments('');
+    setMessage('');
+  };
+
   const submitReview = async (event) => {
     event.preventDefault();
-
     if (!selectedProposal) return;
-
     if (decision !== 'approved' && !comments.trim()) {
       setMessage('برای درخواست اصلاح یا رد پروپوزال، ثبت توضیحات الزامی است.');
       return;
@@ -64,21 +130,14 @@ export default function DepartmentHeadDashboard({
     try {
       setSubmitting(true);
       setMessage('');
-
-      await reviewProposalByDepartmentHead(
-        selectedProposal.id,
-        {
-          decision,
-          comments: comments.trim() || null,
-        }
-      );
-
+      await reviewProposalByDepartmentHead(selectedProposal.id, {
+        decision,
+        comments: comments.trim() || null,
+      });
       setMessage('تصمیم مدیر گروه با موفقیت ثبت شد.');
-
       setSelectedProposal(null);
       setComments('');
       setDecision('approved');
-
       await loadProposals();
     } catch (err) {
       setMessage(err.message || 'ثبت تصمیم ناموفق بود.');
@@ -87,236 +146,250 @@ export default function DepartmentHeadDashboard({
     }
   };
 
-  return (
-    <main className="supervisor-dashboard" dir="rtl">
-      <header className="supervisor-header">
-        <div>
-          <span className="supervisor-eyebrow">
-            پنل مدیریت گروه آموزشی
-          </span>
+  const pendingCards = [
+    { key: 'rejected', title: 'پروپوزال رد شده', value: statistics.rejected, icon: XCircle, tone: 'red' },
+    { key: 'approved', title: 'پروپوزال تأیید شده', value: statistics.approved, icon: CheckCircle2, tone: 'green' },
+    { key: 'total', title: 'کل پروپوزال‌های گروه', value: statistics.total, icon: ClipboardList, tone: 'blue' },
+    { key: 'pending', title: 'پروپوزال در انتظار بررسی', value: statistics.pending, icon: Clock3, tone: 'purple' },
+  ];
 
-          <h1>پنل مدیر گروه</h1>
+  const getActivityTitle = (status) => ({
+    submitted: 'پروپوزال جدید ثبت شد',
+    supervisor_review: 'پروپوزال در انتظار بررسی استاد است',
+    supervisor_approved: 'پروپوزال برای بررسی گروه ارجاع شد',
+    department_review: 'پروپوزال در انتظار بررسی گروه است',
+    approved: 'پروپوزال تأیید شد',
+    revision_requested: 'درخواست اصلاح پروپوزال ثبت شد',
+    rejected: 'پروپوزال رد شد',
+  }[status] || 'پروپوزال به‌روزرسانی شد');
 
-          <p>
-            سلام {user?.name || 'مدیر گروه گرامی'}،
-            پروپوزال‌های تأییدشده توسط استادان راهنما در این بخش قرار دارند.
-          </p>
+  const renderStats = () => (
+    <section className="dh-stats-grid" aria-label="آمار پروپوزال‌های گروه">
+      {pendingCards.map(({ key, title, value, icon: Icon, tone }) => (
+        <article className={`dh-stat-card dh-tone-${tone}`} key={key}>
+          <div className="dh-stat-icon"><Icon size={24} strokeWidth={2.6} /></div>
+          <strong className="dh-stat-value">{statisticsReady ? value : '—'}</strong>
+          <span className="dh-stat-title">{title}</span>
+          <span className="dh-stat-wave" />
+        </article>
+      ))}
+    </section>
+  );
 
-          <p>
-            گروه آموزشی: {academicGroup || 'در حال دریافت اطلاعات گروه...'}
-          </p>
+  const renderActivity = () => (
+    <section className="dh-panel dh-activity-panel">
+      <div className="dh-panel-heading">
+        <div className="dh-panel-heading-title"><Clock3 size={23} /><h2>آخرین فعالیت‌ها</h2></div>
+        <button className="dh-soft-link" type="button" onClick={() => openSection('proposals')}>
+          مشاهده همه <ChevronLeft size={16} />
+        </button>
+      </div>
+      {activity.length ? (
+        <div className="dh-timeline">
+          {activity.slice(0, 3).map((item) => (
+            <article className="dh-timeline-item" key={item.id}>
+              <span className={`dh-timeline-icon dh-status-${item.status}`}>
+                {item.status === 'approved' ? <CheckCircle2 size={19} /> : item.status === 'rejected' ? <XCircle size={19} /> : item.status === 'revision_requested' ? <FileText size={19} /> : <FileCheck2 size={19} />}
+              </span>
+              <div className="dh-timeline-copy">
+                <strong>{getActivityTitle(item.status)}</strong>
+                <span>{item.title || 'پروپوزال بدون عنوان'}{item.student?.name ? ` · ${item.student.name}` : ''}</span>
+                <time>{formatDate(item.updated_at)}</time>
+              </div>
+              <span className="dh-timeline-dot" />
+            </article>
+          ))}
         </div>
+      ) : <EmptyState text={statisticsReady ? 'هنوز فعالیتی برای این گروه ثبت نشده است.' : 'با اتصال سامانه، فعالیت‌های گروه نمایش داده می‌شود.'} />}
+    </section>
+  );
 
-        <div className="supervisor-header-actions">
-          {onChangeRole && (
-            <button
-              type="button"
-              onClick={onChangeRole}
-              className="supervisor-refresh"
-            >
-              تغییر پنل
+  const renderOverview = () => {
+    const approvalRate = statisticsReady
+      ? (statistics.total ? Math.round((statistics.approved / statistics.total) * 100) : 0)
+      : null;
+    return (
+      <>
+        <section className="dh-hero">
+          <img className="dh-hero-art" src={departmentHeadBanner} alt="فضای دانشگاهی و کتاب‌های آموزشی" />
+          <div className="dh-hero-copy">
+            <h1>به پنل مدیریت گروه خوش آمدید</h1>
+            <p>در این بخش می‌توانید پروپوزال‌های گروه خود را بررسی و مدیریت کنید.</p>
+            <button type="button" className="dh-guide-button" onClick={() => openSection('proposals')}>
+              مشاهده پروپوزال‌ها <BookOpen size={18} />
             </button>
-          )}
-
-          <button
-            type="button"
-            onClick={loadProposals}
-            className="supervisor-refresh"
-          >
-            بروزرسانی
-          </button>
-
-          {onLogout && (
-            <button
-              type="button"
-              onClick={onLogout}
-              className="supervisor-logout"
-            >
-              خروج
-            </button>
-          )}
-        </div>
-      </header>
-
-      <section className="supervisor-summary">
-        <div>
-          <span>پروپوزال‌های در انتظار بررسی</span>
-          <strong>{proposals.length}</strong>
-        </div>
-      </section>
-
-      {message && (
-        <div className="supervisor-message">
-          {message}
-        </div>
-      )}
-
-      {loading ? (
-        <div className="supervisor-state">
-          در حال دریافت پروپوزال‌ها...
-        </div>
-      ) : error ? (
-        <div className="supervisor-state supervisor-error">
-          <p>{error}</p>
-
-          <button type="button" onClick={loadProposals}>
-            تلاش مجدد
-          </button>
-        </div>
-      ) : proposals.length === 0 ? (
-        <div className="supervisor-state">
-          <h2>پروپوزالی برای بررسی وجود ندارد</h2>
-          <p>
-            در حال حاضر پروپوزال تأییدشده‌ای از طرف استادان راهنما
-            به گروه شما ارجاع نشده است.
-          </p>
-        </div>
-      ) : (
-        <section className="supervisor-list">
-          {proposals.map((proposal) => (
-            <article
-              className="supervisor-card"
-              key={proposal.id}
-            >
-              <div className="supervisor-card-content">
-                <h2>{proposal.title}</h2>
-
-                <div className="supervisor-meta">
-                  <span>
-                    دانشجو: {proposal.student?.name || 'نامشخص'}
-                  </span>
-
-                  <span>
-                    استاد راهنما: {proposal.supervisor?.name || 'نامشخص'}
-                  </span>
-
-                  <span>
-                    وضعیت: {statusLabels[proposal.status] || proposal.status}
-                  </span>
-
-                  <span>
-                    تاریخ ارسال:{' '}
-                    {proposal.submitted_at
-                      ? new Date(proposal.submitted_at).toLocaleDateString('fa-IR')
-                      : 'نامشخص'}
-                  </span>
+          </div>
+        </section>
+        {renderStats()}
+        <section className="dh-overview-grid">
+          <section className="dh-panel dh-status-panel">
+            <div className="dh-panel-heading">
+              <div className="dh-panel-heading-title"><BarChart3 size={23} /><h2>وضعیت بررسی‌های گروه</h2></div>
+            </div>
+            <div className="dh-status-content">
+              <div className="dh-status-breakdown">
+                <div><span className="dh-status-key dh-key-approved" /><strong>{statisticsReady ? statistics.approved : '—'}</strong><span>تأیید شده</span></div>
+                <div><span className="dh-status-key dh-key-pending" /><strong>{statisticsReady ? statistics.pending : '—'}</strong><span>در انتظار بررسی</span></div>
+                <div><span className="dh-status-key dh-key-rejected" /><strong>{statisticsReady ? statistics.rejected : '—'}</strong><span>رد شده</span></div>
+              </div>
+              <div className="dh-donut-wrap">
+                <div className="dh-donut" style={{ '--dh-rate': `${approvalRate ?? 0}%` }}>
+                  <div><strong>{approvalRate === null ? '—' : `${approvalRate}٪`}</strong><span>نرخ تأیید</span></div>
                 </div>
               </div>
+            </div>
+          </section>
+          {renderActivity()}
+        </section>
+      </>
+    );
+  };
 
-              <button
-                type="button"
-                className="supervisor-view"
-                onClick={() => {
-                  setSelectedProposal(proposal);
-                  setDecision('approved');
-                  setComments('');
-                  setMessage('');
-                }}
-              >
-                بررسی پروپوزال
-              </button>
+  const renderProposalList = () => (
+    <section className="dh-section-page">
+      <div className="dh-page-heading">
+        <div><h1>پروپوزال‌های گروه</h1><p>پروپوزال‌هایی که در مرحله بررسی مدیر گروه قرار دارند.</p></div>
+        <button className="dh-outline-button" type="button" onClick={loadProposals}><RefreshCw size={17} /> به‌روزرسانی</button>
+      </div>
+      <div className="dh-section-count"><ClipboardList size={18} /><span>{proposals.length} پروپوزال در صف بررسی</span></div>
+      {proposals.length ? (
+        <section className="dh-proposal-list">
+          {proposals.map((proposal) => (
+            <article className="dh-proposal-card" key={proposal.id}>
+              <div className="dh-proposal-card-top"><span className="dh-proposal-label">{statusLabels[proposal.status] || proposal.status}</span><FileText size={22} /></div>
+              <h2>{proposal.title || 'بدون عنوان'}</h2>
+              <div className="dh-proposal-meta">
+                <span>دانشجو: {proposal.student?.name || 'نامشخص'}</span>
+                <span>استاد راهنما: {proposal.supervisor?.name || 'نامشخص'}</span>
+                <span>تاریخ ارسال: {formatDate(proposal.submitted_at)}</span>
+              </div>
+              <button className="dh-review-button" type="button" onClick={() => startReview(proposal)}>بررسی پروپوزال <ChevronLeft size={17} /></button>
             </article>
           ))}
         </section>
-      )}
+      ) : <EmptyState text="در حال حاضر پروپوزال ارجاع‌شده‌ای برای بررسی وجود ندارد." />}
+    </section>
+  );
+
+  const renderReports = () => {
+    const rate = statisticsReady
+      ? (statistics.total ? Math.round(statistics.approved / statistics.total * 100) : 0)
+      : null;
+    return (
+      <section className="dh-section-page">
+        <div className="dh-page-heading"><div><h1>گزارش‌های گروه</h1><p>خلاصه وضعیت پروپوزال‌های ثبت‌شده در گروه {academicGroup || 'آموزشی شما'}.</p></div><BarChart3 size={26} /></div>
+        {renderStats()}
+        <div className="dh-report-summary">
+          <div className="dh-report-ring" style={{ '--dh-rate': `${rate ?? 0}%` }}><strong>{rate === null ? '—' : `${rate}٪`}</strong><span>نرخ تأیید</span></div>
+          <div><h2>خلاصه عملکرد</h2><p>{statisticsReady ? `از مجموع ${statistics.total} پروپوزال گروه، ${statistics.approved} مورد تأیید و ${statistics.rejected} مورد رد شده است.` : 'گزارش‌ها پس از دریافت اطلاعات سامانه نمایش داده می‌شوند.'}</p></div>
+        </div>
+      </section>
+    );
+  };
+
+  const renderMessages = () => (
+    <section className="dh-section-page">
+      <div className="dh-page-heading"><div><h1>پیام‌ها و یادداشت‌ها</h1><p>توضیحات ثبت‌شده در سوابق بررسی پروپوزال‌های ارجاع‌شده.</p></div><MessageSquare size={26} /></div>
+      {notes.length ? <div className="dh-notes-list">{notes.map((note, index) => <article className="dh-note-card" key={`${note.proposalId}-${note.id || index}`}><span className="dh-note-icon"><MessageSquare size={18} /></span><div><strong>{note.proposalTitle}</strong><p>{note.comments}</p><small>{note.reviewer?.name || 'عضو گروه بررسی'} · {formatDate(note.reviewed_at)}</small></div></article>)}</div> : <EmptyState text="برای پروپوزال‌های در صف بررسی، یادداشتی ثبت نشده است." />}
+    </section>
+  );
+
+  const renderSettings = () => (
+    <section className="dh-section-page">
+      <div className="dh-page-heading"><div><h1>تنظیمات پنل</h1><p>تنظیمات نمایشی و دسترسی‌های حساب شما.</p></div><Settings size={26} /></div>
+      <div className="dh-setting-card"><div><strong>پوستهٔ سامانه</strong><span>حالت روشن یا تیره را انتخاب کنید.</span></div>{onThemeChange && <ThemeToggle theme={theme} onChange={onThemeChange} />}</div>
+      <div className="dh-setting-card"><div><strong>گروه آموزشی</strong><span>{academicGroup || 'گروه آموزشی ثبت نشده است.'}</span></div><Users size={21} /></div>
+    </section>
+  );
+
+  const renderProfile = () => (
+    <section className="dh-section-page">
+      <div className="dh-page-heading"><div><h1>پروفایل مدیر گروه</h1><p>اطلاعات حساب و گروه تحت مدیریت.</p></div><UserRound size={26} /></div>
+      <div className="dh-profile-card"><div className="dh-profile-avatar"><UserRound size={34} /></div><div className="dh-profile-details"><h2>{user?.name || 'مدیر گروه'}</h2><span>مدیر گروه آموزشی</span><p>{user?.email || 'ایمیل ثبت نشده است'}</p><p>گروه آموزشی: {academicGroup || 'نامشخص'}</p></div></div>
+    </section>
+  );
+
+  const activeLabel = sectionItems.find((item) => item.id === activeSection)?.label || 'داشبورد';
+  const ContentIcon = sectionItems.find((item) => item.id === activeSection)?.icon || Home;
+
+  return (
+    <div className={`dh-shell ${theme === 'dark' ? 'dh-dark' : ''}`} dir="rtl">
+      {menuOpen && <button className="dh-sidebar-overlay" type="button" aria-label="بستن منو" onClick={() => setMenuOpen(false)} />}
+      <aside className={`dh-sidebar ${menuOpen ? 'dh-sidebar-open' : ''}`}>
+        <div className="dh-brand">
+          <img src={departmentHeadCrest} alt="نشان دانشکده ملی مهارت" />
+          <strong>دانشکده ملی مهارت</strong>
+        </div>
+        <nav className="dh-navigation" aria-label="منوی اصلی">
+          {sectionItems.map(({ id, label, icon: Icon }) => (
+            <button type="button" key={id} className={`dh-nav-item ${activeSection === id ? 'active' : ''}`} onClick={() => openSection(id)}>
+              <Icon size={22} /><span>{label}</span>
+            </button>
+          ))}
+        </nav>
+        <div className="dh-sidebar-footer">
+          {onChangeRole && <button type="button" className="dh-change-role" onClick={onChangeRole}><Users size={18} /> تغییر پنل</button>}
+          <button type="button" className="dh-logout" onClick={onLogout}><LogOut size={20} /> خروج از سیستم</button>
+        </div>
+      </aside>
+
+      <div className="dh-main">
+        <header className="dh-topbar">
+          <div className="dh-topbar-brand">
+            <span className="dh-topbar-brand-icon"><Users size={25} fill="currentColor" /></span>
+            <div><h1>پنل مدیر گروه</h1><p>مدیریت و بررسی پروپوزال‌های گروه به صورت حرفه‌ای و سریع</p></div>
+          </div>
+          <div className="dh-topbar-tools">
+            <button type="button" className="dh-notification-button" aria-label="مشاهده پروپوزال‌های در انتظار بررسی" onClick={() => openSection('proposals')}><Bell size={22} /><span>{statisticsReady ? statistics.pending : '—'}</span></button>
+            <div className="dh-user-chip"><span className="dh-user-initial">{(user?.name || 'م گ').trim().charAt(0)}</span><div><strong>{user?.name || 'مدیر گروه'}</strong><small>{academicGroup || 'مدیر گروه آموزشی'}</small></div></div>
+            {onThemeChange && <ThemeToggle theme={theme} onChange={onThemeChange} />}
+            <button type="button" className="dh-mobile-menu" aria-label="باز کردن منو" onClick={() => setMenuOpen(true)}><Menu size={22} /></button>
+          </div>
+        </header>
+
+        <main className="dh-content">
+          <div className="dh-content-heading"><ContentIcon size={18} /><span>{activeLabel}</span><button type="button" onClick={loadProposals} aria-label="به‌روزرسانی اطلاعات"><RefreshCw size={16} /></button></div>
+          {message && !selectedProposal && <div className="dh-alert" role="status"><Check size={18} />{message}<button type="button" aria-label="بستن پیام" onClick={() => setMessage('')}><X size={16} /></button></div>}
+          {error && <div className="dh-alert dh-alert-error" role="alert">{error}<button type="button" onClick={loadProposals}>تلاش دوباره</button></div>}
+          {loading ? <div className="dh-loading"><RefreshCw className="dh-spin" size={28} /><span>در حال دریافت اطلاعات گروه...</span></div> : <>
+            {activeSection === 'dashboard' && renderOverview()}
+            {activeSection === 'proposals' && renderProposalList()}
+            {activeSection === 'reports' && renderReports()}
+            {activeSection === 'messages' && renderMessages()}
+            {activeSection === 'settings' && renderSettings()}
+            {activeSection === 'profile' && renderProfile()}
+          </>}
+        </main>
+      </div>
 
       {selectedProposal && (
-        <div
-          className="supervisor-modal-backdrop"
-          onClick={() => {
-            if (!submitting) setSelectedProposal(null);
-          }}
-        >
-          <section
-            className="supervisor-modal"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <header>
-              <h2>بررسی پروپوزال توسط مدیر گروه</h2>
-
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => setSelectedProposal(null)}
-              >
-                ×
-              </button>
-            </header>
-
-            <div className="supervisor-detail">
-              <strong>عنوان پروپوزال</strong>
-              <p>{selectedProposal.title}</p>
+        <div className="dh-modal-backdrop" onClick={() => { if (!submitting) setSelectedProposal(null); }}>
+          <section className="dh-modal" role="dialog" aria-modal="true" aria-labelledby="dh-review-title" onClick={(event) => event.stopPropagation()}>
+            <header><h2 id="dh-review-title">بررسی پروپوزال توسط مدیر گروه</h2><button type="button" disabled={submitting} aria-label="بستن" onClick={() => setSelectedProposal(null)}><X size={20} /></button></header>
+            <div className="dh-modal-details">
+              <div><strong>عنوان پروپوزال</strong><p>{selectedProposal.title}</p></div>
+              <div><strong>نام دانشجو</strong><p>{selectedProposal.student?.name || 'نامشخص'}</p></div>
+              <div><strong>استاد راهنما</strong><p>{selectedProposal.supervisor?.name || 'نامشخص'}</p></div>
+              <div><strong>چکیده</strong><p>{selectedProposal.abstract || 'چکیده‌ای ثبت نشده است.'}</p></div>
+              <div><strong>کلیدواژه‌ها</strong><p>{Array.isArray(selectedProposal.keywords) ? selectedProposal.keywords.map((item) => item.keyword || item.name || item).join('، ') : 'کلیدواژه‌ای ثبت نشده است.'}</p></div>
             </div>
-
-            <div className="supervisor-detail">
-              <strong>نام دانشجو</strong>
-              <p>{selectedProposal.student?.name || 'نامشخص'}</p>
-            </div>
-
-            <div className="supervisor-detail">
-              <strong>استاد راهنما</strong>
-              <p>{selectedProposal.supervisor?.name || 'نامشخص'}</p>
-            </div>
-
-            <div className="supervisor-detail">
-              <strong>چکیده</strong>
-              <p>
-                {selectedProposal.abstract || 'چکیده‌ای ثبت نشده است.'}
-              </p>
-            </div>
-
-            <div className="supervisor-detail">
-              <strong>کلیدواژه‌ها</strong>
-              <p>
-                {Array.isArray(selectedProposal.keywords)
-                  ? selectedProposal.keywords
-                      .map((item) => item.keyword || item.name || item)
-                      .join('، ')
-                  : 'کلیدواژه‌ای ثبت نشده است.'}
-              </p>
-            </div>
-
             <form onSubmit={submitReview}>
-              <label htmlFor="department-head-decision">
-                تصمیم نهایی مدیر گروه
-              </label>
-
-              <select
-                id="department-head-decision"
-                value={decision}
-                onChange={(event) => setDecision(event.target.value)}
-                disabled={submitting}
-              >
-                <option value="approved">تأیید پروپوزال</option>
-                <option value="revision_requested">درخواست اصلاح</option>
-                <option value="rejected">رد پروپوزال</option>
+              <label htmlFor="department-head-decision">تصمیم نهایی مدیر گروه</label>
+              <select id="department-head-decision" value={decision} onChange={(event) => setDecision(event.target.value)} disabled={submitting}>
+                <option value="approved">تأیید پروپوزال</option><option value="revision_requested">درخواست اصلاح</option><option value="rejected">رد پروپوزال</option>
               </select>
-
-              <label htmlFor="department-head-comments">
-                توضیحات و نظر مدیر گروه
-              </label>
-
-              <textarea
-                id="department-head-comments"
-                value={comments}
-                onChange={(event) => setComments(event.target.value)}
-                placeholder="توضیحات خود را بنویسید..."
-                rows={5}
-                required={decision !== 'approved'}
-                disabled={submitting}
-              />
-
-              <button
-                type="submit"
-                disabled={submitting}
-                className="supervisor-submit"
-              >
-                {submitting ? 'در حال ثبت...' : 'ثبت تصمیم مدیر گروه'}
-              </button>
+              <label htmlFor="department-head-comments">توضیحات و نظر مدیر گروه</label>
+              <textarea id="department-head-comments" value={comments} onChange={(event) => setComments(event.target.value)} placeholder="توضیحات خود را بنویسید..." rows={5} required={decision !== 'approved'} disabled={submitting} />
+              {message && <div className="dh-alert dh-alert-error">{message}</div>}
+              <button type="submit" disabled={submitting} className="dh-submit-button">{submitting ? 'در حال ثبت...' : 'ثبت تصمیم مدیر گروه'}</button>
             </form>
           </section>
         </div>
       )}
-    </main>
+    </div>
   );
+}
+
+function EmptyState({ text }) {
+  return <div className="dh-empty-state"><FileCheck2 size={32} /><p>{text}</p></div>;
 }
