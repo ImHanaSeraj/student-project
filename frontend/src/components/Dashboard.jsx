@@ -16,6 +16,7 @@ import {
   MessageSquare,
   MoreHorizontal,
   Settings,
+  Search,
   UserRound,
   Users,
   X,
@@ -25,6 +26,8 @@ import logo from '../assets/logo.png';
 import dashboardBannerArt from '../assets/dashboard-banner-art.png';
 import dashboardSidebarCrest from '../assets/dashboard-sidebar-crest.png';
 import dashboardSidebarFooter from '../assets/dashboard-sidebar-footer.png';
+import proposalFormCrest from '../assets/proposal-form-crest.png';
+import proposalFormFoliage from '../assets/proposal-form-foliage.png';
 
 import IndustryLiaisonDashboard from './IndustryLiaisonDashboard';
 import SupervisorDashboard from './SupervisorDashboard.jsx';
@@ -220,10 +223,11 @@ const historyEvents = [];
 
 const dashboardNav = [
   { label: 'داشبورد', icon: Home },
-  { label: 'پروپوزال‌های من', icon: FileText },
+  { label: 'پروفایل', icon: UserRound },
+  { label: 'ثبت پروپوزال', icon: FileText },
+  { label: 'پروپوزال‌های من', icon: ClipboardList },
   { label: 'پیام‌ها', icon: MessageSquare },
   { label: 'تنظیمات', icon: Settings },
-  { label: 'پروفایل', icon: UserRound },
 ];
 
 // =====================================================
@@ -423,18 +427,18 @@ function StudentDashboard({
   );
 
   return (
-    <div className="dashboard-shell" dir="rtl">
+    <div className={`dashboard-shell ${active === 'ثبت پروپوزال' ? 'proposal-active' : ''}`} dir="rtl">
       <aside className={`dash-sidebar ${menuOpen ? 'show' : ''}`}>
         <div className="dash-brand">
           <img
             className="dash-brand-mark"
-            src={dashboardSidebarCrest}
+            src={active === 'ثبت پروپوزال' ? proposalFormCrest : dashboardSidebarCrest}
             alt=""
             aria-hidden="true"
           />
 
-          <strong>سامانه مدیریت</strong>
-          <small>پروژه‌های دانشجویی</small>
+          <strong>{active === 'ثبت پروپوزال' ? 'سامانه پژوهش و فناوری' : 'سامانه مدیریت'}</strong>
+          {active !== 'ثبت پروپوزال' && <small>پروژه‌های دانشجویی</small>}
         </div>
 
         <nav className="dash-nav" aria-label="منوی پنل کاربری">
@@ -467,7 +471,7 @@ function StudentDashboard({
         <div className="dash-sidebar-bottom">
           <img
             className="sidebar-footer-art"
-            src={dashboardSidebarFooter}
+            src={active === 'ثبت پروپوزال' ? proposalFormFoliage : dashboardSidebarFooter}
             alt=""
             aria-hidden="true"
           />
@@ -480,6 +484,13 @@ function StudentDashboard({
             <span>دانشکده ملی مهارت</span>
             <img src={logo} alt="نشان دانشکده ملی مهارت" />
           </div>
+
+          {active === 'ثبت پروپوزال' && (
+            <label className="proposal-dashboard-search">
+              <input type="search" placeholder="جستجو در سامانه..." aria-label="جستجو در سامانه" />
+              <Search size={20} />
+            </label>
+          )}
 
           <div className="dash-top-actions">
             <button

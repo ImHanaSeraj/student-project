@@ -30,6 +30,9 @@ import {
 } from '../services/api.js';
 
 import '../styles/proposal-form.css';
+import '../styles/proposal-form-reference.css';
+import bannerLeft from '../assets/proposal-form-banner-left.png';
+import bannerRight from '../assets/proposal-form-banner-right.png';
 
 const initialForm = {
   title: '',
@@ -53,6 +56,7 @@ const steps = [
 
 function ProposalForm({ onSuccess, onBack }) {
   const [form, setForm] = useState(initialForm);
+  const [academicField, setAcademicField] = useState('');
   const [keywords, setKeywords] = useState(['', '', '']);
 
   const [supervisors, setSupervisors] = useState([]);
@@ -312,30 +316,11 @@ function ProposalForm({ onSuccess, onBack }) {
 
       {/* Header Banner */}
       <section className="proposal-hero">
-        <div className="proposal-hero-decoration proposal-leaf-one" />
-        <div className="proposal-hero-decoration proposal-leaf-two" />
-
+        <img className="proposal-hero-ref-left" src={bannerLeft} alt="" />
+        <img className="proposal-hero-ref-right" src={bannerRight} alt="" />
         <div className="proposal-hero-content">
-          <span className="proposal-hero-eyebrow">
-            <GraduationCap size={17} />
-            سامانه پژوهش و فناوری
-          </span>
-
           <h1>ثبت پروپوزال پایان‌نامه</h1>
-
-          <p>
-            مسیر ایده تا پژوهش را با ثبت دقیق اطلاعات پروژه خود آغاز کنید.
-          </p>
-        </div>
-
-        <div className="proposal-hero-illustration">
-          <div className="proposal-hero-book">
-            <BookOpen size={82} strokeWidth={1.25} />
-            <GraduationCap size={43} />
-          </div>
-
-          <span className="proposal-hero-spark proposal-spark-one">✦</span>
-          <span className="proposal-hero-spark proposal-spark-two">✧</span>
+          <p>لطفاً اطلاعات مربوط به پروپوزال خود را با دقت تکمیل کنید.</p>
         </div>
       </section>
 
@@ -417,19 +402,19 @@ function ProposalForm({ onSuccess, onBack }) {
               </div>
             </div>
 
-            <div className="proposal-field proposal-field-full">
-              <label htmlFor="proposal-short-description">
-                چکیده پیشنهادی
+            <div className="proposal-field">
+              <label htmlFor="proposal-academic-field">
+                رشته تحصیلی
+                <span className="required-star">*</span>
               </label>
-
-              <textarea
-                id="proposal-short-description"
-                name="short_description"
-                value={form.short_description}
-                onChange={updateField}
-                placeholder="خلاصه‌ای از موضوع و هدف اصلی پروژه بنویسید..."
-                rows={3}
-              />
+              <select id="proposal-academic-field" value={academicField} onChange={(event) => setAcademicField(event.target.value)} required>
+                <option value="">انتخاب رشته...</option>
+                <option value="computer">مهندسی کامپیوتر</option>
+                <option value="it">فناوری اطلاعات</option>
+                <option value="electrical">مهندسی برق</option>
+                <option value="management">مدیریت</option>
+                <option value="other">سایر رشته‌ها</option>
+              </select>
             </div>
           </div>
         </section>
@@ -450,6 +435,18 @@ function ProposalForm({ onSuccess, onBack }) {
           </div>
 
           <div className="proposal-fields-grid">
+            <div className="proposal-field proposal-field-full">
+              <label htmlFor="proposal-short-description">چکیده پروپوزال</label>
+              <textarea
+                id="proposal-short-description"
+                name="short_description"
+                value={form.short_description}
+                onChange={updateField}
+                placeholder="چکیده طرح خود را وارد کنید..."
+                rows={3}
+              />
+            </div>
+
             <div className="proposal-field proposal-field-full">
               <label htmlFor="proposal-objectives">
                 اهداف پروژه
