@@ -8,6 +8,7 @@ import TrackForm from './components/TrackForm.jsx';
 import AmbientParticles from './components/AmbientParticles.jsx';
 import ScrollProgress from './components/ScrollProgress.jsx';
 import CursorGlow from './components/CursorGlow.jsx';
+import MagneticButtons from './components/MagneticButtons.jsx';
 
 import HomePage from './pages/HomePage.jsx';
 import AboutPage from './pages/AboutPage.jsx';
@@ -212,7 +213,7 @@ export default function App() {
 
   // نمایش هنگام بررسی ورود
   if (checkingAuth) {
-    return <><ScrollProgress /><AmbientParticles /><CursorGlow /><div className="notice">در حال بررسی وضعیت ورود...</div></>;
+    return <><ScrollProgress /><AmbientParticles /><CursorGlow /><MagneticButtons /><div className="notice">در حال بررسی وضعیت ورود...</div></>;
   }
 
   // نمایش داشبورد کاربر واردشده
@@ -222,6 +223,7 @@ export default function App() {
         <ScrollProgress />
         <AmbientParticles />
         <CursorGlow />
+        <MagneticButtons />
         <Dashboard
           theme={theme}
           onThemeChange={setTheme}
@@ -242,6 +244,7 @@ export default function App() {
       <ScrollProgress />
       <AmbientParticles />
       <CursorGlow />
+      <MagneticButtons />
       <a className="skip-link" href="#main">
         پرش به محتوای اصلی
       </a>

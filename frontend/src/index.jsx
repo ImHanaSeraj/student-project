@@ -8,6 +8,7 @@ import '@fontsource/vazirmatn/500.css';
 import '@fontsource/vazirmatn/700.css';
 
 import './styles/global.css';
+import './styles/interactive-effects.css';
 import './styles/home-reference.css';
 import './styles/about-reference.css';
 import './styles/guide-reference.css';
