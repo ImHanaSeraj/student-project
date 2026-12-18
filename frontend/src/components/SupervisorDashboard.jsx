@@ -458,7 +458,7 @@ export default function SupervisorDashboard({
           </div>
         </header>
 
-        <main className="supx-content">
+        <main className="supx-content page-transition" key={activePage}>
           {message && !selectedProposal && <div className="supx-toast"><CheckCircle2 size={19} />{message}<button type="button" onClick={() => setMessage('')} aria-label="بستن"><X size={16} /></button></div>}
           {error && <div className="supx-error"><XCircle size={18} /><span>{error}</span><button type="button" onClick={loadProposals}>تلاش دوباره</button></div>}
           {loading && !statsLoaded && <div className="supx-loading"><RefreshCw size={22} className="supx-spin" />در حال دریافت اطلاعات...</div>}

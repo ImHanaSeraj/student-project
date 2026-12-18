@@ -1115,7 +1115,7 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout }) {
           </div>
         </header>
 
-        <div className="il-content">
+        <div className="il-content page-transition" key={activePage}>
           {error && (
             <div className="il-alert il-alert-error">
               <AlertCircle size={18} />

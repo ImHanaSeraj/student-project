@@ -512,7 +512,7 @@ function StudentDashboard({
           </div>
         </header>
 
-        <main className="dash-content">
+        <main className="dash-content page-transition" key={active}>
           {active === 'داشبورد' && renderDashboard()}
 
           {active === 'پروفایل' && <StudentProfile />}

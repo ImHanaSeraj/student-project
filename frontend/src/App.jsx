@@ -7,6 +7,7 @@ import RegisterForm from './components/RegisterForm.jsx';
 import TrackForm from './components/TrackForm.jsx';
 import AmbientParticles from './components/AmbientParticles.jsx';
 import ScrollProgress from './components/ScrollProgress.jsx';
+import CursorGlow from './components/CursorGlow.jsx';
 
 import HomePage from './pages/HomePage.jsx';
 import AboutPage from './pages/AboutPage.jsx';
@@ -211,7 +212,7 @@ export default function App() {
 
   // نمایش هنگام بررسی ورود
   if (checkingAuth) {
-    return <><ScrollProgress /><AmbientParticles /><div className="notice">در حال بررسی وضعیت ورود...</div></>;
+    return <><ScrollProgress /><AmbientParticles /><CursorGlow /><div className="notice">در حال بررسی وضعیت ورود...</div></>;
   }
 
   // نمایش داشبورد کاربر واردشده
@@ -220,6 +221,7 @@ export default function App() {
       <>
         <ScrollProgress />
         <AmbientParticles />
+        <CursorGlow />
         <Dashboard
           theme={theme}
           onThemeChange={setTheme}
@@ -239,6 +241,7 @@ export default function App() {
     <>
       <ScrollProgress />
       <AmbientParticles />
+      <CursorGlow />
       <a className="skip-link" href="#main">
         پرش به محتوای اصلی
       </a>
@@ -250,7 +253,7 @@ export default function App() {
         onLogin={() => setModal('login')}
       />
 
-      <main id="main" tabIndex={-1}>
+      <main id="main" key={path} className="page-transition" tabIndex={-1}>
         {page === 'about' ? (
           <AboutPage {...open} />
         ) : page === 'contact' ? (

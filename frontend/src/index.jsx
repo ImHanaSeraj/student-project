@@ -19,6 +19,7 @@ import './styles/sidebar-compact.css';
 import './styles/ambient-particles.css';
 import './styles/section-reveal.css';
 import './styles/scroll-progress.css';
+import './styles/page-effects.css';
 
 import App from './App.jsx';
 
