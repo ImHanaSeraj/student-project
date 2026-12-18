@@ -224,7 +224,6 @@ const historyEvents = [];
 const dashboardNav = [
   { label: 'داشبورد', icon: Home },
   { label: 'پروفایل', icon: UserRound },
-  { label: 'ثبت پروپوزال', icon: FileText },
   { label: 'پروپوزال‌های من', icon: ClipboardList },
   { label: 'پیام‌ها', icon: MessageSquare },
   { label: 'تنظیمات', icon: Settings },

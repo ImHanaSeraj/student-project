@@ -31,8 +31,7 @@ import {
 
 import '../styles/proposal-form.css';
 import '../styles/proposal-form-reference.css';
-import bannerLeft from '../assets/proposal-form-banner-left.png';
-import bannerRight from '../assets/proposal-form-banner-right.png';
+import proposalWideBanner from '../assets/proposal-wide-banner.jpg';
 
 const initialForm = {
   title: '',
@@ -317,8 +316,7 @@ function ProposalForm({ onSuccess, onBack }) {
 
       {/* Header Banner */}
       <section className="proposal-hero">
-        <img className="proposal-hero-ref-left" src={bannerLeft} alt="" aria-hidden="true" />
-        <img className="proposal-hero-ref-right" src={bannerRight} alt="" aria-hidden="true" />
+        <img className="proposal-hero-reference-image" src={proposalWideBanner} alt="تصویرسازی برگ‌های سبز در کنار کتاب‌ها و کلاه فارغ‌التحصیلی" />
         <div className="proposal-hero-content">
           <h1>ثبت پروپوزال پایان‌نامه</h1>
           <p>لطفاً اطلاعات مربوط به پروپوزال خود را با دقت تکمیل کنید.</p>
