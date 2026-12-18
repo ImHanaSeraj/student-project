@@ -1824,6 +1824,9 @@
 .il-nav-item:hover { color: #fff; background: rgba(255,255,255,.1); transform: translateX(-2px); }
 .il-nav-item.active { color: #fff; background: linear-gradient(100deg,#0bb77c,#08a96f); box-shadow: 0 8px 20px rgba(0,196,126,.19); font-weight: 800; }
 .il-nav-item.active svg { opacity: 1; }
+.industry-dashboard .il-nav-item.active { color: #fff; background: linear-gradient(100deg,#0bb77c,#08a96f); box-shadow: 0 8px 20px rgba(0,196,126,.19); font-weight: 800; }
+.il-dark .il-nav-item.active { color: #fff; background: linear-gradient(100deg,#0bb77c,#08a96f); box-shadow: 0 8px 20px rgba(0,196,126,.19); }
+.il-dark .il-nav-item.active svg { color: #fff; opacity: 1; }
 .il-sidebar-bottom { display: flex; flex-direction: column; gap: 9px; margin-top: auto; padding: 9px 0; }
 .il-sidebar-group { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 30px; margin: 0; padding: 4px 2px; border: 0; color: rgba(238,250,242,.76); background: transparent; font-size: 10px; font-weight: 650; text-align: center; }
 .il-sidebar-group svg { width: 15px; height: 15px; }
