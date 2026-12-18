@@ -24,8 +24,6 @@ import {
 
 import logo from '../assets/logo.png';
 import dashboardBannerArt from '../assets/dashboard-banner-art.png';
-import dashboardSidebarCrest from '../assets/dashboard-sidebar-crest.png';
-import dashboardSidebarFooter from '../assets/dashboard-sidebar-footer.png';
 
 import IndustryLiaisonDashboard from './IndustryLiaisonDashboard';
 import SupervisorDashboard from './SupervisorDashboard.jsx';
@@ -425,17 +423,15 @@ function StudentDashboard({
 
   return (
     <div className={`dashboard-shell ${active === 'ثبت پروپوزال' ? 'proposal-active' : ''}`} dir="rtl">
+      {menuOpen && <button className="dash-sidebar-overlay" type="button" aria-label="بستن منو" onClick={() => setMenuOpen(false)} />}
       <aside className={`dash-sidebar ${menuOpen ? 'show' : ''}`}>
         <div className="dash-brand">
           <img
             className="dash-brand-mark"
-            src={dashboardSidebarCrest}
-            alt=""
-            aria-hidden="true"
+            src={logo}
+            alt="نشان دانشگاه ملی مهارت"
           />
-
-          <strong>سامانه مدیریت</strong>
-          <small>پروژه‌های دانشجویی</small>
+          <strong>دانشگاه ملی مهارت</strong>
         </div>
 
         <nav className="dash-nav" aria-label="منوی پنل کاربری">
@@ -453,25 +449,19 @@ function StudentDashboard({
           ))}
         </nav>
 
-        <button
-          type="button"
-          className="dash-nav-logout"
-          onClick={() => {
-            setMenuOpen(false);
-            onLogout?.();
-          }}
-        >
-          <LogOut size={20} strokeWidth={1.9} />
-          <span>خروج از سیستم</span>
-        </button>
-
         <div className="dash-sidebar-bottom">
-          <img
-            className="sidebar-footer-art"
-            src={dashboardSidebarFooter}
-            alt=""
-            aria-hidden="true"
-          />
+          <span>سامانه مدیریت پروپوزال</span>
+          <button
+            type="button"
+            className="dash-nav-logout"
+            onClick={() => {
+              setMenuOpen(false);
+              onLogout?.();
+            }}
+          >
+            <LogOut size={19} strokeWidth={1.9} />
+            <span>خروج از حساب کاربری</span>
+          </button>
         </div>
       </aside>
 
