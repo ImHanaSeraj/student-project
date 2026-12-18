@@ -1272,10 +1272,11 @@
 .il-sidebar > * { position: relative; z-index: 1; }
 .il-brand { gap: 10px; padding: 2px 3px 20px; }
 .il-brand-icon {
-  width: 46px; height: 46px; flex: 0 0 46px; overflow: hidden;
-  border-radius: 50%; background: transparent; color: white;
+  width: 60px; height: 60px; flex: 0 0 60px; overflow: hidden;
+  border-radius: 50%; background: #075238; color: white;
+  box-shadow: 0 0 0 2px rgba(220, 246, 230, .18);
 }
-.il-brand-icon img { width: 100%; height: 100%; object-fit: cover; }
+.il-brand-icon img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .il-brand strong { font-size: 12px; }
 .il-brand span { font-size: 10px; }
 .il-user-card { margin: 20px 0 25px; background: rgba(255,255,255,.065); }
@@ -1422,7 +1423,7 @@
   }
   .il-sidebar::after { display: none; }
   .il-brand { padding: 0 2px 15px; gap: 9px; }
-  .il-brand-icon { width: 42px; height: 42px; flex-basis: 42px; }
+  .il-brand-icon { width: 58px; height: 58px; flex-basis: 58px; }
   .il-brand strong { font-size: 11px; }
   .il-user-card { margin: 14px 0 20px; padding: 11px 10px; gap: 9px; }
   .il-user-avatar { width: 39px; height: 39px; flex: 0 0 39px; }
