@@ -275,6 +275,35 @@
 .supx-setting-row > div { display: flex; flex-direction: column; gap: 4px; }
 .supx-setting-row strong { font-size: 11px; }
 .supx-setting-row span { color: var(--sx-muted); font-size: 9px; }
+.supx-settings-page > .supx-page-heading { margin-bottom: 20px; }
+.supx-settings-welcome { position: relative; display: flex; align-items: center; gap: 16px; min-height: 132px; margin-bottom: 19px; padding: 22px 24px; overflow: hidden; border: 1px solid #d5e9df; border-radius: 16px; background: linear-gradient(110deg,#f1f8f4 0%,#e5f3eb 58%,#d7ede1 100%); }
+.supx-settings-welcome-icon { display: grid; flex: 0 0 52px; width: 52px; height: 52px; place-items: center; border: 1px solid rgba(17,112,76,.12); border-radius: 15px; color: #087957; background: rgba(255,255,255,.76); box-shadow: 0 5px 15px rgba(26,85,57,.07); }
+.supx-settings-welcome > div { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 4px; }
+.supx-settings-welcome > div > span { color: #54806b; font-size: 9px; font-weight: 750; }
+.supx-settings-welcome > div > strong { color: #174332; font-size: 16px; font-weight: 850; }
+.supx-settings-welcome p { margin: 2px 0 0; color: #627c6d; font-size: 10px; }
+.supx-settings-welcome-leaf { position: absolute; left: 28px; bottom: -12px; color: #19885e; opacity: .11; transform: rotate(-24deg); }
+.supx-settings-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+.supx-setting-card { display: flex; min-width: 0; min-height: 205px; flex-direction: column; padding: 20px; border: 1px solid var(--sx-border); border-radius: 15px; background: var(--sx-card); box-shadow: 0 4px 14px rgba(18,58,38,.035); }
+.supx-setting-card-heading { display: flex; align-items: center; gap: 11px; padding-bottom: 15px; border-bottom: 1px solid #e8efeb; }
+.supx-setting-icon { display: grid; flex: 0 0 42px; width: 42px; height: 42px; place-items: center; border-radius: 12px; color: #087957; background: #e7f4ec; }
+.supx-setting-card-heading > div { display: flex; flex-direction: column; gap: 4px; }
+.supx-setting-card-heading strong { color: #1a2e25; font-size: 12px; font-weight: 850; }
+.supx-setting-card-heading div span { color: var(--sx-muted); font-size: 9px; }
+.supx-account-profile { display: flex; align-items: center; gap: 12px; margin: 18px 0 12px; }
+.supx-account-profile img, .supx-account-avatar { display: grid; flex: 0 0 48px; width: 48px; height: 48px; place-items: center; border: 2px solid #e3f3e9; border-radius: 50%; object-fit: cover; color: #fff; background: linear-gradient(145deg,#37b985,#087957); font-size: 17px; font-weight: 850; }
+.supx-account-profile > div { display: flex; min-width: 0; flex-direction: column; gap: 5px; }
+.supx-account-profile strong { overflow: hidden; color: var(--sx-ink); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.supx-account-profile span { overflow: hidden; color: var(--sx-muted); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.supx-account-role { align-self: flex-start; margin-top: auto; padding: 5px 10px; border-radius: 18px; color: #087550; background: #e8f5ed; font-size: 9px; font-weight: 750; }
+.supx-theme-current { display: flex; align-items: center; gap: 10px; margin: auto 0 14px; padding: 12px; border: 1px solid #e8efeb; border-radius: 11px; background: #f8fbf9; }
+.supx-theme-status-dot { width: 9px; height: 9px; flex: 0 0 9px; border-radius: 50%; background: #20a875; box-shadow: 0 0 0 4px rgba(32,168,117,.12); }
+.supx-theme-current > div { display: flex; flex-direction: column; gap: 3px; }
+.supx-theme-current strong { color: var(--sx-muted); font-size: 8px; }
+.supx-theme-current span:not(.supx-theme-status-dot) { color: var(--sx-ink); font-size: 10px; font-weight: 750; }
+.supx-theme-card > .theme-toggle { align-self: flex-start; padding: 3px; border-color: #dce9e1; background: #f5faf7; }
+.supx-theme-card > .theme-toggle button { width: 35px; height: 35px; }
+.supx-theme-card > .theme-toggle button.active { color: #fff; background: #087957; }
 
 /* Review modal */
 .supx-modal-backdrop { position: fixed; z-index: 1000; inset: 0; display: grid; place-items: center; padding: 18px; background: rgba(2,24,18,.65); backdrop-filter: blur(5px); }
@@ -326,6 +355,21 @@
 .supx-dark .supx-donut span { color: #a9b9b0; }
 .supx-dark .supx-modal { border-color: var(--sx-border); background: var(--sx-card); }
 .supx-dark .supx-modal form select, .supx-dark .supx-modal form textarea { border-color: var(--sx-border); color: var(--sx-ink); background: #1d3328; }
+.supx-dark .supx-settings-welcome { border-color: #315342; background: linear-gradient(110deg,#1a3025 0%,#1c3a2a 58%,#204632 100%); }
+.supx-dark .supx-settings-welcome-icon { border-color: #365a45; color: #94e1b2; background: #243d2e; }
+.supx-dark .supx-settings-welcome > div > span, .supx-dark .supx-settings-welcome p { color: #a8c9b3; }
+.supx-dark .supx-settings-welcome > div > strong { color: #e1f1e7; }
+.supx-dark .supx-settings-welcome-leaf { color: #91d5a9; }
+.supx-dark .supx-setting-card { border-color: var(--sx-border); background: var(--sx-card); }
+.supx-dark .supx-setting-card-heading { border-bottom-color: var(--sx-border); }
+.supx-dark .supx-setting-icon { color: #9ce1b8; background: #244634; }
+.supx-dark .supx-setting-card-heading strong { color: #e5f0e8; }
+.supx-dark .supx-account-avatar { border-color: #365a45; }
+.supx-dark .supx-account-role { color: #a8e9c0; background: #254634; }
+.supx-dark .supx-theme-current { border-color: var(--sx-border); background: #1d3328; }
+.supx-dark .supx-theme-card > .theme-toggle { border-color: #3b5a48; background: #20392c; }
+.supx-dark .supx-theme-card > .theme-toggle button { color: #c3d8ca; }
+.supx-dark .supx-theme-card > .theme-toggle button.active { color: #073b29; background: #9be1b6; }
 
 @media (max-width: 1100px) {
   .supx-main { margin-right: 210px; }
@@ -400,6 +444,12 @@
   .supx-side-stack .supx-skill-card { height: 140px; min-height: 140px; }
   .supx-side-stack .supx-skill-card img { min-height: 140px; }
   .supx-section-page { padding: 14px; }
+  .supx-settings-welcome { min-height: 124px; gap: 11px; padding: 16px 14px; }
+  .supx-settings-welcome-icon { flex-basis: 42px; width: 42px; height: 42px; }
+  .supx-settings-welcome > div > strong { font-size: 13px; }
+  .supx-settings-welcome p { max-width: 230px; font-size: 9px; line-height: 1.7; }
+  .supx-settings-grid { grid-template-columns: 1fr; gap: 11px; }
+  .supx-setting-card { min-height: 180px; padding: 16px; }
   .supx-student-grid, .supx-proposal-cards { grid-template-columns: 1fr; }
   .supx-section-page .supx-stats-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .supx-modal { padding: 15px; }

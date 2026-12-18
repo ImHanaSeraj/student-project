@@ -356,10 +356,28 @@ export default function SupervisorDashboard({
   );
 
   const renderSettingsPage = () => (
-    <section className="supx-section-page">
-      <PageHeading title="تنظیمات" description="تنظیمات نمایشی پنل استاد راهنما." />
-      <div className="supx-setting-row"><div><strong>پوستهٔ سامانه</strong><span>برای تغییر حالت نمایش از کلید بالای صفحه استفاده کنید.</span></div></div>
-      <div className="supx-setting-row"><div><strong>حساب کاربری</strong><span>{user?.email || 'ایمیل ثبت نشده است'}</span></div><UserRound size={22} /></div>
+    <section className="supx-section-page supx-settings-page">
+      <PageHeading title="تنظیمات" description="حساب کاربری و شیوهٔ نمایش پنل استاد راهنما." />
+      <div className="supx-settings-welcome">
+        <span className="supx-settings-welcome-icon"><Settings size={24} /></span>
+        <div><span>فضای کاری شما</span><strong>تنظیمات پنل استاد راهنما</strong><p>نمای پنل را مطابق سلیقه‌تان تنظیم کنید و اطلاعات حساب را مرور کنید.</p></div>
+        <Leaf className="supx-settings-welcome-leaf" size={72} />
+      </div>
+      <div className="supx-settings-grid">
+        <article className="supx-setting-card supx-account-card">
+          <div className="supx-setting-card-heading"><span className="supx-setting-icon"><UserRound size={21} /></span><div><strong>حساب کاربری</strong><span>اطلاعات حساب متصل به این پنل</span></div></div>
+          <div className="supx-account-profile">
+            {user?.avatar_url ? <img src={user.avatar_url} alt="" /> : <span className="supx-account-avatar">{avatarText}</span>}
+            <div><strong>{userName}</strong><span>{user?.email || 'ایمیل ثبت نشده است'}</span></div>
+          </div>
+          <span className="supx-account-role">استاد راهنما</span>
+        </article>
+        <article className="supx-setting-card supx-theme-card">
+          <div className="supx-setting-card-heading"><span className="supx-setting-icon supx-theme-setting-icon"><Leaf size={21} /></span><div><strong>پوستهٔ سامانه</strong><span>حالت روشن یا تیره را انتخاب کنید</span></div></div>
+          <div className="supx-theme-current"><span className="supx-theme-status-dot" /><div><strong>حالت فعلی</strong><span>{theme === 'dark' ? 'نمایش تیره' : 'نمایش روشن'}</span></div></div>
+          {onThemeChange && <ThemeToggle theme={theme} onChange={onThemeChange} />}
+        </article>
+      </div>
     </section>
   );
 
