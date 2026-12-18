@@ -26,8 +26,6 @@ import logo from '../assets/logo.png';
 import dashboardBannerArt from '../assets/dashboard-banner-art.png';
 import dashboardSidebarCrest from '../assets/dashboard-sidebar-crest.png';
 import dashboardSidebarFooter from '../assets/dashboard-sidebar-footer.png';
-import proposalFormCrest from '../assets/proposal-form-crest.png';
-import proposalFormFoliage from '../assets/proposal-form-foliage.png';
 
 import IndustryLiaisonDashboard from './IndustryLiaisonDashboard';
 import SupervisorDashboard from './SupervisorDashboard.jsx';
@@ -431,13 +429,13 @@ function StudentDashboard({
         <div className="dash-brand">
           <img
             className="dash-brand-mark"
-            src={active === 'ثبت پروپوزال' ? proposalFormCrest : dashboardSidebarCrest}
+            src={dashboardSidebarCrest}
             alt=""
             aria-hidden="true"
           />
 
-          <strong>{active === 'ثبت پروپوزال' ? 'سامانه پژوهش و فناوری' : 'سامانه مدیریت'}</strong>
-          {active !== 'ثبت پروپوزال' && <small>پروژه‌های دانشجویی</small>}
+          <strong>سامانه مدیریت</strong>
+          <small>پروژه‌های دانشجویی</small>
         </div>
 
         <nav className="dash-nav" aria-label="منوی پنل کاربری">
@@ -445,8 +443,8 @@ function StudentDashboard({
             <button
               type="button"
               key={label}
-              className={active === label ? 'selected' : ''}
-              aria-current={active === label ? 'page' : undefined}
+              className={active === label || (active === 'ثبت پروپوزال' && label === 'پروپوزال‌های من') ? 'selected' : ''}
+              aria-current={active === label || (active === 'ثبت پروپوزال' && label === 'پروپوزال‌های من') ? 'page' : undefined}
               onClick={() => navigateTo(label)}
             >
               <Icon size={21} strokeWidth={1.9} />
@@ -470,7 +468,7 @@ function StudentDashboard({
         <div className="dash-sidebar-bottom">
           <img
             className="sidebar-footer-art"
-            src={active === 'ثبت پروپوزال' ? proposalFormFoliage : dashboardSidebarFooter}
+            src={dashboardSidebarFooter}
             alt=""
             aria-hidden="true"
           />

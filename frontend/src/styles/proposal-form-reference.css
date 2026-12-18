@@ -1,11 +1,5 @@
 /* Reference recreation for the proposal-entry view; scoped to preserve other dashboards. */
-.proposal-active .dash-sidebar { width: 203px; flex-basis: 203px; }
 .proposal-active .dash-content { width: 100%; max-width: 1540px; padding: 15px clamp(18px, 2.1vw, 34px) 34px; }
-.proposal-active .dash-brand { gap: 2px; padding-top: 18px; padding-bottom: 24px; }
-.proposal-active .dash-brand-mark { width: 126px; height: 84px; margin-inline: 0; object-fit: contain; }
-.proposal-active .dash-brand strong { font-size: .94rem; white-space: nowrap; }
-.proposal-active .dash-sidebar-bottom { width: calc(100% + 24px); margin-inline: -12px; }
-.proposal-active .sidebar-footer-art { width: 100%; height: auto; object-fit: contain; }
 .proposal-active .dash-topbar { position: sticky; top: 0; z-index: 30; display: grid; grid-template-columns: minmax(150px, 1fr) minmax(230px, 350px) minmax(250px, 1fr); gap: 22px; min-height: 86px; padding-inline: 28px; background: var(--surface-strong); }
 .proposal-active .dash-institution { display: none; }
 .proposal-dashboard-search { grid-column: 2; grid-row: 1; justify-self: center; width: 100%; height: 49px; display: flex; align-items: center; gap: 10px; padding: 0 16px; border: 1px solid var(--border); border-radius: 999px; color: var(--text-muted); background: var(--bg); direction: rtl; }
@@ -19,10 +13,11 @@
 .proposal-active .new-proposal-page { padding: 0; }
 .proposal-active .proposal-page { padding: 0 0 22px; }
 .proposal-active .proposal-form-top-actions { display: none; }
-.proposal-active .proposal-hero { position: relative; min-height: 0; height: auto; aspect-ratio: 1792 / 512; justify-content: center; padding: 24px; border-color: #d4ede3; border-radius: 20px; background: #d8f4e9; box-shadow: 0 5px 16px rgba(20, 105, 72, .08); }
+.proposal-active .proposal-hero { position: relative; min-height: 0; height: auto; aspect-ratio: 5 / 1; justify-content: center; padding: 24px; border: 1px solid rgba(22, 213, 172, .86); border-radius: 20px; background: #d8f4e9; box-shadow: 0 0 0 1px rgba(35, 226, 187, .2), 0 0 38px rgba(35, 218, 185, .3), inset 0 0 34px rgba(20, 220, 180, .12); }
 .proposal-active .proposal-hero::before { display: none; }
-.proposal-active .proposal-hero-reference-image { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; max-width: none; border-radius: inherit; object-fit: cover; object-position: center; pointer-events: none; }
-.proposal-active .proposal-hero-content { position: relative; z-index: 1; width: min(58%, 640px); max-width: none; margin: 0; padding: 20px; border-radius: 18px; background: rgba(239, 251, 245, .65); text-align: center; backdrop-filter: blur(2px); }
+.proposal-active .proposal-hero-reference-image { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; max-width: none; border-radius: inherit; object-fit: contain; object-position: center; filter: saturate(1.34) contrast(1.06) drop-shadow(0 0 12px rgba(20, 205, 165, .28)); pointer-events: none; }
+.proposal-active .proposal-hero::after { content: ''; position: absolute; inset: 0; z-index: 1; border-radius: inherit; background: linear-gradient(100deg, rgba(28, 218, 175, .08), transparent 28%, transparent 72%, rgba(31, 218, 182, .08)); pointer-events: none; }
+.proposal-active .proposal-hero-content { position: relative; z-index: 2; width: min(58%, 640px); max-width: none; margin: 0; padding: 20px; border: 1px solid rgba(51, 190, 151, .18); border-radius: 18px; background: rgba(239, 251, 245, .66); text-align: center; backdrop-filter: blur(2px); }
 .proposal-active .proposal-hero h1 { color: #112b22; font-size: clamp(1.5rem, 2.25vw, 2.1rem); font-weight: 850; line-height: 1.5; }
 .proposal-active .proposal-hero p { margin-top: 4px; color: #203d31; font-size: .9rem; }
 .proposal-active .proposal-progress { margin: 20px 5% 8px; }
@@ -64,9 +59,9 @@
 .proposal-active .proposal-submit-area { display: flex; justify-content: flex-start; padding-top: 0; }
 .proposal-active .proposal-submit-note { display: none; }
 .proposal-active .proposal-submit-button { min-width: 290px; min-height: 55px; border-radius: 999px; background: linear-gradient(105deg, #0b624c, #08725a); font-size: .95rem; }
-:root[data-theme='dark'] .proposal-active .proposal-hero { border-color: #29483a; background: #143529; }
-:root[data-theme='dark'] .proposal-active .proposal-hero-reference-image { filter: brightness(.55) saturate(.8); }
-:root[data-theme='dark'] .proposal-active .proposal-hero-content { background: rgba(13, 37, 28, .66); }
+:root[data-theme='dark'] .proposal-active .proposal-hero { border-color: #35f0cb; background: #143529; box-shadow: 0 0 0 1px rgba(53, 240, 203, .34), 0 0 34px rgba(30, 239, 198, .32), inset 0 0 30px rgba(30, 239, 198, .12); }
+:root[data-theme='dark'] .proposal-active .proposal-hero-reference-image { filter: brightness(.76) saturate(1.45) contrast(1.08); }
+:root[data-theme='dark'] .proposal-active .proposal-hero-content { border-color: rgba(73, 238, 194, .3); background: rgba(13, 37, 28, .76); box-shadow: 0 0 20px rgba(32, 226, 189, .12); }
 :root[data-theme='dark'] .proposal-active .proposal-hero h1,:root[data-theme='dark'] .proposal-active .proposal-hero p { color: #eef9f2; }
 :root[data-theme='dark'] .proposal-active .proposal-progress-line { background: #40534a; }
 :root[data-theme='dark'] .proposal-active .proposal-progress-step { color: #aabbb0; }
@@ -85,12 +80,10 @@
   .proposal-active .proposal-fields-grid { gap: 16px 20px; }
 }
 @media (max-width: 820px) {
-  .proposal-active .dash-sidebar { width: 203px; flex-basis: 203px; }
   .proposal-active .dash-content { padding: 14px 16px 26px; }
   .proposal-active .dash-topbar { grid-template-columns: 1fr; display: flex; min-height: 72px; gap: 12px; }
   .proposal-active .dash-top-actions { margin-right: auto; }
   .proposal-active .proposal-dashboard-search { flex: 1; max-width: 320px; }
-  .proposal-active .dash-sidebar-bottom { width: calc(100% + 24px); margin-inline: -12px; }
   .proposal-active .proposal-fields-grid { gap: 15px; }
 }
 @media (max-width: 600px) {
@@ -101,7 +94,7 @@
   .proposal-active .dash-topbar { gap: 8px; min-height: 66px; padding-inline: 10px; }
   .proposal-active .dash-user-copy { display: none; }
   .proposal-active .dash-user { padding: 0; }
-  .proposal-active .proposal-hero { height: auto; min-height: 0; aspect-ratio: 1792 / 512; padding: 8px; }
+  .proposal-active .proposal-hero { height: auto; min-height: 0; aspect-ratio: 5 / 1; padding: 8px; }
   .proposal-active .proposal-hero-content { width: 78%; padding: 8px; }
   .proposal-active .proposal-hero h1 { font-size: 1.05rem; }
   .proposal-active .proposal-hero p { max-width: 88%; margin: 5px auto 0; font-size: .72rem; }
