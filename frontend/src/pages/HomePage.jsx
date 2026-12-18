@@ -4,6 +4,7 @@ import FeatureCards from '../components/FeatureCards.jsx';
 import Timeline from '../components/Timeline.jsx';
 import Guide from '../components/Guide.jsx';
 import Faq from '../components/Faq.jsx';
+import FloatingNotices from '../components/FloatingNotices.jsx';
 
 export default function HomePage({ onRegister, onTrack }) {
   return (
@@ -13,6 +14,7 @@ export default function HomePage({ onRegister, onTrack }) {
       <Timeline />
       <Guide />
       <Faq />
+      <FloatingNotices />
     </>
   );
 }

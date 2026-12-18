@@ -23,6 +23,7 @@ import studentGuideArtwork from '../assets/guide-role-student.jpg';
 import supervisorGuideArtwork from '../assets/guide-role-supervisor.jpg';
 import managerGuideArtwork from '../assets/guide-role-manager.jpg';
 import campusArtwork from '../assets/guide-campus-art.jpg';
+import ResearchGlobe from '../components/ResearchGlobe.jsx';
 
 const GUIDE_ROLES = [
   { title: 'دانشجو', description: 'ارسال، پیگیری و ویرایش پروپوزال', image: studentGuideArtwork, tone: 'student', icon: GraduationCap },
@@ -80,6 +81,8 @@ export default function AboutPage({ onRegister, onTrack }) {
           </ul>
         </div>
       </section>
+
+      <ResearchGlobe />
 
       <section className="about-guide-reference" id="guide" aria-labelledby="guide-reference-title">
         <div className="about-guide-container">
