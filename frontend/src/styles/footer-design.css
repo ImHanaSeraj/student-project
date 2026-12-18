@@ -39,7 +39,31 @@
 .footer-bottom { min-height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 13px 0; border-top: 1px solid rgba(155,217,170,.13); color: #9ab6a1; font-size: .72rem; }
 .footer-top-button { display: inline-flex; align-items: center; gap: 7px; padding: 7px 10px; border: 1px solid rgba(147,218,164,.18); border-radius: 999px; color: #d5ead9; background: rgba(255,255,255,.035); font: inherit; cursor: pointer; transition: border-color .2s ease,color .2s ease,background .2s ease; }
 .footer-top-button:hover { border-color: rgba(148,229,164,.45); color: #fff; background: rgba(93,194,120,.1); }
-:root[data-theme='light'] .site-footer { color: #e6f4ea; }
+:root[data-theme='light'] .site-footer {
+  color: #163c2b;
+  border-top-color: rgba(24,119,71,.18);
+  background: radial-gradient(ellipse at 6% 100%,rgba(71,166,103,.12),transparent 39%),radial-gradient(ellipse at 98% 0%,rgba(83,173,113,.1),transparent 36%),linear-gradient(145deg,#f2f9f3,#e6f3e9 64%,#f0f8f1);
+}
+:root[data-theme='light'] .site-footer::before { background: rgba(72,176,104,.09); }
+:root[data-theme='light'] .footer-brand-kicker { color: #267c4e; }
+:root[data-theme='light'] .footer-brand-heading h2,
+:root[data-theme='light'] .footer-navigation h3,
+:root[data-theme='light'] .footer-contact-card h3 { color: #153c2a; }
+:root[data-theme='light'] .footer-brand-block > p { color: #557260; }
+:root[data-theme='light'] .footer-campus-tag { border-color: rgba(32,124,72,.16); color: #456b52; background: rgba(255,255,255,.58); }
+:root[data-theme='light'] .footer-nav-list a { color: #456b52; }
+:root[data-theme='light'] .footer-nav-list a svg { color: #278252; }
+:root[data-theme='light'] .footer-nav-list a:hover { color: #0d7143; }
+:root[data-theme='light'] .footer-contact-card { border-color: rgba(25,117,68,.15); background: rgba(255,255,255,.72); box-shadow: 0 10px 28px rgba(28,92,52,.07),inset 0 1px #fff; }
+:root[data-theme='light'] .footer-contact-row { color: #193e2c; }
+:root[data-theme='light'] .footer-contact-row[href]:hover { border-color: rgba(41,139,78,.2); background: #f4faf5; }
+:root[data-theme='light'] .footer-contact-icon { border-color: rgba(34,132,75,.14); color: #167347; background: #e8f5eb; }
+:root[data-theme='light'] .footer-contact-row small { color: #63806c; }
+:root[data-theme='light'] .footer-contact-row strong { color: #1b4730; }
+:root[data-theme='light'] .footer-contact-arrow { color: #328354; }
+:root[data-theme='light'] .footer-bottom { border-top-color: rgba(29,112,65,.14); color: #607b68; }
+:root[data-theme='light'] .footer-top-button { border-color: rgba(29,112,65,.18); color: #315f40; background: rgba(255,255,255,.52); }
+:root[data-theme='light'] .footer-top-button:hover { border-color: rgba(36,137,73,.4); color: #105e37; background: #fff; }
 @media (max-width: 900px) {
   .footer-container { width: min(720px,calc(100% - 40px)); }
   .footer-main { grid-template-columns: 1fr 1fr; gap: 30px; }
