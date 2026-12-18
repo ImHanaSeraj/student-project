@@ -1010,18 +1010,12 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout }) {
     >
       <aside className={`il-sidebar ${menuOpen ? 'il-sidebar-open' : ''}`}>
         <div className="il-brand">
-          <div className="il-brand-icon">
-            <img src={industryCrest} alt="نشان دانشگاه" />
-          </div>
-
-          <div>
-            <strong>دانشگاه ملی مهارت</strong>
-            <span>پنل ارتباط با صنعت</span>
-          </div>
-
+          <img src={industryCrest} alt="نشان دانشگاه ملی مهارت" />
+          <strong>دانشگاه ملی مهارت</strong>
           <button
             className="il-mobile-close"
             onClick={() => setMenuOpen(false)}
+            aria-label="بستن منو"
           >
             <X size={21} />
           </button>
@@ -1061,7 +1055,7 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout }) {
 
           <button className="il-logout-button" onClick={onLogout}>
             <LogOut size={19} />
-            خروج از حساب
+            خروج از حساب کاربری
           </button>
         </div>
       </aside>
