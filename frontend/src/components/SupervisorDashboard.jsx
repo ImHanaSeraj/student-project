@@ -28,7 +28,7 @@ import {
 } from '../services/api';
 import ThemeToggle from './ThemeToggle.jsx';
 import supervisorBanner from '../assets/supervisor-reference-banner.jpg';
-import supervisorCrest from '../assets/supervisor-reference-crest.jpg';
+import supervisorCrest from '../assets/logo.png';
 import supervisorSkillCard from '../assets/supervisor-reference-skill-card.jpg';
 import '../styles/supervisor-dashboard-reference.css';
 

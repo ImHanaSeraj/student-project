@@ -55,9 +55,9 @@
   border-bottom: 1px solid rgba(235,249,241,.09);
   text-align: center;
 }
-.supx-brand img { display: block; width: 139px; height: 139px; border-radius: 50%; object-fit: cover; }
+.supx-brand img { display: block; width: 132px; height: 148px; border-radius: 0; object-fit: contain; filter: drop-shadow(0 4px 7px rgba(0,0,0,.14)); }
 .supx-brand strong { font-size: 12px; line-height: 1.7; font-weight: 750; white-space: nowrap; }
-.supx-navigation { display: flex; flex-direction: column; gap: 5px; margin-top: 49px; }
+.supx-navigation { display: flex; flex-direction: column; gap: 5px; margin-top: 40px; }
 .supx-nav-item {
   display: flex;
   align-items: center;
@@ -306,7 +306,7 @@
 
 @media (max-width: 1100px) {
   .supx-sidebar { flex-basis: 160px; width: 160px; padding-right: 10px; padding-left: 10px; }
-  .supx-brand img { width: 125px; height: 125px; }
+  .supx-brand img { width: 126px; height: 142px; }
   .supx-content { padding-right: 15px; padding-left: 15px; }
   .supx-stats-grid { gap: 12px; }
   .supx-stat-label { font-size: 9px; }
