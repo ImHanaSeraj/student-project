@@ -1,0 +1,19 @@
+.section-reveal-ready:not(.section-reveal-entered) {
+  opacity: 0;
+  transform: translateY(20px) scale(.995);
+}
+.section-reveal-ready.section-reveal-entered {
+  animation: project-section-enter .66s cubic-bezier(.2,.72,.24,1) both;
+}
+@keyframes project-section-enter {
+  from { opacity: 0; transform: translateY(20px) scale(.995); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .section-reveal-ready,
+  .section-reveal-ready.section-reveal-entered {
+    opacity: 1 !important;
+    transform: none !important;
+    animation: none !important;
+  }
+}

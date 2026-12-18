@@ -17,6 +17,7 @@ import './styles/industry-liaison-dashboard.css';
 import './styles/sidebar-logout.css';
 import './styles/sidebar-compact.css';
 import './styles/ambient-particles.css';
+import './styles/section-reveal.css';
 
 import App from './App.jsx';
 

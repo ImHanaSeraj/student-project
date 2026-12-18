@@ -91,6 +91,44 @@ export default function App() {
     }
   }, [path, hash, user, checkingAuth]);
 
+  // ورود نرم سکشن‌ها هنگام رسیدن به محدوده دید، برای همه مسیرها و پنل‌ها
+  useEffect(() => {
+    const root = document.getElementById('root');
+    if (!root || !('IntersectionObserver' in window) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+
+    const selector = 'main section, .dashboard-shell section, .supx-shell section, .dh-shell section, .industry-dashboard section';
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(({ isIntersecting, target }) => {
+        if (!isIntersecting) return;
+        target.classList.add('section-reveal-entered');
+        observer.unobserve(target);
+      });
+    }, { threshold: 0.08, rootMargin: '0px 0px -40px 0px' });
+
+    const observeSections = (node) => {
+      if (!node || node.nodeType !== Node.ELEMENT_NODE) return;
+      if (node.matches(selector)) {
+        node.classList.add('section-reveal-ready');
+        observer.observe(node);
+      }
+      node.querySelectorAll(selector).forEach((section) => {
+        section.classList.add('section-reveal-ready');
+        observer.observe(section);
+      });
+    };
+
+    observeSections(root);
+    const mutations = new MutationObserver((records) => {
+      records.forEach((record) => record.addedNodes.forEach(observeSections));
+    });
+    mutations.observe(root, { childList: true, subtree: true });
+
+    return () => {
+      mutations.disconnect();
+      observer.disconnect();
+    };
+  }, []);
+
   // خروج از حساب کاربری
   const handleLogout = async () => {
     try {

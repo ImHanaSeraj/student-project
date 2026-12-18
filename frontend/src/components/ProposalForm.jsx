@@ -29,6 +29,7 @@ import {
   getAvailableSupervisors,
 } from '../services/api.js';
 
+import PersianDatePicker from './PersianDatePicker.jsx';
 import '../styles/proposal-form.css';
 import '../styles/proposal-form-reference.css';
 import proposalWideBanner from '../assets/proposal-wide-banner.jpg';
@@ -528,12 +529,11 @@ function ProposalForm({ onSuccess, onBack }) {
                 تاریخ شروع پیشنهادی
               </label>
 
-              <input
+              <PersianDatePicker
                 id="proposal-start-date"
                 name="start_date"
-                type="date"
                 value={form.start_date}
-                onChange={updateField}
+                onChange={(value) => setForm((previous) => ({ ...previous, start_date: value }))}
               />
             </div>
 
@@ -542,13 +542,12 @@ function ProposalForm({ onSuccess, onBack }) {
                 تاریخ پایان پیشنهادی
               </label>
 
-              <input
+              <PersianDatePicker
                 id="proposal-end-date"
                 name="expected_end_date"
-                type="date"
                 value={form.expected_end_date}
-                onChange={updateField}
                 min={form.start_date || undefined}
+                onChange={(value) => setForm((previous) => ({ ...previous, expected_end_date: value }))}
               />
             </div>
 
