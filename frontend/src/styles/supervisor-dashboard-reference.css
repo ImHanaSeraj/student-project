@@ -136,6 +136,13 @@
 .supx-dropdown button { display: flex; width: 100%; flex-direction: column; gap: 3px; padding: 9px; border: 0; border-radius: 8px; color: var(--sx-ink); background: transparent; text-align: right; font-size: 10px; }
 .supx-dropdown button:hover { background: var(--sx-page); }
 .supx-dropdown button small, .supx-dropdown p { margin: 0; color: var(--sx-muted); font-size: 9px; }
+.supx-dropdown.supx-notice-dropdown { position: fixed; z-index: 70; top: 103px; right: 50%; width: min(320px,calc(100vw - 24px)); max-height: min(430px,calc(100vh - 120px)); padding: 14px; overflow-y: auto; border: 1px solid var(--sx-border); border-radius: 16px; box-shadow: 0 18px 48px rgba(10,35,25,.23); transform: translateX(50%); }
+.supx-notice-dropdown > strong { padding: 3px 4px 12px; border-bottom: 1px solid var(--sx-border); font-size: 12px; }
+.supx-notice-dropdown button { gap: 5px; margin-top: 5px; padding: 11px 10px; border: 1px solid transparent; border-radius: 11px; text-align: right; }
+.supx-notice-dropdown button:hover { border-color: var(--sx-border); background: var(--sx-page); }
+.supx-notice-dropdown button span { color: var(--sx-ink); font-size: 10px; font-weight: 750; }
+.supx-notice-dropdown button small { font-size: 9px; line-height: 1.7; }
+.supx-notice-dropdown p { padding: 15px 8px 8px; text-align: center; line-height: 1.8; }
 .supx-user-dropdown button { flex-direction: row; align-items: center; gap: 8px; }
 .supx-mobile-menu { display: none; }
 .supx-content { width: 100%; max-width: 1660px; margin: 0 auto; padding: 0 20px 25px; }
@@ -397,6 +404,7 @@
   .supx-mobile-menu { display: grid; flex: 0 0 40px; width: 40px; height: 40px; place-items: center; border: 0; border-radius: 10px; color: #135c45; background: #e8f2ed; }
   .supx-sidebar::after { height: 185px; }
   .supx-topbar { height: 78px; padding: 0 16px; }
+  .supx-dropdown.supx-notice-dropdown { top: 88px; }
   .supx-topbar-actions { gap: 7px; }
   .supx-dashboard-grid { grid-template-columns: repeat(2,minmax(0,1fr)); grid-template-areas: 'latest notices' 'status students'; }
   .supx-side-stack { grid-row: auto; }
@@ -411,6 +419,7 @@
   .supx-nav-item { min-height: 46px; }
 }
 @media (max-width: 640px) {
+  .supx-dropdown.supx-notice-dropdown { top: 79px; }
   .supx-topbar { min-height: 69px; height: auto; padding: 8px 11px; gap: 8px; }
   .supx-system-title { gap: 5px; font-size: 11px; }
   .supx-system-title svg { width: 17px; }
