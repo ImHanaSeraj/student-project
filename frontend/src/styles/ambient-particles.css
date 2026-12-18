@@ -1,0 +1,20 @@
+.ambient-particles {
+  position: fixed;
+  z-index: 5;
+  inset: 0;
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  opacity: .36;
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+
+:root[data-theme='light'] .ambient-particles {
+  opacity: .2;
+  mix-blend-mode: multiply;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ambient-particles { display: none; }
+}
