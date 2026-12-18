@@ -91,35 +91,49 @@ export default function App() {
     }
   }, [path, hash, user, checkingAuth]);
 
-  // ورود نرم سکشن‌ها هنگام رسیدن به محدوده دید، برای همه مسیرها و پنل‌ها
+  // سکشن‌ها و کارت‌ها را هنگام ورود به محدوده دید، در همه مسیرها آشکار کن.
   useEffect(() => {
     const root = document.getElementById('root');
     if (!root || !('IntersectionObserver' in window) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
 
-    const selector = 'main section, .dashboard-shell section, .supx-shell section, .dh-shell section, .industry-dashboard section';
+    const sectionSelector = 'main section, .dashboard-shell section, .supx-shell section, .dh-shell section, .industry-dashboard section';
+    const isVisualCard = (element) => element.tagName === 'ARTICLE' || Array.from(element.classList).some((className) => /(?:^|[-_])(card|panel|tile)$/i.test(className));
+
     const observer = new IntersectionObserver((entries) => {
       entries.forEach(({ isIntersecting, target }) => {
         if (!isIntersecting) return;
-        target.classList.add('section-reveal-entered');
+        target.classList.add(target.classList.contains('card-reveal-ready') ? 'card-reveal-entered' : 'section-reveal-entered');
         observer.unobserve(target);
       });
     }, { threshold: 0.08, rootMargin: '0px 0px -40px 0px' });
 
-    const observeSections = (node) => {
-      if (!node || node.nodeType !== Node.ELEMENT_NODE) return;
-      if (node.matches(selector)) {
-        node.classList.add('section-reveal-ready');
-        observer.observe(node);
+    const markRevealTarget = (element) => {
+      if (element.classList.contains('card-reveal-ready') || element.classList.contains('section-reveal-ready')) return;
+      const isCard = isVisualCard(element);
+      if (isCard) {
+        const siblings = Array.from(element.parentElement?.children || []).filter(isVisualCard);
+        const siblingIndex = Math.max(0, siblings.indexOf(element));
+        const gridColumns = getComputedStyle(element.parentElement || element).gridTemplateColumns;
+        const columnCount = gridColumns === 'none' ? siblings.length || 1 : gridColumns.split(' ').length;
+        element.style.setProperty('--card-reveal-delay', `${(siblingIndex % columnCount) * 150}ms`);
+        element.classList.add('card-reveal-ready');
+      } else {
+        element.classList.add('section-reveal-ready');
       }
-      node.querySelectorAll(selector).forEach((section) => {
-        section.classList.add('section-reveal-ready');
-        observer.observe(section);
+      observer.observe(element);
+    };
+
+    const scanAddedNode = (node) => {
+      if (!node || node.nodeType !== Node.ELEMENT_NODE) return;
+      if (node.matches(sectionSelector) || isVisualCard(node)) markRevealTarget(node);
+      node.querySelectorAll(`${sectionSelector}, article, [class]`).forEach((element) => {
+        if (element.matches(sectionSelector) || isVisualCard(element)) markRevealTarget(element);
       });
     };
 
-    observeSections(root);
+    scanAddedNode(root);
     const mutations = new MutationObserver((records) => {
-      records.forEach((record) => record.addedNodes.forEach(observeSections));
+      records.forEach((record) => record.addedNodes.forEach(scanAddedNode));
     });
     mutations.observe(root, { childList: true, subtree: true });
 
