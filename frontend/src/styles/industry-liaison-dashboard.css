@@ -1405,3 +1405,44 @@
   .il-panel { padding: 15px; }
   .il-dashboard-side-stack > .il-panel { padding: 15px; }
 }
+
+/* Mobile navigation drawer: keep the rail compact and prevent the footer art from colliding with links. */
+@media (max-width: 850px) {
+  .il-sidebar {
+    width: min(320px, 88vw);
+    min-width: 0;
+    height: 100dvh;
+    min-height: 0;
+    padding: 18px 16px 16px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(190, 224, 204, .28) transparent;
+  }
+  .il-sidebar::after { display: none; }
+  .il-brand { padding: 0 2px 15px; gap: 9px; }
+  .il-brand-icon { width: 42px; height: 42px; flex-basis: 42px; }
+  .il-brand strong { font-size: 11px; }
+  .il-user-card { margin: 14px 0 20px; padding: 11px 10px; gap: 9px; }
+  .il-user-avatar { width: 39px; height: 39px; flex: 0 0 39px; }
+  .il-nav-title { padding: 0 10px 8px; }
+  .il-navigation { gap: 4px; }
+  .il-nav-item {
+    min-height: 46px;
+    padding: 10px 11px;
+    gap: 9px;
+    border-radius: 10px;
+    font-size: 12px;
+    line-height: 1.6;
+  }
+  .il-nav-item svg { flex: 0 0 20px; }
+  .il-nav-item span { flex: 1; min-width: 0; }
+  .il-sidebar-bottom {
+    margin-top: 20px;
+    padding-top: 15px;
+    border-top: 1px solid rgba(219, 240, 225, .15);
+  }
+  .il-sidebar-group { margin-bottom: 9px; padding: 10px; }
+  .il-logout-button { min-height: 47px; }
+}
