@@ -1,55 +1,114 @@
-
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  BarChart3,
   Bell,
   BookOpen,
   CheckCircle2,
+  ChevronDown,
+  ChevronLeft,
   ClipboardList,
   Clock3,
   FileText,
   Home,
+  Leaf,
   LogOut,
+  Megaphone,
   Menu,
-  Moon,
   RefreshCw,
+  RotateCcw,
   Settings,
-  Sun,
-  UserRound,
   Users,
+  UserRound,
   X,
+  XCircle,
 } from 'lucide-react';
-
 import {
   getSupervisorProposals,
   reviewProposalBySupervisor,
 } from '../services/api';
-
 import ThemeToggle from './ThemeToggle.jsx';
+import supervisorBanner from '../assets/supervisor-reference-banner.jpg';
+import supervisorCrest from '../assets/supervisor-reference-crest.jpg';
+import supervisorSkillCard from '../assets/supervisor-reference-skill-card.jpg';
+import '../styles/supervisor-dashboard-reference.css';
 
-import dashboardBannerArt from '../assets/dashboard-banner-art.png';
-import dashboardSidebarCrest from '../assets/dashboard-sidebar-crest.png';
-import dashboardSidebarFooter from '../assets/dashboard-sidebar-footer.png';
-
-import '../styles/supervisor-dashboard.css';
+const EMPTY_STATS = {
+  total: 0,
+  inReview: 0,
+  approved: 0,
+  revisionRequests: 0,
+  activeStudents: 0,
+};
 
 const statusLabels = {
-  submitted: 'ارسال‌شده',
-  supervisor_review: 'در انتظار بررسی',
+  submitted: 'در حال بررسی',
+  supervisor_review: 'در حال بررسی',
+  supervisor_approved: 'تأیید شده',
+  approved: 'تأیید شده',
+  revision_requested: 'نیاز به اصلاح',
+  rejected: 'رد شده',
+  department_review: 'ارسال‌شده به مدیر گروه',
+  draft: 'پیش‌نویس',
 };
 
-const statusColors = {
+const statusTones = {
   submitted: 'blue',
-  supervisor_review: 'green',
+  supervisor_review: 'blue',
+  supervisor_approved: 'green',
+  approved: 'green',
+  revision_requested: 'orange',
+  rejected: 'red',
+  department_review: 'green',
+  draft: 'muted',
 };
+
+const navigation = [
+  { id: 'dashboard', label: 'داشبورد', icon: Home },
+  { id: 'proposals', label: 'پروپوزال‌ها', icon: ClipboardList },
+  { id: 'students', label: 'دانشجویان', icon: Users },
+  { id: 'revisions', label: 'درخواست‌های اصلاح', icon: RotateCcw },
+  { id: 'announcements', label: 'اطلاعیه‌ها', icon: Megaphone },
+  { id: 'reports', label: 'گزارش‌ها', icon: BarChart3 },
+  { id: 'settings', label: 'تنظیمات', icon: Settings },
+];
+
+const faNumber = (value) => (value == null ? '—' : Number(value).toLocaleString('fa-IR'));
+
+function formatDate(value) {
+  if (!value) return 'تاریخ نامشخص';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? 'تاریخ نامشخص' : date.toLocaleDateString('fa-IR');
+}
+
+function statusMessage(status) {
+  return ({
+    submitted: 'پروپوزال جدید ارسال شد',
+    supervisor_review: 'پروپوزال در صف بررسی استاد راهنماست',
+    supervisor_approved: 'پروپوزال توسط استاد راهنما تأیید شد',
+    approved: 'پروپوزال تأیید نهایی شد',
+    revision_requested: 'برای پروپوزال درخواست اصلاح ثبت شد',
+    rejected: 'وضعیت پروپوزال به ردشده تغییر کرد',
+    department_review: 'پروپوزال به مدیر گروه ارجاع شد',
+    draft: 'پیش‌نویس پروپوزال به‌روزرسانی شد',
+  }[status] || 'پروپوزال به‌روزرسانی شد');
+}
+
+function isReviewable(proposal) {
+  return ['submitted', 'supervisor_review'].includes(proposal?.status);
+}
 
 export default function SupervisorDashboard({
   user,
-  theme,
+  theme = 'light',
   onThemeChange,
   onLogout,
   onChangeRole,
 }) {
   const [proposals, setProposals] = useState([]);
+  const [students, setStudents] = useState([]);
+  const [activity, setActivity] = useState([]);
+  const [revisionRequests, setRevisionRequests] = useState([]);
+  const [statistics, setStatistics] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [selectedProposal, setSelectedProposal] = useState(null);
@@ -60,24 +119,27 @@ export default function SupervisorDashboard({
   const [menuOpen, setMenuOpen] = useState(false);
   const [activePage, setActivePage] = useState('dashboard');
   const [noticeOpen, setNoticeOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
 
-  const userName = user?.name || 'استاد گرامی';
+  const userName = user?.name || 'استاد راهنما';
   const avatarText = userName.trim().charAt(0) || 'ا';
+  const latestProposals = activity.slice(0, 3);
+  const statsLoaded = Boolean(statistics);
+  const fullStatistics = statistics || EMPTY_STATS;
 
   const loadProposals = async () => {
     try {
       setLoading(true);
       setError('');
-
       const response = await getSupervisorProposals();
-
-      setProposals(
-        Array.isArray(response?.proposals)
-          ? response.proposals
-          : []
-      );
+      setProposals(Array.isArray(response?.proposals) ? response.proposals : []);
+      setStudents(Array.isArray(response?.students) ? response.students : []);
+      setActivity(Array.isArray(response?.activity) ? response.activity : (Array.isArray(response?.proposals) ? response.proposals : []));
+      setRevisionRequests(Array.isArray(response?.revisionRequests) ? response.revisionRequests : []);
+      setStatistics(response?.statistics || null);
     } catch (err) {
-      setError(err.message || 'دریافت پروپوزال‌ها ناموفق بود.');
+      setStatistics(null);
+      setError(err.message || 'دریافت اطلاعات پروپوزال‌ها ناموفق بود.');
     } finally {
       setLoading(false);
     }
@@ -87,34 +149,29 @@ export default function SupervisorDashboard({
     loadProposals();
   }, []);
 
-  const statistics = useMemo(() => {
-    const total = proposals.length;
+  const computedStudents = useMemo(() => {
+    if (students.length) return students;
+    const unique = new Map();
+    [...proposals, ...activity].forEach((proposal) => {
+      const student = proposal.student;
+      if (student?.id && !unique.has(student.id)) unique.set(student.id, student);
+    });
+    return [...unique.values()];
+  }, [students, proposals, activity]);
 
-    const submitted = proposals.filter(
-      (item) => item.status === 'submitted'
-    ).length;
-
-    const inReview = proposals.filter(
-      (item) => item.status === 'supervisor_review'
-    ).length;
-
-    const reviewPercent = total
-      ? Math.round((inReview / total) * 100)
-      : 0;
-
+  const computedStats = useMemo(() => {
+    if (statsLoaded) return fullStatistics;
     return {
-      total,
-      submitted,
-      inReview,
-      reviewPercent,
+      ...EMPTY_STATS,
+      total: activity.length || proposals.length,
+      inReview: proposals.filter((item) => item.status === 'supervisor_review').length,
+      activeStudents: computedStudents.length,
     };
-  }, [proposals]);
+  }, [statsLoaded, fullStatistics, activity, proposals, computedStudents]);
 
   const submitReview = async (event) => {
     event.preventDefault();
-
     if (!selectedProposal) return;
-
     if (decision !== 'approved' && !comments.trim()) {
       setMessage('برای درخواست اصلاح یا رد، ثبت توضیحات الزامی است.');
       return;
@@ -123,17 +180,14 @@ export default function SupervisorDashboard({
     try {
       setSubmitting(true);
       setMessage('');
-
       await reviewProposalBySupervisor(selectedProposal.id, {
         decision,
         comments: comments.trim() || null,
       });
-
       setMessage('تصمیم شما با موفقیت ثبت شد.');
       setSelectedProposal(null);
       setComments('');
       setDecision('approved');
-
       await loadProposals();
     } catch (err) {
       setMessage(err.message || 'ثبت تصمیم ناموفق بود.');
@@ -150,6 +204,7 @@ export default function SupervisorDashboard({
   };
 
   const closeProposal = () => {
+    if (submitting) return;
     setSelectedProposal(null);
     setComments('');
     setMessage('');
@@ -158,526 +213,249 @@ export default function SupervisorDashboard({
   const navigate = (page) => {
     setActivePage(page);
     setMenuOpen(false);
+    setNoticeOpen(false);
+    setUserMenuOpen(false);
   };
 
-  const latestProposals = [...proposals].slice(0, 4);
+  const statCards = [
+    { key: 'activeStudents', value: computedStats.activeStudents, label: 'دانشجویان فعال', icon: Users, tone: 'aqua' },
+    { key: 'revisionRequests', value: computedStats.revisionRequests, label: 'درخواست اصلاح', icon: RotateCcw, tone: 'mint' },
+    { key: 'approved', value: computedStats.approved, label: 'پروپوزال تأیید شده', icon: CheckCircle2, tone: 'green' },
+    { key: 'inReview', value: computedStats.inReview, label: 'پروپوزال در دست بررسی', icon: FileText, tone: 'blue' },
+  ];
+
+  const renderStats = () => (
+    <section className="supx-stats-grid" aria-label="آمار پنل استاد راهنما">
+      {statCards.map(({ key, value, label, icon: Icon, tone }) => (
+        <article className={`supx-stat-card supx-stat-${tone}`} key={key}>
+          <span className="supx-stat-icon"><Icon size={31} strokeWidth={2.6} /></span>
+          <strong>{statsLoaded ? faNumber(value) : '—'}</strong>
+          <span className="supx-stat-label">{label}</span>
+          <i aria-hidden="true" />
+        </article>
+      ))}
+    </section>
+  );
+
+  const renderLatestTable = (rows = latestProposals) => (
+    <div className="supx-table-scroll">
+      <table className="supx-table">
+        <thead><tr><th>عنوان پروپوزال</th><th>دانشجو</th><th>وضعیت</th><th>تاریخ ارسال</th><th aria-label="عملیات" /></tr></thead>
+        <tbody>
+          {rows.map((proposal) => (
+            <tr key={proposal.id}>
+              <td className="supx-title-cell">{proposal.title || 'بدون عنوان'}</td>
+              <td>{proposal.student?.name || 'نامشخص'}</td>
+              <td><span className={`supx-status supx-status-${statusTones[proposal.status] || 'muted'}`}>{statusLabels[proposal.status] || proposal.status}</span></td>
+              <td>{formatDate(proposal.submitted_at || proposal.updated_at)}</td>
+              <td>{isReviewable(proposal) && <button className="supx-table-review" type="button" onClick={() => openProposal(proposal)}>بررسی</button>}</td>
+            </tr>
+          ))}
+          {!rows.length && <tr><td colSpan="5" className="supx-empty-cell">{error ? 'اطلاعات پس از اتصال به سامانه بارگذاری می‌شود.' : 'هنوز پروپوزالی ثبت نشده است.'}</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  );
+
+  const renderActivity = (items = activity.slice(0, 3)) => (
+    <div className="supx-announcement-list">
+      {items.length ? items.map((item) => (
+        <article className="supx-announcement" key={item.id}>
+          <span className={`supx-announcement-dot supx-dot-${statusTones[item.status] || 'muted'}`} />
+          <div><strong>{item.title || 'پروپوزال بدون عنوان'}</strong><span>{statusMessage(item.status)}</span></div>
+          <time>{formatDate(item.updated_at)}</time>
+        </article>
+      )) : <div className="supx-empty-state">{error ? 'اطلاعات پس از اتصال به سامانه نمایش داده می‌شود.' : 'اطلاعیه‌ای برای نمایش وجود ندارد.'}</div>}
+    </div>
+  );
+
+  const renderDashboard = () => {
+    const approvedPct = computedStats.total ? computedStats.approved / computedStats.total * 100 : 0;
+    const reviewPct = computedStats.total ? computedStats.inReview / computedStats.total * 100 : 0;
+    const revisionsPct = computedStats.total ? computedStats.revisionRequests / computedStats.total * 100 : 0;
+    return (
+      <>
+        <section className="supx-reference-hero">
+          <img src={supervisorBanner} alt="سامانه مدیریت پروژه‌های دانشجویی دانشگاه ملی مهارت؛ به دانشگاه ملی مهارت خوش آمدید" />
+        </section>
+        {renderStats()}
+        <section className="supx-dashboard-grid">
+          <article className="supx-panel supx-latest-panel">
+            <PanelHeading icon={FileText} title="آخرین پروپوزال‌ها" onAll={() => navigate('proposals')} />
+            {renderLatestTable()}
+          </article>
+          <div className="supx-side-stack">
+            <article className="supx-panel supx-announcements-panel">
+              <PanelHeading icon={Megaphone} title="اطلاعیه‌ها" onAll={() => navigate('announcements')} />
+              {renderActivity(latestProposals)}
+            </article>
+            <button type="button" className="supx-skill-card" onClick={() => navigate('reports')} aria-label="مشاهده گزارش‌های مهارت و پیشرفت">
+              <img src={supervisorSkillCard} alt="مهارت، مسیر پیشرفت" />
+            </button>
+          </div>
+          <article className="supx-panel supx-status-panel">
+            <PanelHeading icon={BarChart3} title="وضعیت کلی پروپوزال‌ها" onAll={() => navigate('reports')} />
+            <div className="supx-status-content">
+              <div className="supx-status-list">
+                <div><i className="supx-legend-approved" /><span>تأیید شده</span><strong>{statsLoaded ? faNumber(computedStats.approved) : '—'}</strong></div>
+                <div><i className="supx-legend-review" /><span>در حال بررسی</span><strong>{statsLoaded ? faNumber(computedStats.inReview) : '—'}</strong></div>
+                <div><i className="supx-legend-revision" /><span>نیاز به اصلاح</span><strong>{statsLoaded ? faNumber(computedStats.revisionRequests) : '—'}</strong></div>
+              </div>
+              <div className="supx-donut-wrap">
+                <div className="supx-donut" style={{ '--supx-approved': `${approvedPct}%`, '--supx-review': `${approvedPct + reviewPct}%`, '--supx-revision': `${approvedPct + reviewPct + revisionsPct}%` }}>
+                  <div><strong>{statsLoaded ? faNumber(computedStats.total) : '—'}</strong><span>کل پروپوزال‌ها</span></div>
+                </div>
+              </div>
+            </div>
+          </article>
+          <article className="supx-panel supx-students-panel">
+            <PanelHeading icon={Users} title="درخواست‌های دانشجویان" onAll={() => navigate('students')} />
+            <div className="supx-student-summary"><span className="supx-student-summary-icon"><Users size={26} /></span><div><strong>{statsLoaded ? faNumber(computedStats.activeStudents) : '—'}</strong><span>دانشجوی فعال تحت راهنمایی</span></div><button type="button" onClick={() => navigate('students')} aria-label="مشاهده فهرست دانشجویان"><ChevronLeft size={18} /></button></div>
+            <div className="supx-student-preview">{students.slice(0, 2).map((student) => <span key={student.id}>{student.name}</span>)}</div>
+          </article>
+        </section>
+      </>
+    );
+  };
+
+  const renderProposalsPage = () => (
+    <section className="supx-section-page">
+      <PageHeading title="پروپوزال‌های ارجاع‌شده" description="پروپوزال‌های در انتظار بررسی استاد راهنما." onRefresh={loadProposals} loading={loading} />
+      <div className="supx-page-count"><ClipboardList size={18} />{faNumber(proposals.length)} پروپوزال در صف بررسی</div>
+      <div className="supx-panel">{renderLatestTable(proposals)}</div>
+    </section>
+  );
+
+  const renderStudentsPage = () => (
+    <section className="supx-section-page">
+      <PageHeading title="دانشجویان" description="دانشجویان فعال دارای پروپوزال تحت راهنمایی شما." onRefresh={loadProposals} loading={loading} />
+      {computedStudents.length ? <div className="supx-student-grid">{computedStudents.map((student) => <article className="supx-student-card" key={student.id}><span><UserRound size={22} /></span><div><strong>{student.name}</strong><small>{student.email || 'ایمیل ثبت نشده است'}</small></div><b>{faNumber(student.supervised_proposals_count || 1)} پروپوزال</b></article>)}</div> : <EmptyState text={error ? 'اطلاعات دانشجویان پس از اتصال به سامانه نمایش داده می‌شود.' : 'دانشجویی برای نمایش وجود ندارد.'} />}
+    </section>
+  );
+
+  const renderRevisionsPage = () => (
+    <section className="supx-section-page">
+      <PageHeading title="درخواست‌های اصلاح" description="پروپوزال‌هایی که برای اصلاح به دانشجو بازگردانده شده‌اند." onRefresh={loadProposals} loading={loading} />
+      {revisionRequests.length ? <div className="supx-proposal-cards">{revisionRequests.map((proposal) => <ProposalCard key={proposal.id} proposal={proposal} onReview={() => openProposal(proposal)} showReview={isReviewable(proposal)} />)}</div> : <EmptyState text={error ? 'پس از اتصال به سامانه، درخواست‌های اصلاح نمایش داده می‌شوند.' : 'درخواست اصلاح فعالی وجود ندارد.'} />}
+    </section>
+  );
+
+  const renderAnnouncementsPage = () => (
+    <section className="supx-section-page">
+      <PageHeading title="اطلاعیه‌ها و رویدادها" description="آخرین رویدادهای ثبت‌شده برای پروپوزال‌های شما." onRefresh={loadProposals} loading={loading} />
+      {renderActivity(activity)}
+    </section>
+  );
+
+  const renderReportsPage = () => (
+    <section className="supx-section-page">
+      <PageHeading title="گزارش‌ها" description="خلاصهٔ زندهٔ وضعیت پروپوزال‌های ارجاع‌شده به شما." onRefresh={loadProposals} loading={loading} />
+      {renderStats()}
+      <article className="supx-panel supx-report-panel"><PanelHeading icon={BarChart3} title="ترکیب وضعیت پروپوزال‌ها" /><div className="supx-report-description"><div className="supx-donut supx-report-donut" style={{ '--supx-approved': `${computedStats.total ? computedStats.approved / computedStats.total * 100 : 0}%`, '--supx-review': `${computedStats.total ? (computedStats.approved + computedStats.inReview) / computedStats.total * 100 : 0}%`, '--supx-revision': `${computedStats.total ? (computedStats.approved + computedStats.inReview + computedStats.revisionRequests) / computedStats.total * 100 : 0}%` }}><div><strong>{statsLoaded ? faNumber(computedStats.total) : '—'}</strong><span>کل پروپوزال‌ها</span></div></div><p>آمار بر اساس پروپوزال‌های واقعی ارجاع‌شده به حساب شما محاسبه شده است.</p></div></article>
+    </section>
+  );
+
+  const renderSettingsPage = () => (
+    <section className="supx-section-page">
+      <PageHeading title="تنظیمات" description="تنظیمات نمایشی پنل استاد راهنما." />
+      <div className="supx-setting-row"><div><strong>پوستهٔ سامانه</strong><span>حالت روشن یا تیره را انتخاب کنید.</span></div>{onThemeChange && <ThemeToggle theme={theme} onChange={onThemeChange} />}</div>
+      <div className="supx-setting-row"><div><strong>حساب کاربری</strong><span>{user?.email || 'ایمیل ثبت نشده است'}</span></div><UserRound size={22} /></div>
+    </section>
+  );
+
+  const pageTitle = navigation.find((item) => item.id === activePage)?.label || 'داشبورد';
+  const badgeCount = statsLoaded ? proposals.length : null;
 
   return (
-    <div className={`supervisor-dashboard ${theme === 'dark' ? 'dark-theme' : 'light-theme'}`} dir="rtl">
-
-      {/* Sidebar */}
-      <aside className={`supervisor-sidebar ${menuOpen ? 'show' : ''}`}>
-
-        <div className="supervisor-brand">
-          <img src={dashboardSidebarCrest} alt="" />
-          <strong>دانشکده ملی مهارت</strong>
-          <span>سامانه مدیریت پروپوزال</span>
-        </div>
-
-        <nav className="supervisor-navigation">
-          <button
-            type="button"
-            className={activePage === 'dashboard' ? 'active' : ''}
-            onClick={() => navigate('dashboard')}
-          >
-            <Home size={21} />
-            <span>داشبورد</span>
-          </button>
-
-          <button
-            type="button"
-            className={activePage === 'proposals' ? 'active' : ''}
-            onClick={() => navigate('proposals')}
-          >
-            <ClipboardList size={21} />
-            <span>پروپوزال‌های ارجاع‌شده</span>
-            <small>{statistics.total.toLocaleString('fa-IR')}</small>
-          </button>
-
-          <button
-            type="button"
-            className={activePage === 'profile' ? 'active' : ''}
-            onClick={() => navigate('profile')}
-          >
-            <UserRound size={21} />
-            <span>پروفایل</span>
-          </button>
-
-          <button
-            type="button"
-            className={activePage === 'settings' ? 'active' : ''}
-            onClick={() => navigate('settings')}
-          >
-            <Settings size={21} />
-            <span>تنظیمات</span>
-          </button>
+    <div className={`supx-shell ${theme === 'dark' ? 'supx-dark' : ''}`} dir="rtl">
+      {menuOpen && <button className="supx-overlay" type="button" aria-label="بستن منو" onClick={() => setMenuOpen(false)} />}
+      <aside className={`supx-sidebar ${menuOpen ? 'supx-sidebar-open' : ''}`}>
+        <div className="supx-brand"><img src={supervisorCrest} alt="نشان دانشگاه ملی مهارت" /><strong>دانشگاه ملی مهارت</strong></div>
+        <nav className="supx-navigation" aria-label="منوی اصلی">
+          {navigation.map(({ id, label, icon: Icon }) => {
+            const count = id === 'proposals' ? proposals.length : id === 'students' ? computedStats.activeStudents : id === 'revisions' ? revisionRequests.length : null;
+            return <button type="button" key={id} className={`supx-nav-item ${activePage === id ? 'active' : ''}`} onClick={() => navigate(id)}><Icon size={22} /><span>{label}</span>{count !== null && statsLoaded && <small>{faNumber(count)}</small>}</button>;
+          })}
         </nav>
-
-        <button
-          type="button"
-          className="supervisor-sidebar-logout"
-          onClick={onLogout}
-        >
-          <LogOut size={20} />
-          <span>خروج از سیستم</span>
-        </button>
-
-        <div className="supervisor-sidebar-footer">
-          <img src={dashboardSidebarFooter} alt="" />
-        </div>
+        <div className="supx-sidebar-bottom"><span>سامانه مدیریت پروپوزال</span></div>
       </aside>
 
-      {/* Main */}
-      <div className="supervisor-main">
-
-        {/* Topbar */}
-        <header className="supervisor-topbar">
-
-          <div className="supervisor-topbar-user">
-            <div className="supervisor-avatar">
-              {avatarText}
+      <div className="supx-main">
+        <header className="supx-topbar">
+          <div className="supx-system-title"><span>سامانه مدیریت پروژه‌های دانشجویی</span><Leaf size={23} fill="currentColor" /></div>
+          <div className="supx-topbar-actions">
+            <button type="button" className="supx-top-icon" onClick={() => navigate('settings')} aria-label="تنظیمات"><Settings size={23} /></button>
+            <button type="button" className="supx-top-icon" onClick={loadProposals} aria-label="به‌روزرسانی اطلاعات" title="به‌روزرسانی"><RefreshCw size={20} /></button>
+            <div className="supx-notice-wrap">
+              <button type="button" className="supx-top-icon supx-notice-button" onClick={() => { setNoticeOpen((open) => !open); setUserMenuOpen(false); }} aria-label="اطلاعیه‌ها"><Bell size={23} />{badgeCount > 0 && <small>{faNumber(badgeCount)}</small>}</button>
+              {noticeOpen && <div className="supx-dropdown supx-notice-dropdown"><strong>آخرین اطلاعیه‌ها</strong>{activity.length ? activity.slice(0, 3).map((item) => <button type="button" key={item.id} onClick={() => navigate('announcements')}><span>{statusMessage(item.status)}</span><small>{item.title || 'پروپوزال بدون عنوان'}</small></button>) : <p>{error ? 'اطلاعیه‌ها پس از اتصال به سامانه نمایش داده می‌شوند.' : 'اطلاعیه‌ای ثبت نشده است.'}</p>}</div>}
             </div>
-
-            <div>
-              <strong>{userName}</strong>
-              <span>استاد راهنما</span>
-            </div>
-          </div>
-
-          <div className="supervisor-topbar-actions">
-
-            <button
-              type="button"
-              className="supervisor-mobile-menu"
-              onClick={() => setMenuOpen(!menuOpen)}
-              aria-label="باز کردن منو"
-            >
-              {menuOpen ? <X size={21} /> : <Menu size={21} />}
-            </button>
-
-            <div className="supervisor-notification-wrap">
-              <button
-                type="button"
-                className="supervisor-icon-button"
-                onClick={() => setNoticeOpen(!noticeOpen)}
-                aria-label="اعلان‌ها"
-              >
-                <Bell size={21} />
+            <div className="supx-user-wrap">
+              <button type="button" className="supx-user-chip" onClick={() => { setUserMenuOpen((open) => !open); setNoticeOpen(false); }} aria-expanded={userMenuOpen}>
+                {user?.avatar_url ? <img src={user.avatar_url} alt="" /> : <span className="supx-avatar-initial">{avatarText}</span>}
+                <span className="supx-user-name"><strong>{userName}</strong><small>استاد راهنما</small></span><ChevronDown size={15} />
               </button>
-
-              {noticeOpen && (
-                <div className="supervisor-notification">
-                  <strong>اعلان‌ها</strong>
-                  <p>در حال حاضر اعلان جدیدی ندارید.</p>
-                </div>
-              )}
+              {userMenuOpen && <div className="supx-dropdown supx-user-dropdown"><strong>{user?.email || userName}</strong>{onChangeRole && <button type="button" onClick={onChangeRole}><Users size={17} /> تغییر پنل</button>}<button type="button" onClick={onLogout}><LogOut size={17} /> خروج از سیستم</button></div>}
             </div>
-
-            {onChangeRole && (
-              <button
-                type="button"
-                className="supervisor-change-role"
-                onClick={onChangeRole}
-              >
-                <Users size={18} />
-                تغییر پنل
-              </button>
-            )}
-
-            <ThemeToggle
-              theme={theme}
-              onChange={onThemeChange}
-            />
-
-            <button
-              type="button"
-              className="supervisor-refresh-button"
-              onClick={loadProposals}
-              disabled={loading}
-              title="بروزرسانی"
-            >
-              <RefreshCw size={18} />
-            </button>
-
-            <button
-              type="button"
-              className="supervisor-logout-button"
-              onClick={onLogout}
-            >
-              <LogOut size={18} />
-              خروج
-            </button>
+            <button type="button" className="supx-mobile-menu" onClick={() => setMenuOpen(true)} aria-label="باز کردن منو"><Menu size={22} /></button>
           </div>
         </header>
 
-        <main className="supervisor-content">
-
-          {activePage === 'dashboard' && (
-            <>
-              {/* Banner */}
-              <section className="supervisor-banner">
-                <img src={dashboardBannerArt} alt="" />
-
-                <div className="supervisor-banner-content">
-                  <span>سامانه مدیریت پروژه‌های دانشجویی</span>
-                  <h1>به پنل استاد راهنما خوش آمدید</h1>
-                  <p>
-                    در این بخش می‌توانید پروپوزال‌های دانشجویان را بررسی
-                    کرده و نتیجه ارزیابی خود را ثبت کنید.
-                  </p>
-
-                  <button
-                    type="button"
-                    onClick={() => navigate('proposals')}
-                  >
-                    <BookOpen size={19} />
-                    مشاهده پروپوزال‌ها
-                  </button>
-                </div>
-              </section>
-
-              {/* Statistics */}
-              <section className="supervisor-statistics">
-
-                <article className="supervisor-stat-card purple">
-                  <div className="supervisor-stat-icon">
-                    <Clock3 size={27} />
-                  </div>
-                  <div>
-                    <strong>{statistics.inReview.toLocaleString('fa-IR')}</strong>
-                    <span>در انتظار بررسی</span>
-                  </div>
-                </article>
-
-                <article className="supervisor-stat-card blue">
-                  <div className="supervisor-stat-icon">
-                    <ClipboardList size={27} />
-                  </div>
-                  <div>
-                    <strong>{statistics.total.toLocaleString('fa-IR')}</strong>
-                    <span>کل پروپوزال‌های ارجاع‌شده</span>
-                  </div>
-                </article>
-
-                <article className="supervisor-stat-card green">
-                  <div className="supervisor-stat-icon">
-                    <CheckCircle2 size={27} />
-                  </div>
-                  <div>
-                    <strong>{statistics.submitted.toLocaleString('fa-IR')}</strong>
-                    <span>ارسال‌شده</span>
-                  </div>
-                </article>
-
-                <article className="supervisor-stat-card mint">
-                  <div className="supervisor-stat-icon">
-                    <FileText size={27} />
-                  </div>
-                  <div>
-                    <strong>{(statistics.total - statistics.inReview).toLocaleString('fa-IR')}</strong>
-                    <span>نیازمند شروع بررسی</span>
-                  </div>
-                </article>
-
-              </section>
-
-              {/* Bottom panels */}
-              <section className="supervisor-bottom-grid">
-
-                <article className="supervisor-panel supervisor-activity-panel">
-                  <header className="supervisor-panel-heading">
-                    <h2>
-                      <Clock3 size={22} />
-                      آخرین پروپوزال‌های ارجاع‌شده
-                    </h2>
-
-                    <button
-                      type="button"
-                      onClick={() => navigate('proposals')}
-                    >
-                      مشاهده همه
-                    </button>
-                  </header>
-
-                  {loading ? (
-                    <div className="supervisor-empty-state">
-                      در حال دریافت اطلاعات...
-                    </div>
-                  ) : error ? (
-                    <div className="supervisor-empty-state error">
-                      {error}
-                    </div>
-                  ) : latestProposals.length ? (
-                    <div className="supervisor-recent-list">
-                      {latestProposals.map((proposal) => (
-                        <div
-                          className="supervisor-recent-item"
-                          key={proposal.id}
-                        >
-                          <span className={`supervisor-recent-icon ${statusColors[proposal.status] || 'blue'}`}>
-                            <FileText size={20} />
-                          </span>
-
-                          <div className="supervisor-recent-info">
-                            <strong>{proposal.title}</strong>
-                            <span>
-                              {proposal.student?.name || 'دانشجوی نامشخص'}
-                            </span>
-                          </div>
-
-                          <span className={`supervisor-status ${statusColors[proposal.status] || 'blue'}`}>
-                            {statusLabels[proposal.status] || proposal.status}
-                          </span>
-
-                          <button
-                            type="button"
-                            onClick={() => openProposal(proposal)}
-                          >
-                            بررسی
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="supervisor-empty-state">
-                      هنوز پروپوزالی به شما ارجاع نشده است.
-                    </div>
-                  )}
-                </article>
-
-                <article className="supervisor-panel supervisor-chart-panel">
-                  <header className="supervisor-panel-heading">
-                    <h2>
-                      <ClipboardList size={22} />
-                      وضعیت پروپوزال‌ها
-                    </h2>
-                  </header>
-
-                  <div className="supervisor-chart-content">
-                    <div
-                      className="supervisor-donut"
-                      style={{ '--review-percent': `${statistics.reviewPercent}%` }}
-                    >
-                      <div>
-                        <strong>{statistics.reviewPercent.toLocaleString('fa-IR')}٪</strong>
-                        <span>در حال بررسی</span>
-                      </div>
-                    </div>
-
-                    <div className="supervisor-chart-legend">
-                      <div>
-                        <span className="legend-dot green" />
-                        <span>در حال بررسی</span>
-                        <strong>{statistics.inReview.toLocaleString('fa-IR')}</strong>
-                      </div>
-
-                      <div>
-                        <span className="legend-dot blue" />
-                        <span>ارسال‌شده</span>
-                        <strong>{statistics.submitted.toLocaleString('fa-IR')}</strong>
-                      </div>
-                    </div>
-                  </div>
-                </article>
-
-              </section>
-            </>
-          )}
-
-          {activePage === 'proposals' && (
-            <section className="supervisor-proposals-page">
-              <div className="supervisor-page-title">
-                <div>
-                  <span>مدیریت و ارزیابی</span>
-                  <h1>پروپوزال‌های ارجاع‌شده</h1>
-                  <p>فهرست پروپوزال‌هایی که برای بررسی به شما ارجاع شده‌اند.</p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={loadProposals}
-                  disabled={loading}
-                >
-                  <RefreshCw size={18} />
-                  بروزرسانی
-                </button>
-              </div>
-
-              {loading ? (
-                <div className="supervisor-empty-state">در حال دریافت پروپوزال‌ها...</div>
-              ) : error ? (
-                <div className="supervisor-empty-state error">
-                  {error}
-                  <button type="button" onClick={loadProposals}>تلاش مجدد</button>
-                </div>
-              ) : proposals.length === 0 ? (
-                <div className="supervisor-empty-state">
-                  <ClipboardList size={38} />
-                  <h2>پروپوزالی برای بررسی وجود ندارد</h2>
-                  <p>در حال حاضر پروپوزال جدیدی به شما ارجاع نشده است.</p>
-                </div>
-              ) : (
-                <div className="supervisor-proposal-list">
-                  {proposals.map((proposal) => (
-                    <article className="supervisor-proposal-card" key={proposal.id}>
-                      <div className="supervisor-proposal-card-icon">
-                        <FileText size={25} />
-                      </div>
-
-                      <div className="supervisor-proposal-card-info">
-                        <h2>{proposal.title}</h2>
-                        <p>
-                          دانشجو: {proposal.student?.name || 'نامشخص'}
-                        </p>
-                        <span>
-                          تاریخ ارسال:{' '}
-                          {proposal.submitted_at
-                            ? new Date(proposal.submitted_at).toLocaleDateString('fa-IR')
-                            : 'نامشخص'}
-                        </span>
-                      </div>
-
-                      <span className={`supervisor-status ${statusColors[proposal.status] || 'blue'}`}>
-                        {statusLabels[proposal.status] || proposal.status}
-                      </span>
-
-                      <button
-                        type="button"
-                        className="supervisor-review-button"
-                        onClick={() => openProposal(proposal)}
-                      >
-                        بررسی پروپوزال
-                      </button>
-                    </article>
-                  ))}
-                </div>
-              )}
-            </section>
-          )}
-
-          {activePage === 'profile' && (
-            <section className="supervisor-panel supervisor-simple-panel">
-              <UserRound size={35} />
-              <h1>پروفایل استاد</h1>
-              <p>{userName}</p>
-              <span>{user?.email || 'ایمیل ثبت نشده است'}</span>
-            </section>
-          )}
-
-          {activePage === 'settings' && (
-            <section className="supervisor-panel supervisor-simple-panel">
-              <Settings size={35} />
-              <h1>تنظیمات پنل</h1>
-              <p>برای تغییر حالت نمایش از دکمه تغییر تم در بالای صفحه استفاده کنید.</p>
-            </section>
-          )}
-
-          <footer className="supervisor-footer">
-            <span>© ۱۴۰۵ دانشکده ملی مهارت</span>
-            <span>سامانه مدیریت و پیگیری پروپوزال دانشجویی</span>
-          </footer>
-
+        <main className="supx-content">
+          {message && !selectedProposal && <div className="supx-toast"><CheckCircle2 size={19} />{message}<button type="button" onClick={() => setMessage('')} aria-label="بستن"><X size={16} /></button></div>}
+          {error && <div className="supx-error"><XCircle size={18} /><span>{error}</span><button type="button" onClick={loadProposals}>تلاش دوباره</button></div>}
+          {loading && !statsLoaded && <div className="supx-loading"><RefreshCw size={22} className="supx-spin" />در حال دریافت اطلاعات...</div>}
+          {activePage === 'dashboard' && renderDashboard()}
+          {activePage === 'proposals' && renderProposalsPage()}
+          {activePage === 'students' && renderStudentsPage()}
+          {activePage === 'revisions' && renderRevisionsPage()}
+          {activePage === 'announcements' && renderAnnouncementsPage()}
+          {activePage === 'reports' && renderReportsPage()}
+          {activePage === 'settings' && renderSettingsPage()}
         </main>
       </div>
 
-      {/* Review Modal */}
       {selectedProposal && (
-        <div
-          className="supervisor-modal-backdrop"
-          onClick={closeProposal}
-        >
-          <section
-            className="supervisor-modal"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <header>
-              <div>
-                <span>ارزیابی علمی</span>
-                <h2>بررسی پروپوزال</h2>
-              </div>
-
-              <button type="button" onClick={closeProposal}>
-                <X size={22} />
-              </button>
-            </header>
-
-            <div className="supervisor-modal-body">
-
-              <div className="supervisor-detail">
-                <strong>عنوان پروپوزال</strong>
-                <p>{selectedProposal.title}</p>
-              </div>
-
-              <div className="supervisor-detail">
-                <strong>نام دانشجو</strong>
-                <p>{selectedProposal.student?.name || 'نامشخص'}</p>
-              </div>
-
-              <div className="supervisor-detail">
-                <strong>چکیده</strong>
-                <p>
-                  {selectedProposal.abstract || 'چکیده‌ای ثبت نشده است.'}
-                </p>
-              </div>
-
-              <div className="supervisor-detail">
-                <strong>کلیدواژه‌ها</strong>
-                <p>
-                  {Array.isArray(selectedProposal.keywords)
-                    ? selectedProposal.keywords
-                        .map((item) => item.keyword || item.name || item)
-                        .join('، ')
-                    : 'کلیدواژه‌ای ثبت نشده است.'}
-                </p>
-              </div>
-
+        <div className="supx-modal-backdrop" onClick={closeProposal}>
+          <section className="supx-modal" role="dialog" aria-modal="true" aria-labelledby="supx-review-title" onClick={(event) => event.stopPropagation()}>
+            <header><div><span>ارزیابی علمی</span><h2 id="supx-review-title">بررسی پروپوزال</h2></div><button type="button" disabled={submitting} onClick={closeProposal} aria-label="بستن"><X size={21} /></button></header>
+            <div className="supx-modal-body">
+              <Detail title="عنوان پروپوزال">{selectedProposal.title}</Detail>
+              <Detail title="نام دانشجو">{selectedProposal.student?.name || 'نامشخص'}</Detail>
+              <Detail title="چکیده">{selectedProposal.abstract || 'چکیده‌ای ثبت نشده است.'}</Detail>
+              <Detail title="کلیدواژه‌ها">{Array.isArray(selectedProposal.keywords) ? selectedProposal.keywords.map((item) => item.keyword || item.name || item).join('، ') : 'کلیدواژه‌ای ثبت نشده است.'}</Detail>
               <form onSubmit={submitReview}>
                 <label htmlFor="supervisor-decision">تصمیم نهایی</label>
-
-                <select
-                  id="supervisor-decision"
-                  value={decision}
-                  onChange={(event) => setDecision(event.target.value)}
-                >
-                  <option value="approved">تأیید پروپوزال</option>
-                  <option value="revision_requested">درخواست اصلاح</option>
-                  <option value="rejected">رد پروپوزال</option>
-                </select>
-
+                <select id="supervisor-decision" value={decision} onChange={(event) => setDecision(event.target.value)} disabled={submitting}><option value="approved">تأیید پروپوزال</option><option value="revision_requested">درخواست اصلاح</option><option value="rejected">رد پروپوزال</option></select>
                 <label htmlFor="supervisor-comments">توضیحات و نظر استاد</label>
-
-                <textarea
-                  id="supervisor-comments"
-                  value={comments}
-                  onChange={(event) => setComments(event.target.value)}
-                  placeholder="توضیحات خود را بنویسید..."
-                  rows={5}
-                  required={decision !== 'approved'}
-                />
-
-                {message && (
-                  <div className="supervisor-modal-message">{message}</div>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="supervisor-submit"
-                >
-                  {submitting ? 'در حال ثبت...' : 'ثبت تصمیم'}
-                </button>
+                <textarea id="supervisor-comments" value={comments} onChange={(event) => setComments(event.target.value)} placeholder="توضیحات خود را بنویسید..." rows={5} required={decision !== 'approved'} disabled={submitting} />
+                {message && <div className="supx-modal-message">{message}</div>}
+                <button type="submit" disabled={submitting} className="supx-submit">{submitting ? 'در حال ثبت...' : 'ثبت تصمیم'}</button>
               </form>
             </div>
           </section>
         </div>
       )}
-
-      {message && !selectedProposal && (
-        <div className="supervisor-toast">
-          <CheckCircle2 size={19} />
-          {message}
-        </div>
-      )}
     </div>
   );
+}
+
+function PanelHeading({ icon: Icon, title, onAll }) {
+  return <header className="supx-panel-heading"><h2><Icon size={22} />{title}</h2>{onAll && <button type="button" onClick={onAll}>مشاهده همه <ChevronLeft size={16} /></button>}</header>;
+}
+
+function PageHeading({ title, description, onRefresh, loading }) {
+  return <div className="supx-page-heading"><div><h1>{title}</h1><p>{description}</p></div>{onRefresh && <button type="button" onClick={onRefresh} disabled={loading}><RefreshCw size={17} />به‌روزرسانی</button>}</div>;
+}
+
+function ProposalCard({ proposal, onReview, showReview }) {
+  return <article className="supx-proposal-card"><div><span className={`supx-status supx-status-${statusTones[proposal.status] || 'muted'}`}>{statusLabels[proposal.status] || proposal.status}</span><h2>{proposal.title || 'بدون عنوان'}</h2><p>دانشجو: {proposal.student?.name || 'نامشخص'}</p></div>{showReview && <button type="button" onClick={onReview}>بررسی پروپوزال <ChevronLeft size={17} /></button>}</article>;
+}
+
+function EmptyState({ text }) {
+  return <div className="supx-empty-state"><BookOpen size={33} /><p>{text}</p></div>;
+}
+
+function Detail({ title, children }) {
+  return <div className="supx-detail"><strong>{title}</strong><p>{children}</p></div>;
 }

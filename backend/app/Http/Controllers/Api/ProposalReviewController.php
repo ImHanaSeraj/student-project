@@ -3,6 +3,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Proposal;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -35,9 +36,54 @@ class ProposalReviewController extends Controller
             ->latest()
             ->get();
 
+        $proposalStatistics = Proposal::query()
+            ->where('supervisor_id', $supervisor->id)
+            ->selectRaw(
+                'COUNT(*) as total, '
+                . 'SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as in_review, '
+                . 'SUM(CASE WHEN status IN (?, ?) THEN 1 ELSE 0 END) as approved, '
+                . 'SUM(CASE WHEN status = ? AND revision_stage = ? THEN 1 ELSE 0 END) as revision_requests',
+                ['supervisor_review', 'supervisor_approved', 'approved', 'revision_requested', 'supervisor']
+            )
+            ->first();
+
+        $students = User::query()
+            ->where('is_active', true)
+            ->whereHas('submittedProposals', function ($query) use ($supervisor) {
+                $query->where('supervisor_id', $supervisor->id);
+            })
+            ->withCount(['submittedProposals as supervised_proposals_count' => function ($query) use ($supervisor) {
+                $query->where('supervisor_id', $supervisor->id);
+            }])
+            ->orderBy('name')
+            ->get(['id', 'name', 'email']);
+
+        $recentActivity = Proposal::with('student:id,name')
+            ->where('supervisor_id', $supervisor->id)
+            ->latest('updated_at')
+            ->limit(5)
+            ->get(['id', 'student_id', 'title', 'status', 'revision_stage', 'submitted_at', 'updated_at']);
+
+        $revisionRequests = Proposal::with(['student:id,name', 'keywords'])
+            ->where('supervisor_id', $supervisor->id)
+            ->where('status', 'revision_requested')
+            ->where('revision_stage', 'supervisor')
+            ->latest('updated_at')
+            ->get();
+
         return response()->json([
             'success' => true,
             'proposals' => $proposals,
+            'statistics' => [
+                'total' => (int) ($proposalStatistics->total ?? 0),
+                'inReview' => (int) ($proposalStatistics->in_review ?? 0),
+                'approved' => (int) ($proposalStatistics->approved ?? 0),
+                'revisionRequests' => (int) ($proposalStatistics->revision_requests ?? 0),
+                'activeStudents' => $students->count(),
+            ],
+            'students' => $students,
+            'activity' => $recentActivity,
+            'revisionRequests' => $revisionRequests,
         ]);
     }
 
