@@ -1,0 +1,53 @@
+.hero-geometry {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.geometry-float {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  filter: drop-shadow(0 14px 24px rgba(0,0,0,.22));
+  transform-style: preserve-3d;
+  animation: geometry-float 6.5s ease-in-out infinite;
+}
+.geometry-cube-position { top: 22%; left: 18%; width: 68px; height: 68px; perspective: 650px; }
+.geometry-sphere-position { top: 49%; left: 39%; width: 58px; height: 58px; animation-delay: -1.4s; }
+.geometry-ring-position { bottom: 12%; left: 13%; width: 94px; height: 76px; animation-delay: -2.8s; }
+.geometry-gem-position { top: 13%; left: 48%; width: 56px; height: 70px; animation-delay: -4.2s; }
+.geometry-cube { position: relative; width: 44px; height: 44px; transform-style: preserve-3d; animation: geometry-cube-turn 18s linear infinite; }
+.geometry-face { position: absolute; inset: 0; border: 1px solid rgba(202,255,227,.65); background: linear-gradient(145deg,rgba(118,236,174,.35),rgba(14,126,91,.13)); box-shadow: inset 0 0 14px rgba(143,255,198,.18); -webkit-backface-visibility: visible; backface-visibility: visible; }
+.geometry-face-front { transform: translateZ(22px); }
+.geometry-face-back { transform: rotateY(180deg) translateZ(22px); }
+.geometry-face-right { transform: rotateY(90deg) translateZ(22px); }
+.geometry-face-left { transform: rotateY(-90deg) translateZ(22px); }
+.geometry-face-top { transform: rotateX(90deg) translateZ(22px); }
+.geometry-face-bottom { transform: rotateX(-90deg) translateZ(22px); }
+.geometry-sphere { width: 42px; height: 42px; display: block; border: 1px solid rgba(204,255,221,.72); border-radius: 50%; background: radial-gradient(circle at 29% 23%,#e2fff0 0 3%,#80e7b2 9%,#21aa79 37%,#07563f 78%); box-shadow: inset -8px -10px 16px rgba(0,38,26,.55), inset 3px 4px 9px rgba(228,255,239,.68), 0 0 24px rgba(42,202,130,.28); }
+.geometry-ring { width: 70px; height: 70px; display: block; border: 5px solid #d8b966; border-radius: 50%; transform: rotateX(67deg) rotateZ(-20deg); box-shadow: inset 0 0 9px rgba(255,229,157,.3), 0 0 15px rgba(232,192,91,.35); animation: geometry-ring-turn 11s linear infinite; }
+.geometry-gem { position: relative; width: 40px; height: 56px; display: block; clip-path: polygon(50% 0,100% 47%,50% 100%,0 47%); background: linear-gradient(135deg,#e5c778 0%,#b99748 42%,#39bd86 44%,#0c6648 100%); filter: drop-shadow(0 0 14px rgba(217,184,101,.3)); animation: geometry-gem-turn 7s ease-in-out infinite; }
+.geometry-gem::after { position: absolute; inset: 2px; clip-path: polygon(50% 0,50% 48%,0 47%); background: rgba(255,250,218,.44); content: ''; }
+@keyframes geometry-float { 0%,100% { translate: 0 0; } 50% { translate: 0 -16px; } }
+@keyframes geometry-cube-turn { from { transform: rotateX(-22deg) rotateY(0deg) rotateZ(6deg); } to { transform: rotateX(338deg) rotateY(360deg) rotateZ(366deg); } }
+@keyframes geometry-ring-turn { from { transform: rotateX(67deg) rotateZ(-20deg); } to { transform: rotateX(67deg) rotateZ(340deg); } }
+@keyframes geometry-gem-turn { 0%,100% { transform: rotateY(-18deg) rotateZ(-9deg); } 50% { transform: rotateY(22deg) rotateZ(8deg); } }
+
+@media (max-width: 900px) {
+  .hero-geometry { opacity: .72; }
+  .geometry-cube-position { top: 22%; left: 20%; transform: scale(.82); }
+  .geometry-sphere-position { top: 48%; left: 53%; transform: scale(.8); }
+  .geometry-ring-position { bottom: 10%; left: 13%; transform: scale(.82); }
+  .geometry-gem-position { top: 20%; left: 73%; transform: scale(.78); }
+}
+@media (max-width: 600px) {
+  .hero-geometry { opacity: .52; }
+  .geometry-cube-position { top: 13%; left: 17%; transform: scale(.62); }
+  .geometry-sphere-position { top: 47%; left: 48%; transform: scale(.58); }
+  .geometry-ring-position { bottom: 6%; left: 8%; transform: scale(.62); }
+  .geometry-gem-position { top: 10%; left: 75%; transform: scale(.58); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .geometry-float,.geometry-cube,.geometry-ring,.geometry-gem { animation: none !important; }
+}

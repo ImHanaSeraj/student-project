@@ -1,12 +1,28 @@
 import React from 'react';
 import { GraduationCap, PenLine, Search } from 'lucide-react';
 import heroArt from '../assets/home-hero-neon.png';
+import '../styles/hero-geometry.css';
 
 export default function Hero({ onRegister, onTrack }) {
   return (
     <section id="home" className="hero">
       <div className="hero-photo" aria-hidden="true">
         <img src={heroArt} alt="" />
+        <div className="hero-geometry">
+          <div className="geometry-float geometry-cube-position">
+            <div className="geometry-cube">
+              <span className="geometry-face geometry-face-front" />
+              <span className="geometry-face geometry-face-back" />
+              <span className="geometry-face geometry-face-right" />
+              <span className="geometry-face geometry-face-left" />
+              <span className="geometry-face geometry-face-top" />
+              <span className="geometry-face geometry-face-bottom" />
+            </div>
+          </div>
+          <div className="geometry-float geometry-sphere-position"><span className="geometry-sphere" /></div>
+          <div className="geometry-float geometry-ring-position"><span className="geometry-ring" /></div>
+          <div className="geometry-float geometry-gem-position"><span className="geometry-gem" /></div>
+        </div>
       </div>
       <div className="container hero-grid">
         <div className="hero-text">
