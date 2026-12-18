@@ -11,7 +11,7 @@
   display: flex;
   min-height: 100vh;
   width: 100%;
-  overflow: hidden;
+  overflow: visible;
   direction: rtl;
   color: var(--dh-text);
   background: var(--dh-page);
@@ -21,15 +21,19 @@
 .dh-shell button, .dh-shell input, .dh-shell select, .dh-shell textarea { font: inherit; }
 .dh-shell button { cursor: pointer; }
 
-/* Right-side anchor navigation */
+/* Fixed right-side rail — matching the supervisor portal */
 .dh-sidebar {
-  position: relative;
-  z-index: 20;
+  position: fixed;
+  z-index: 30;
+  top: 0;
+  right: 0;
+  bottom: 0;
   display: flex;
   flex: 0 0 242px;
   flex-direction: column;
   width: 242px;
-  min-height: 100vh;
+  height: 100vh;
+  min-height: 100dvh;
   padding: 28px 20px 22px;
   overflow: hidden;
   color: #f5fff9;
@@ -41,10 +45,12 @@
   right: 0;
   bottom: 0;
   left: 0;
-  height: 145px;
+  height: 185px;
   content: '';
-  background: url('../assets/department-head-sidebar-leaves.jpg') center bottom / 100% 100% no-repeat;
-  opacity: .9;
+  background: linear-gradient(180deg, rgba(0,84,61,0) 0%, rgba(0,74,54,.2) 100%), url('../assets/department-head-sidebar-leaves.jpg') center bottom / cover no-repeat;
+  opacity: .62;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 28%, #000 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, #000 28%, #000 100%);
   pointer-events: none;
 }
 .dh-sidebar > * { position: relative; z-index: 1; }
@@ -55,15 +61,17 @@
   gap: 9px;
   min-height: 159px;
   padding-bottom: 18px;
-  border-bottom: 1px solid rgba(220, 244, 230, .12);
+  border-bottom: 1px solid rgba(220,244,230,.12);
   text-align: center;
 }
 .dh-brand img {
   display: block;
   width: 88px;
   height: 88px;
+  border: 2px solid rgba(255,255,255,.8);
   border-radius: 50%;
   object-fit: cover;
+  background: #fff;
   box-shadow: 0 4px 20px rgba(0,0,0,.12);
 }
 .dh-brand strong { font-size: 13px; font-weight: 800; white-space: nowrap; }
@@ -73,6 +81,7 @@
   align-items: center;
   gap: 12px;
   width: 100%;
+  min-width: 0;
   min-height: 55px;
   padding: 0 15px;
   border: 0;
@@ -86,13 +95,9 @@
 }
 .dh-nav-item svg { flex: 0 0 22px; opacity: .9; }
 .dh-nav-item:hover { background: rgba(255,255,255,.1); color: #fff; transform: translateX(-2px); }
-.dh-nav-item.active {
-  color: #fff;
-  background: linear-gradient(100deg, #0bb77c, #08a96f);
-  box-shadow: 0 8px 20px rgba(0, 196, 126, .19);
-}
+.dh-nav-item.active { color: #fff; background: linear-gradient(100deg,#0bb77c,#08a96f); box-shadow: 0 8px 20px rgba(0,196,126,.19); }
 .dh-nav-item.active svg { opacity: 1; }
-.dh-sidebar-footer { display: flex; flex-direction: column; gap: 9px; margin-top: auto; padding-bottom: 164px; }
+.dh-sidebar-footer { display: flex; flex-direction: column; gap: 9px; margin-top: auto; padding: 9px 0; }
 .dh-change-role, .dh-logout {
   display: flex;
   align-items: center;
@@ -101,7 +106,7 @@
   min-height: 50px;
   width: 100%;
   padding: 9px 12px;
-  border: 1px solid rgba(224, 247, 233, .16);
+  border: 1px solid rgba(224,247,233,.16);
   border-radius: 16px;
   color: #eefaf2;
   background: rgba(255,255,255,.07);
@@ -114,7 +119,7 @@
 .dh-sidebar-overlay { display: none; }
 
 /* Header and main canvas */
-.dh-main { flex: 1 1 auto; min-width: 0; background: var(--dh-page); }
+.dh-main { flex: 1 1 auto; min-width: 0; margin-right: 242px; background: var(--dh-page); }
 .dh-topbar {
   position: relative;
   display: flex;
@@ -318,6 +323,7 @@
 /* Dark mode */
 .dh-dark { --dh-green: #4ac68d; --dh-green-dark: #8fe0b4; --dh-mint: #203f31; --dh-page: #111d19; --dh-card: #182922; --dh-text: #e6f0e9; --dh-muted: #a1b2a8; --dh-line: #2b4035; }
 .dh-dark .dh-sidebar { background: linear-gradient(180deg,#073e2f,#062f25); }
+.dh-dark .dh-sidebar::after { background-image: linear-gradient(180deg,rgba(7,62,47,0) 0%,rgba(6,47,37,.42) 100%),url('../assets/department-head-sidebar-leaves.jpg'); filter: saturate(.7) brightness(.8); }
 .dh-dark .dh-topbar { background: linear-gradient(270deg,#073c2d 0%,#154c39 20%,#1c3026 44%,#19241f 70%); }
 .dh-dark .dh-topbar::before { background: rgba(255,255,255,.025); }
 .dh-dark .dh-user-chip small { color: #b5c6bc; }
@@ -336,6 +342,7 @@
 .dh-dark .dh-outline-button { border-color: var(--dh-line); color: #aee7c5; background: var(--dh-card); }
 
 @media (max-width: 1100px) {
+  .dh-main { margin-right: 210px; }
   .dh-sidebar { flex-basis: 210px; width: 210px; padding-right: 16px; padding-left: 16px; }
   .dh-content { padding-right: 18px; padding-left: 18px; }
   .dh-stats-grid { gap: 12px; }
@@ -344,7 +351,8 @@
   .dh-topbar-tools { gap: 11px; }
 }
 @media (max-width: 850px) {
-  .dh-sidebar { position: fixed; top: 0; right: 0; bottom: 0; width: min(310px, 88vw); min-height: 0; height: 100dvh; padding: 22px 18px; overflow-y: auto; transform: translateX(105%); transition: transform .25s ease; }
+  .dh-main { margin-right: 0; }
+  .dh-sidebar { position: fixed; top: 0; right: 0; bottom: 0; width: min(310px, 88vw); min-height: 0; height: 100dvh; padding: 22px 18px; overflow: hidden; transform: translateX(105%); transition: transform .25s ease; }
   .dh-sidebar.dh-sidebar-open { transform: translateX(0); }
   .dh-sidebar-footer { padding-bottom: 0; }
   .dh-sidebar-overlay { position: fixed; z-index: 19; inset: 0; display: block; border: 0; background: rgba(0,0,0,.45); }
@@ -357,6 +365,23 @@
   .dh-panel { padding: 17px; }
   .dh-donut { width: 130px; height: 130px; }
   .dh-donut > div { width: 99px; height: 99px; }
+}
+@media (max-height: 800px) and (min-width: 851px) {
+  .dh-sidebar { padding-top: 18px; padding-bottom: 14px; }
+  .dh-brand { min-height: 139px; gap: 7px; padding-bottom: 12px; }
+  .dh-navigation { gap: 10px; margin-top: 22px; }
+  .dh-nav-item { min-height: 49px; }
+  .dh-sidebar-footer { gap: 8px; }
+  .dh-change-role, .dh-logout { min-height: 44px; }
+}
+@media (max-height: 800px) and (max-width: 850px) {
+  .dh-sidebar { padding-top: 14px; padding-bottom: 12px; }
+  .dh-brand { min-height: 128px; gap: 6px; padding-bottom: 10px; }
+  .dh-brand img { width: 76px; height: 76px; }
+  .dh-navigation { gap: 8px; margin-top: 20px; }
+  .dh-nav-item { min-height: 46px; }
+  .dh-sidebar-footer { gap: 7px; }
+  .dh-change-role, .dh-logout { min-height: 42px; }
 }
 @media (max-width: 640px) {
   .dh-topbar { height: auto; min-height: 78px; padding: 10px 12px; gap: 8px; }
