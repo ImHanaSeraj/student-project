@@ -181,37 +181,28 @@ function RoleSelector({ roles, user, onSelect, onLogout }) {
 
 const workflowSteps = [
   {
-    title: 'ثبت پروپوزال توسط دانشجو',
-    detail: 'دانشجو موضوع پروژه را انتخاب کرده و پروپوزال خود را ارسال می‌کند.',
-    date: 'در انتظار ثبت',
+    title: 'ثبت و ارسال پروپوزال',
+    detail: 'اطلاعات پروژه را تکمیل کنید و برای بررسی بفرستید.',
     icon: FileText,
-    state: 'done',
-    highlight: true,
-    phase: 'مرحله اول',
+    phase: 'ثبت دانشجو',
   },
   {
-    title: 'بررسی توسط استاد راهنما',
-    detail: 'استاد راهنما پروپوزال را بررسی و نظر خود را اعلام می‌کند.',
-    date: 'در انتظار بررسی',
+    title: 'بررسی استاد راهنما',
+    detail: 'استاد راهنما موضوع و محتوای پروپوزال را بررسی می‌کند.',
     icon: UserRound,
-    state: 'pending',
-    phase: 'مرحله دوم',
+    phase: 'بررسی تخصصی',
   },
   {
-    title: 'بررسی توسط مدیر گروه',
-    detail: 'مدیر گروه پروپوزال را بررسی کرده و نتیجه را در سامانه ثبت می‌کند.',
-    date: 'در انتظار بررسی',
+    title: 'بررسی مدیر گروه',
+    detail: 'مدیر گروه نتیجه بررسی نهایی گروه آموزشی را ثبت می‌کند.',
     icon: Users,
-    state: 'pending',
-    phase: 'مرحله سوم',
+    phase: 'تأیید گروه',
   },
   {
-    title: 'تحویل به مسئول ارتباط با صنعت',
-    detail: 'پس از تأیید نهایی، پرونده به مسئول ارتباط با صنعت تحویل می‌شود.',
-    date: 'در انتظار تأیید نهایی',
+    title: 'تأیید نهایی',
+    detail: 'پس از تأیید مدیر گروه، نتیجه نهایی در سامانه ثبت می‌شود.',
     icon: Handshake,
-    state: 'pending',
-    phase: 'مرحله نهایی',
+    phase: 'پایان فرایند',
   },
 ];
 
@@ -282,40 +273,35 @@ function StudentDashboard({
         </div>
       </section>
 
-      <section className="workflow-section" aria-label="مراحل بررسی پروپوزال">
-        <div className="workflow-grid">
-          {workflowSteps.map(
-            ({ title, detail, date, icon: Icon, state, phase, highlight }, index) => (
-              <article
-                className={`workflow-card ${state} ${highlight ? 'highlight' : ''}`}
-                key={title}
-              >
-                <span
-                  className={`workflow-step-marker ${highlight ? 'highlight' : state}`}
-                  aria-label={phase}
-                >
-                  {highlight
-                    ? (index + 1).toLocaleString('fa-IR')
-                    : <Clock3 size={20} />}
-                </span>
-
-                <span className="workflow-icon">
-                  <Icon size={31} strokeWidth={1.8} />
-                </span>
-
-                <h2>{title}</h2>
-                <p>{detail}</p>
-
-                <div className="workflow-card-foot">
-                  <span className={`workflow-phase ${state}`}>
-                    {phase}
-                  </span>
-                  <small>{date}</small>
-                </div>
-              </article>
-            )
-          )}
-        </div>
+      <section className="workflow-section" aria-labelledby="workflow-guide-title">
+        <header className="workflow-heading">
+          <div>
+            <span className="workflow-kicker">راهنمای مراحل ثبت</span>
+            <h2 id="workflow-guide-title">از ثبت پروپوزال تا تأیید نهایی</h2>
+            <p>با روند بررسی و تأیید پروپوزال در سامانه آشنا شوید.</p>
+          </div>
+          <button type="button" className="workflow-start-button" onClick={openNewProposal}>
+            <FileText size={17} />
+            <span>ثبت پروپوزال</span>
+          </button>
+        </header>
+        <ol className="workflow-grid">
+          {workflowSteps.map(({ title, detail, icon: Icon, phase }, index) => (
+            <li className="workflow-card guide-step-card" key={title}>
+              <span className="workflow-step-marker guide-step-marker" aria-hidden="true">
+                {(index + 1).toLocaleString('fa-IR')}
+              </span>
+              <span className="workflow-icon">
+                <Icon size={31} strokeWidth={1.8} />
+              </span>
+              <h3>{title}</h3>
+              <p>{detail}</p>
+              <div className="workflow-card-foot">
+                <span className="workflow-phase guide-step-phase">{phase}</span>
+              </div>
+            </li>
+          ))}
+        </ol>
       </section>
 
       <StudentProfileSummary onEdit={openProfile} />
