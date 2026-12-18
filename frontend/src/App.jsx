@@ -97,8 +97,10 @@ export default function App() {
     if (!root || !('IntersectionObserver' in window) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
 
     const sectionSelector = 'main section, .dashboard-shell section, .supx-shell section, .dh-shell section, .industry-dashboard section';
-    const isVisualCard = (element) => element.tagName === 'ARTICLE' || Array.from(element.classList).some((className) => /(?:^|[-_])(card|panel|tile)$/i.test(className));
+    const homeCardClasses = new Set(['faq-item', 'guide-item', 'timeline-item']);
+    const isVisualCard = (element) => element.tagName === 'ARTICLE' || Array.from(element.classList).some((className) => homeCardClasses.has(className) || /(?:^|[-_])(card|panel|tile)$/i.test(className));
 
+    const tiltResetTimers = new WeakMap();
     const observer = new IntersectionObserver((entries) => {
       entries.forEach(({ isIntersecting, target }) => {
         if (!isIntersecting) return;
@@ -107,9 +109,56 @@ export default function App() {
       });
     }, { threshold: 0.08, rootMargin: '0px 0px -40px 0px' });
 
+    const enableCardTilt = (card) => {
+      if (card.classList.contains('card-tilt-enabled')) return;
+      card.classList.add('card-tilt-enabled');
+      card.parentElement?.classList.add('card-tilt-perspective');
+      const originalTransition = card.style.transition;
+      const originalRotate = card.style.rotate;
+
+      const handlePointerMove = (event) => {
+        if (!['mouse', 'pen'].includes(event.pointerType)) return;
+        const pendingReset = tiltResetTimers.get(card);
+        if (pendingReset) window.clearTimeout(pendingReset);
+        card.style.transition = originalTransition;
+        const rect = card.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+        const y = ((event.clientY - rect.top) / rect.height) * 2 - 1;
+        const axisX = y;
+        const axisY = -x;
+        const axisLength = Math.hypot(axisX, axisY);
+        if (axisLength < .04) {
+          card.style.rotate = 'none';
+          return;
+        }
+        const angle = Math.min(axisLength * 4.2, 6);
+        card.style.rotate = `${axisX / axisLength} ${axisY / axisLength} 0 ${angle}deg`;
+      };
+
+      const handlePointerLeave = (event) => {
+        if (event.pointerType === 'touch') return;
+        card.style.transition = `${originalTransition ? `${originalTransition}, ` : ''}rotate 220ms ease-out`;
+        card.style.rotate = originalRotate || 'none';
+        const timer = window.setTimeout(() => {
+          card.style.transition = originalTransition;
+          tiltResetTimers.delete(card);
+        }, 230);
+        tiltResetTimers.set(card, timer);
+      };
+
+      card.addEventListener('pointermove', handlePointerMove, { passive: true });
+      card.addEventListener('pointerleave', handlePointerLeave, { passive: true });
+    };
+
     const markRevealTarget = (element) => {
-      if (element.classList.contains('card-reveal-ready') || element.classList.contains('section-reveal-ready')) return;
       const isCard = isVisualCard(element);
+      if (isCard) enableCardTilt(element);
+      if (element.classList.contains('card-reveal-entered') || element.classList.contains('section-reveal-entered')) return;
+      if (element.classList.contains('card-reveal-ready') || element.classList.contains('section-reveal-ready')) {
+        observer.observe(element);
+        return;
+      }
       if (isCard) {
         const siblings = Array.from(element.parentElement?.children || []).filter(isVisualCard);
         const siblingIndex = Math.max(0, siblings.indexOf(element));
