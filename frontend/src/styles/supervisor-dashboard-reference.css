@@ -98,7 +98,9 @@
 .supx-nav-item:hover { color: #fff; background: rgba(255,255,255,.1); transform: translateX(-2px); }
 .supx-nav-item.active { color: #fff; background: linear-gradient(100deg,#0bb77c,#08a96f); box-shadow: 0 8px 20px rgba(0,196,126,.19); }
 .supx-nav-item.active > svg { opacity: 1; }
-.supx-sidebar-bottom { display: flex; min-height: 50px; align-items: center; justify-content: center; margin-top: auto; padding: 9px 12px 164px; color: rgba(238,250,242,.82); font-size: 10px; font-weight: 650; text-align: center; }
+.supx-sidebar-bottom { display: flex; flex-direction: column; gap: 9px; min-height: 50px; margin-top: auto; padding: 9px 0; color: rgba(238,250,242,.76); font-size: 10px; font-weight: 650; text-align: center; }
+.supx-sidebar-logout { display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; min-height: 50px; padding: 9px 12px; border: 1px solid rgba(224,247,233,.16); border-radius: 16px; color: #eefaf2; background: rgba(255,255,255,.07); font-size: 12px; font-weight: 700; transition: background .18s ease; }
+.supx-sidebar-logout:hover { background: rgba(255,255,255,.14); }
 .supx-overlay { display: none; }
 
 /* Top title strip */
@@ -335,6 +337,12 @@
   .supx-donut > div { width: 86px; height: 86px; }
   .supx-topbar-actions { gap: 8px; }
 }
+@media (max-height: 800px) and (min-width: 851px) {
+  .supx-sidebar { padding-top: 18px; padding-bottom: 14px; }
+  .supx-brand { min-height: 139px; gap: 7px; padding-bottom: 12px; }
+  .supx-navigation { gap: 10px; margin-top: 22px; }
+  .supx-nav-item { min-height: 49px; }
+}
 @media (max-width: 850px) {
   .supx-main { margin-right: 0; }
   .supx-sidebar { position: fixed; top: 0; right: 0; bottom: 0; width: min(310px,88vw); min-height: 0; height: 100dvh; padding: 22px 18px; overflow: hidden; transform: translateX(105%); transition: transform .25s ease; }
@@ -349,6 +357,13 @@
   .supx-side-stack { grid-row: auto; }
   .supx-side-stack .supx-skill-card { height: 145px; min-height: 145px; }
   .supx-side-stack .supx-skill-card img { min-height: 145px; }
+}
+@media (max-width: 850px) and (max-height: 800px) {
+  .supx-sidebar { padding-top: 14px; padding-bottom: 12px; }
+  .supx-brand { min-height: 128px; gap: 6px; padding-bottom: 10px; }
+  .supx-brand img { width: 76px; height: 76px; }
+  .supx-navigation { gap: 8px; margin-top: 20px; }
+  .supx-nav-item { min-height: 46px; }
 }
 @media (max-width: 640px) {
   .supx-topbar { min-height: 69px; height: auto; padding: 8px 11px; gap: 8px; }

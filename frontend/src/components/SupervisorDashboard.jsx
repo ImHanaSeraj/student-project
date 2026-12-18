@@ -377,7 +377,10 @@ export default function SupervisorDashboard({
             return <button type="button" key={id} className={`supx-nav-item ${activePage === id ? 'active' : ''}`} onClick={() => navigate(id)}><Icon size={22} /><span>{label}</span>{count !== null && statsLoaded && <small>{faNumber(count)}</small>}</button>;
           })}
         </nav>
-        <div className="supx-sidebar-bottom"><span>سامانه مدیریت پروپوزال</span></div>
+        <div className="supx-sidebar-bottom">
+          <span>سامانه مدیریت پروپوزال</span>
+          <button type="button" className="supx-sidebar-logout" onClick={onLogout}><LogOut size={19} /> خروج از حساب کاربری</button>
+        </div>
       </aside>
 
       <div className="supx-main">
