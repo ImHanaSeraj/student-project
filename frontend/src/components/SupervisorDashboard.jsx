@@ -389,7 +389,7 @@ export default function SupervisorDashboard({
           <div className="supx-topbar-actions">
             {onThemeChange && <ThemeToggle theme={theme} onChange={onThemeChange} />}
             <button type="button" className="supx-top-icon supx-settings-top" onClick={() => navigate('settings')} aria-label="تنظیمات"><Settings size={23} /></button>
-            <button type="button" className="supx-top-icon supx-refresh-top" onClick={loadProposals} aria-label="به‌روزرسانی اطلاعات" title="به‌روزرسانی"><RefreshCw size={20} /></button>
+            <button type="button" className="supx-top-icon supx-refresh-top" onClick={loadProposals} disabled={loading} aria-label="به‌روزرسانی اطلاعات" title={loading ? 'در حال به‌روزرسانی' : 'به‌روزرسانی'}><RefreshCw size={20} className={loading ? 'supx-spin' : undefined} /></button>
             <div className="supx-notice-wrap">
               <button type="button" className="supx-top-icon supx-notice-button" onClick={() => { setNoticeOpen((open) => !open); setUserMenuOpen(false); }} aria-label="اطلاعیه‌ها"><Bell size={23} />{badgeCount > 0 && <small>{faNumber(badgeCount)}</small>}</button>
               {noticeOpen && <div className="supx-dropdown supx-notice-dropdown"><strong>آخرین اطلاعیه‌ها</strong>{activity.length ? activity.slice(0, 3).map((item) => <button type="button" key={item.id} onClick={() => navigate('announcements')}><span>{statusMessage(item.status)}</span><small>{item.title || 'پروپوزال بدون عنوان'}</small></button>) : <p>{error ? 'اطلاعیه‌ها پس از اتصال به سامانه نمایش داده می‌شوند.' : 'اطلاعیه‌ای ثبت نشده است.'}</p>}</div>}

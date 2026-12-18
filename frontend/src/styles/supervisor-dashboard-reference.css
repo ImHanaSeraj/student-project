@@ -371,7 +371,7 @@
   .supx-system-title { gap: 5px; font-size: 11px; }
   .supx-system-title svg { width: 17px; }
   .supx-topbar-actions { gap: 3px; }
-  .supx-settings-top, .supx-refresh-top { display: none; }
+  .supx-settings-top { display: none; }
   .supx-topbar-actions > .theme-toggle { padding: 2px; gap: 1px; }
   .supx-topbar-actions > .theme-toggle button { width: 27px; height: 27px; }
   .supx-top-icon { flex-basis: 34px; width: 34px; height: 34px; }

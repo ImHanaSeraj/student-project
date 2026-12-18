@@ -204,6 +204,7 @@ export async function getAvailableSupervisors() {
 export async function getSupervisorProposals() {
   return request('/supervisor/proposals', {
     method: 'GET',
+    cache: 'no-store',
   });
 }
 
