@@ -31,8 +31,8 @@ import {
 
 import '../styles/proposal-form.css';
 import '../styles/proposal-form-reference.css';
-import bannerFull from '../assets/proposal-form-banner-full.png';
-import bannerFullDark from '../assets/proposal-form-banner-dark.png';
+import bannerLeft from '../assets/proposal-form-banner-left.png';
+import bannerRight from '../assets/proposal-form-banner-right.png';
 
 const initialForm = {
   title: '',
@@ -317,9 +317,9 @@ function ProposalForm({ onSuccess, onBack }) {
 
       {/* Header Banner */}
       <section className="proposal-hero">
-        <img className="proposal-hero-reference-image proposal-light-banner" src={bannerFull} alt="ثبت پروپوزال پایان‌نامه؛ لطفاً اطلاعات مربوط به پروپوزال خود را با دقت تکمیل کنید." />
-        <img className="proposal-hero-reference-image proposal-dark-banner" src={bannerFullDark} alt="" aria-hidden="true" />
-        <div className="proposal-hero-content proposal-reference-accessible-copy">
+        <img className="proposal-hero-ref-left" src={bannerLeft} alt="" aria-hidden="true" />
+        <img className="proposal-hero-ref-right" src={bannerRight} alt="" aria-hidden="true" />
+        <div className="proposal-hero-content">
           <h1>ثبت پروپوزال پایان‌نامه</h1>
           <p>لطفاً اطلاعات مربوط به پروپوزال خود را با دقت تکمیل کنید.</p>
         </div>
