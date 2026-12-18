@@ -1,9 +1,21 @@
+.hero-text { position: relative; z-index: 2; }
+.hero-text > :not(.hero-geometry) { position: relative; z-index: 1; }
 .hero-geometry {
   position: absolute;
-  z-index: 1;
-  inset: 0;
-  overflow: hidden;
+  z-index: 0;
+  inset: -42px -40px;
+  overflow: visible;
+  transform-origin: center;
+  animation: hero-geometry-revolution 36s linear infinite;
   pointer-events: none;
+}
+.geometry-orbit-path {
+  position: absolute;
+  inset: 8px;
+  border: 1px solid rgba(151,235,190,.18);
+  border-radius: 50%;
+  box-shadow: 0 0 24px rgba(63,193,128,.055),inset 0 0 24px rgba(63,193,128,.035);
+  transform: rotate(-7deg);
 }
 .geometry-float {
   position: absolute;
@@ -13,10 +25,10 @@
   transform-style: preserve-3d;
   animation: geometry-float 6.5s ease-in-out infinite;
 }
-.geometry-cube-position { top: 22%; left: 29%; width: 68px; height: 68px; perspective: 650px; }
-.geometry-sphere-position { top: 49%; left: 52%; width: 58px; height: 58px; animation-delay: -1.4s; }
-.geometry-ring-position { bottom: 12%; left: 24%; width: 94px; height: 76px; animation-delay: -2.8s; }
-.geometry-gem-position { top: 13%; left: 62%; width: 56px; height: 70px; animation-delay: -4.2s; }
+.geometry-cube-position { top: -5px; left: 18%; width: 68px; height: 68px; perspective: 650px; }
+.geometry-sphere-position { top: 39%; right: -5px; width: 58px; height: 58px; animation-delay: -1.4s; }
+.geometry-ring-position { bottom: -5px; left: 14%; width: 94px; height: 76px; animation-delay: -2.8s; }
+.geometry-gem-position { top: 5%; right: 19%; width: 56px; height: 70px; animation-delay: -4.2s; }
 .geometry-cube { position: relative; width: 44px; height: 44px; transform-style: preserve-3d; animation: geometry-cube-turn 18s linear infinite; }
 .geometry-face { position: absolute; inset: 0; border: 1px solid rgba(202,255,227,.65); background: linear-gradient(145deg,rgba(118,236,174,.35),rgba(14,126,91,.13)); box-shadow: inset 0 0 14px rgba(143,255,198,.18); -webkit-backface-visibility: visible; backface-visibility: visible; }
 .geometry-face-front { transform: translateZ(22px); }
@@ -29,25 +41,26 @@
 .geometry-ring { width: 70px; height: 70px; display: block; border: 5px solid #d8b966; border-radius: 50%; transform: rotateX(67deg) rotateZ(-20deg); box-shadow: inset 0 0 9px rgba(255,229,157,.3), 0 0 15px rgba(232,192,91,.35); animation: geometry-ring-turn 11s linear infinite; }
 .geometry-gem { position: relative; width: 40px; height: 56px; display: block; clip-path: polygon(50% 0,100% 47%,50% 100%,0 47%); background: linear-gradient(135deg,#e5c778 0%,#b99748 42%,#39bd86 44%,#0c6648 100%); filter: drop-shadow(0 0 14px rgba(217,184,101,.3)); animation: geometry-gem-turn 7s ease-in-out infinite; }
 .geometry-gem::after { position: absolute; inset: 2px; clip-path: polygon(50% 0,50% 48%,0 47%); background: rgba(255,250,218,.44); content: ''; }
+@keyframes hero-geometry-revolution { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 @keyframes geometry-float { 0%,100% { translate: 0 0; } 50% { translate: 14px -16px; } }
 @keyframes geometry-cube-turn { from { transform: rotateX(-22deg) rotateY(0deg) rotateZ(6deg); } to { transform: rotateX(338deg) rotateY(360deg) rotateZ(366deg); } }
 @keyframes geometry-ring-turn { from { transform: rotateX(67deg) rotateZ(-20deg); } to { transform: rotateX(67deg) rotateZ(340deg); } }
 @keyframes geometry-gem-turn { 0%,100% { transform: rotateY(-18deg) rotateZ(-9deg); } 50% { transform: rotateY(22deg) rotateZ(8deg); } }
 
 @media (max-width: 900px) {
-  .hero-geometry { opacity: .72; }
-  .geometry-cube-position { top: 22%; left: 30%; transform: scale(.82); }
-  .geometry-sphere-position { top: 48%; left: 62%; transform: scale(.8); }
-  .geometry-ring-position { bottom: 10%; left: 24%; transform: scale(.82); }
-  .geometry-gem-position { top: 20%; left: 68%; transform: scale(.78); }
+  .hero-geometry { inset: -24px -20px; opacity: .72; }
+  .geometry-cube-position { top: -4px; left: 14%; transform: scale(.82); }
+  .geometry-sphere-position { top: 38%; right: -3px; transform: scale(.8); }
+  .geometry-ring-position { bottom: -5px; left: 12%; transform: scale(.82); }
+  .geometry-gem-position { top: 5%; right: 15%; transform: scale(.78); }
 }
 @media (max-width: 600px) {
-  .hero-geometry { opacity: .52; }
-  .geometry-cube-position { top: 13%; left: 26%; transform: scale(.62); }
-  .geometry-sphere-position { top: 47%; left: 57%; transform: scale(.58); }
-  .geometry-ring-position { bottom: 6%; left: 18%; transform: scale(.62); }
-  .geometry-gem-position { top: 10%; left: 68%; transform: scale(.58); }
+  .hero-geometry { inset: -18px -14px; opacity: .55; }
+  .geometry-cube-position { top: 0; left: 10%; transform: scale(.62); }
+  .geometry-sphere-position { top: 39%; right: -2px; transform: scale(.58); }
+  .geometry-ring-position { bottom: 0; left: 8%; transform: scale(.62); }
+  .geometry-gem-position { top: 4%; right: 9%; transform: scale(.58); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .geometry-float,.geometry-cube,.geometry-ring,.geometry-gem { animation: none !important; }
+  .hero-geometry,.geometry-float,.geometry-cube,.geometry-ring,.geometry-gem { animation: none !important; }
 }
