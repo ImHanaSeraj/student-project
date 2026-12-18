@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import industryHero from '../assets/industry-dashboard-reference-hero.jpg';
 import industryActivityArt from '../assets/industry-dashboard-reference-activity-art.jpg';
-import industryCrest from '../assets/industry-liaison-logo.png';
+import industryCrest from '../assets/logo.png';
 import { Activity, Sun, Moon, ArrowLeft, Leaf,
   LayoutDashboard,
   Users,
