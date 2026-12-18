@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import industryHero from '../assets/industry-reference-hero.jpg';
+import industryHero from '../assets/industry-dashboard-reference-hero.jpg';
+import industryActivityArt from '../assets/industry-dashboard-reference-activity-art.jpg';
 import industryCrest from '../assets/industry-liaison-logo.png';
-import { Activity, Sun, Moon, ArrowLeft, Zap,
+import { Activity, Sun, Moon, ArrowLeft, Leaf,
   LayoutDashboard,
   Users,
   GraduationCap,
@@ -404,16 +405,9 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout }) {
     getMemberRoles(member).includes('supervisor')
   );
 
-  const departmentHeads = staff.filter((member) =>
-    getMemberRoles(member).includes('department_head')
-  );
-
   const activeStaff = staff.filter(
     (member) => member.is_active
   );
-
-  const pageTitle =
-    navigation.find((item) => item.id === activePage)?.label || 'داشبورد';
 
   // =====================================================
   // داشبورد اصلی
@@ -423,91 +417,93 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout }) {
     const recentProposals = [...proposals]
       .sort((a, b) => new Date(b.approved_at || b.updated_at || b.created_at || 0) - new Date(a.approved_at || a.updated_at || a.created_at || 0))
       .slice(0, 5);
-    const shortcuts = [
-      { id: 'proposals', label: 'پروپوزال‌های تأییدشده', detail: 'مشاهده و پیگیری', icon: FileCheck2 },
-      { id: 'staff', label: 'کادر آموزشی', detail: 'مدیریت اعضا', icon: Users },
-      { id: 'groups', label: 'گروه‌های آموزشی', detail: 'تنظیم گروه‌ها', icon: Building2 },
-      { id: 'tracking', label: 'پیگیری اداری', detail: 'مشاهده وضعیت‌ها', icon: ClipboardList },
-    ];
+    const activeRate = staff.length ? Math.round((activeStaff.length / staff.length) * 100) : 0;
+    const formatCount = (value) => Number(value || 0).toLocaleString('fa-IR');
+    const formatApprovalDate = (proposal) => {
+      const value = proposal.approved_at || proposal.updated_at || proposal.created_at;
+      return value ? new Date(value).toLocaleDateString('fa-IR') : 'ثبت نشده';
+    };
 
     return (
       <>
         <section className="il-reference-hero" aria-label="پنل ارتباط با صنعت">
-          <img src={industryHero} alt="پنل ارتباط با صنعت؛ مدیریت اعضای علمی و پیگیری پروپوزال‌های تأییدشده" />
+          <img src={industryHero} alt="ارتباط با صنعت؛ پل ارتباطی دانشگاه و صنعت برای آینده‌ای روشن" />
         </section>
 
-        <section className="il-stats-grid">
-          <StatCard icon={Users} label="کل اعضای کادر آموزشی" value={staff.length} detail="تعداد حساب‌های ثبت‌شده" />
-          <StatCard icon={GraduationCap} label="استادان راهنما" value={supervisors.length} detail="حساب‌های دارای نقش استاد راهنما" />
-          <StatCard icon={Building2} label="مدیران گروه" value={departmentHeads.length} detail="حساب‌های دارای نقش مدیر گروه" />
-          <StatCard icon={FileCheck2} label="پروپوزال‌های تأییدشده" value={proposals.length} detail="آماده پیگیری اداری" />
+        <section className="il-stats-grid il-reference-stats-grid" aria-label="آمار ارتباط با صنعت">
+          <StatCard icon={Building2} label="گروه‌های آموزشی تحت مدیریت" value={managedGroups.length} detail="گروه‌های انتخاب‌شده" />
+          <StatCard icon={Users} label="اعضای فعال کادر آموزشی" value={activeStaff.length} detail={`از ${formatCount(staff.length)} حساب ثبت‌شده`} />
+          <StatCard icon={FileCheck2} label="پروپوزال‌های آماده پیگیری" value={proposals.length} detail="تأییدشده در مراحل آموزشی" />
+          <StatCard icon={GraduationCap} label="استادان راهنما" value={supervisors.length} detail="از کادر آموزشی ثبت‌شده" />
         </section>
 
-        <section className="il-dashboard-grid il-reference-dashboard-grid">
-          <div className="il-panel il-dashboard-proposals">
-            <div className="il-panel-heading">
-              <div><h2>پروپوزال‌های ارجاع‌شده</h2><p>آخرین پروپوزال‌های تأییدشده برای پیگیری اداری</p></div>
-              <FileCheck2 size={22} />
+        <section className="il-panel il-reference-proposals-panel">
+          <div className="il-panel-heading il-reference-panel-heading">
+            <div><h2>پروپوزال‌های آمادهٔ پیگیری</h2><p>آخرین پروپوزال‌های تأییدشده برای پیگیری اداری</p></div>
+            <button className="il-reference-see-all" type="button" onClick={() => setActivePage('proposals')}>مشاهده همه <ArrowLeft size={16} /></button>
+          </div>
+          {recentProposals.length ? (
+            <div className="il-table-wrap il-reference-table-wrap">
+              <table className="il-table il-reference-table">
+                <thead><tr><th>ردیف</th><th>نام دانشجو</th><th>موضوع پروپوزال</th><th>استاد راهنما</th><th>تاریخ تأیید</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+                <tbody>
+                  {recentProposals.map((proposal, index) => (
+                    <tr key={proposal.id}>
+                      <td>{formatCount(index + 1)}</td>
+                      <td>{proposal.student?.name || 'نامشخص'}</td>
+                      <td className="il-reference-title-cell">{proposal.title || 'بدون عنوان'}</td>
+                      <td>{proposal.supervisor?.name || 'نامشخص'}</td>
+                      <td>{formatApprovalDate(proposal)}</td>
+                      <td><span className="il-reference-status-pill">آماده پیگیری</span></td>
+                      <td><button className="il-reference-row-action" type="button" onClick={() => setActivePage('proposals')}>مشاهده</button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-            {recentProposals.length === 0 ? <EmptyState text="هنوز پروپوزال تأییدشده‌ای ثبت نشده است." /> : (
-              <div className="il-recent-list">
-                {recentProposals.map((proposal) => (
-                  <div className="il-recent-item" key={proposal.id}>
-                    <div className="il-recent-icon"><FileCheck2 size={19} /></div>
-                    <div className="il-recent-info">
-                      <strong>{proposal.title || 'بدون عنوان'}</strong>
-                      <span>{proposal.student?.name || 'نامشخص'}{proposal.supervisor?.name ? ` · استاد راهنما: ${proposal.supervisor.name}` : ''}</span>
-                    </div>
-                    <span className="il-status-badge">تأییدشده</span>
+          ) : <EmptyState text="هنوز پروپوزال تأییدشده‌ای برای پیگیری ثبت نشده است." />}
+        </section>
+
+        <section className="il-reference-bottom-grid">
+          <article className="il-panel il-reference-staff-status">
+            <div className="il-panel-heading il-reference-panel-heading">
+              <div><h2>وضعیت کادر آموزشی</h2><p>حساب‌های فعال از مجموع اعضا</p></div><Activity size={22} />
+            </div>
+            <div className="il-reference-status-content">
+              <div className="il-reference-status-legend">
+                <div><i className="il-reference-dot-active" /><span>حساب‌های فعال</span><strong>{formatCount(activeStaff.length)}</strong></div>
+                <div><i className="il-reference-dot-inactive" /><span>حساب‌های غیرفعال</span><strong>{formatCount(staff.length - activeStaff.length)}</strong></div>
+                <div><i className="il-reference-dot-groups" /><span>گروه‌های تحت مدیریت</span><strong>{formatCount(managedGroups.length)}</strong></div>
+              </div>
+              <div className="il-reference-donut" style={{ '--il-active-rate': `${activeRate}%` }}>
+                <div><strong>{staff.length ? `${formatCount(activeRate)}٪` : '—'}</strong><span>درصد اعضای فعال</span></div>
+              </div>
+            </div>
+          </article>
+
+          <article className="il-panel il-reference-activity-panel">
+            <div className="il-panel-heading il-reference-panel-heading">
+              <div><h2>فعالیت‌های اخیر</h2><p>آخرین تغییرات پروپوزال‌های تأییدشده</p></div>
+              <button className="il-reference-text-link" type="button" onClick={() => setActivePage('proposals')}>مشاهده همه <ArrowLeft size={15} /></button>
+            </div>
+            <div className="il-reference-activity-content">
+              <div className="il-reference-activity-list">
+                {recentProposals.slice(0, 2).map((proposal) => (
+                  <div className="il-reference-activity-item" key={proposal.id}>
+                    <span />
+                    <div><strong>{proposal.title || 'پروپوزال بدون عنوان'}</strong><time>{formatApprovalDate(proposal)}</time></div>
                   </div>
                 ))}
+                {!recentProposals.length && <p className="il-reference-empty">فعالیتی برای نمایش وجود ندارد.</p>}
               </div>
-            )}
-            <button className="il-text-button" onClick={() => setActivePage('proposals')}>مشاهده همه پروپوزال‌ها <ArrowLeft size={15} /></button>
-          </div>
-
-          <div className="il-dashboard-side-stack">
-            <section className="il-panel il-quick-access">
-              <div className="il-panel-heading"><div><h2>دسترسی سریع</h2><p>بخش‌های پرکاربرد پنل</p></div><Zap size={21} /></div>
-              <div className="il-shortcut-list">
-                {shortcuts.map(({ id, label, detail, icon: Icon }) => (
-                  <button className="il-shortcut" key={id} onClick={() => setActivePage(id)}>
-                    <span className="il-shortcut-icon"><Icon size={19} /></span>
-                    <span className="il-shortcut-copy"><strong>{label}</strong><small>{detail}</small></span>
-                    <ArrowLeft size={16} />
-                  </button>
-                ))}
-              </div>
-            </section>
-
-            <section className="il-panel il-activity-panel">
-              <div className="il-panel-heading"><div><h2>فعالیت‌های اخیر</h2><p>آخرین به‌روزرسانی‌های پروپوزال‌ها</p></div><Activity size={21} /></div>
-              {recentProposals.length ? <div className="il-activity-list">
-                {recentProposals.slice(0, 3).map((proposal) => {
-                  const dateValue = proposal.approved_at || proposal.updated_at || proposal.created_at;
-                  return <div className="il-activity-item" key={proposal.id}>
-                    <span className="il-activity-dot" />
-                    <div><strong>{proposal.title || 'پروپوزال بدون عنوان'}</strong><span>تأیید شده{dateValue ? ` · ${new Date(dateValue).toLocaleDateString('fa-IR')}` : ''}</span></div>
-                  </div>;
-                })}
-              </div> : <EmptyState text="فعالیتی برای نمایش وجود ندارد." />}
-            </section>
-
-            <section className="il-panel il-staff-status-panel">
-              <div className="il-panel-heading"><div><h2>وضعیت کادر آموزشی</h2><p>حساب‌های فعال از مجموع اعضا</p></div><Users size={21} /></div>
-              <div className="il-progress-item"><div><span>حساب‌های فعال</span><strong>{activeStaff.length} از {staff.length}</strong></div>
-                <div className="il-progress-track"><div className="il-progress-fill" style={{ width: `${staff.length ? (activeStaff.length / staff.length) * 100 : 0}%` }} /></div>
-              </div>
-              <div className="il-role-summary"><div><GraduationCap size={19} /><span>استاد راهنما</span><strong>{supervisors.length}</strong></div><div><Building2 size={19} /><span>مدیر گروه</span><strong>{departmentHeads.length}</strong></div></div>
-            </section>
-
-            <section className="il-panel il-managed-groups">
-              <div className="il-panel-heading"><div><h2>گروه‌های تحت مدیریت</h2><p>{managedGroups.length} گروه آموزشی</p></div><Building2 size={21} /></div>
-              {managedGroups.length ? <div className="il-managed-group-list">{managedGroups.slice(0, 4).map((group) => <span key={group.id}>{group.name}</span>)}</div> : <EmptyState text="هنوز گروه آموزشی انتخاب نشده است." />}
-              <button className="il-text-button" onClick={() => setActivePage('groups')}>مدیریت گروه‌ها <ArrowLeft size={15} /></button>
-            </section>
-          </div>
+              <img src={industryActivityArt} alt="" aria-hidden="true" />
+            </div>
+          </article>
         </section>
+
+        <footer className="il-reference-footer">
+          <span>سامانه مدیریت پروژه‌های دانشجویی</span><span>دانشگاه ملی مهارت · ارتباط با صنعت</span>
+        </footer>
       </>
     );
   };
@@ -1019,7 +1015,7 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout }) {
           </div>
 
           <div>
-            <strong>سامانه پروژه دانشجویی</strong>
+            <strong>دانشگاه ملی مهارت</strong>
             <span>پنل ارتباط با صنعت</span>
           </div>
 
@@ -1030,19 +1026,6 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout }) {
             <X size={21} />
           </button>
         </div>
-
-        <div className="il-user-card">
-          <div className="il-user-avatar">
-            <UserRound size={25} />
-          </div>
-
-          <div>
-            <strong>{user?.name || 'مسئول ارتباط با صنعت'}</strong>
-            <span>مسئول ارتباط با صنعت</span>
-          </div>
-        </div>
-
-        <div className="il-nav-title">منوی اصلی</div>
 
         <nav className="il-navigation">
           {navigation.map((item) => {
@@ -1097,13 +1080,13 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout }) {
             <button
               className="il-menu-button"
               onClick={() => setMenuOpen(true)}
+              aria-label="باز کردن منو"
             >
               <Menu size={22} />
             </button>
-
             <div>
-              <h2>{pageTitle}</h2>
-              <span>سامانه مدیریت پروژه‌های دانشجویی</span>
+              <h2>سامانه مدیریت پروژه‌های دانشجویی</h2>
+              <span><Leaf size={15} /> دانشگاه ملی مهارت</span>
             </div>
           </div>
 
@@ -1111,26 +1094,29 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout }) {
             {onThemeChange && (
               <button
                 className="il-refresh-button"
-                onClick={() =>
-                  onThemeChange(theme === 'dark' ? 'light' : 'dark')
-                }
+                onClick={() => onThemeChange(theme === 'dark' ? 'light' : 'dark')}
                 title={theme === 'dark' ? 'فعال‌سازی پوسته روشن' : 'فعال‌سازی پوسته تیره'}
                 aria-label="تغییر پوسته"
               >
                 {theme === 'dark' ? <Sun size={19} /> : <Moon size={19} />}
               </button>
             )}
-
             <button
               className="il-refresh-button"
               onClick={loadData}
               title="به‌روزرسانی اطلاعات"
+              aria-label="به‌روزرسانی اطلاعات"
             >
-              <RefreshCw size={19} />
+              <RefreshCw size={19} className={loading ? 'il-spin' : ''} />
             </button>
-
-            <div className="il-topbar-avatar">
-              <UserRound size={20} />
+            <div className="il-topbar-profile">
+              <div className="il-topbar-profile-copy">
+                <strong>{user?.name || 'مسئول ارتباط با صنعت'}</strong>
+                <span>مسئول ارتباط با صنعت</span>
+              </div>
+              <div className="il-topbar-avatar">
+                {user?.avatar_url ? <img src={user.avatar_url} alt="" /> : <span>{(user?.name || 'م').trim().charAt(0)}</span>}
+              </div>
             </div>
           </div>
         </header>
@@ -1184,7 +1170,7 @@ function StatCard({ icon: Icon, label, value, detail }) {
       </div>
 
       <div className="il-stat-label">{label}</div>
-      <strong className="il-stat-value">{value}</strong>
+      <strong className="il-stat-value">{Number(value || 0).toLocaleString('fa-IR')}</strong>
       <span className="il-stat-detail">{detail}</span>
     </div>
   );
