@@ -374,7 +374,7 @@ export default function SupervisorDashboard({
         <nav className="supx-navigation" aria-label="منوی اصلی">
           {navigation.map(({ id, label, icon: Icon }) => {
             const count = id === 'proposals' ? proposals.length : id === 'students' ? computedStats.activeStudents : id === 'revisions' ? revisionRequests.length : null;
-            return <button type="button" key={id} className={`supx-nav-item ${activePage === id ? 'active' : ''}`} onClick={() => navigate(id)}><Icon size={22} /><span>{label}</span>{count !== null && statsLoaded && <small>{faNumber(count)}</small>}</button>;
+            return <button type="button" key={id} className={`supx-nav-item ${id === 'revisions' ? 'revision-request-nav-item' : ''} ${activePage === id ? 'active' : ''}`} onClick={() => navigate(id)}><Icon size={22} /><span>{label}</span>{count !== null && statsLoaded && <small>{faNumber(count)}</small>}</button>;
           })}
         </nav>
         <div className="supx-sidebar-bottom">
