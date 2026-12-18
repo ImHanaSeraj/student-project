@@ -6,6 +6,7 @@ import LoginForm from './components/LoginForm.jsx';
 import RegisterForm from './components/RegisterForm.jsx';
 import TrackForm from './components/TrackForm.jsx';
 import AmbientParticles from './components/AmbientParticles.jsx';
+import ScrollProgress from './components/ScrollProgress.jsx';
 
 import HomePage from './pages/HomePage.jsx';
 import AboutPage from './pages/AboutPage.jsx';
@@ -210,13 +211,14 @@ export default function App() {
 
   // نمایش هنگام بررسی ورود
   if (checkingAuth) {
-    return <><AmbientParticles /><div className="notice">در حال بررسی وضعیت ورود...</div></>;
+    return <><ScrollProgress /><AmbientParticles /><div className="notice">در حال بررسی وضعیت ورود...</div></>;
   }
 
   // نمایش داشبورد کاربر واردشده
   if (user) {
     return (
       <>
+        <ScrollProgress />
         <AmbientParticles />
         <Dashboard
           theme={theme}
@@ -235,6 +237,7 @@ export default function App() {
 
   return (
     <>
+      <ScrollProgress />
       <AmbientParticles />
       <a className="skip-link" href="#main">
         پرش به محتوای اصلی

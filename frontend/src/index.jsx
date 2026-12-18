@@ -18,6 +18,7 @@ import './styles/sidebar-logout.css';
 import './styles/sidebar-compact.css';
 import './styles/ambient-particles.css';
 import './styles/section-reveal.css';
+import './styles/scroll-progress.css';
 
 import App from './App.jsx';
 
