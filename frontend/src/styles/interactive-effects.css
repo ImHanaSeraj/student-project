@@ -10,14 +10,54 @@
 
 .feature-card,
 .about-ref-feature,
-.about-guide-role {
+.about-guide-role,
+.dashboard-shell .workflow-card,
+.dashboard-shell .role-selector-card,
+.dashboard-shell .my-proposal-card,
+.dashboard-shell .proposal-card,
+.dashboard-shell .proposal-keywords-card,
+.dh-shell .dh-panel,
+.dh-shell .dh-stat-card,
+.dh-shell .dh-proposal-card,
+.dh-shell .dh-note-card,
+.dh-shell .dh-profile-card,
+.supx-shell .supx-panel,
+.supx-shell .supx-stat-card,
+.supx-shell .supx-student-card,
+.supx-shell .supx-proposal-card,
+.supx-shell .supx-setting-card,
+.supx-shell .supx-skill-card,
+.industry-dashboard .il-panel,
+.industry-dashboard .il-stat-card,
+.industry-dashboard .il-proposal-card,
+.industry-dashboard .il-user-card {
   position: relative;
   isolation: isolate;
 }
 
 .feature-card::after,
 .about-ref-feature::after,
-.about-guide-role::after {
+.about-guide-role::after,
+.dashboard-shell .workflow-card::after,
+.dashboard-shell .role-selector-card::after,
+.dashboard-shell .my-proposal-card::after,
+.dashboard-shell .proposal-card::after,
+.dashboard-shell .proposal-keywords-card::after,
+.dh-shell .dh-panel::after,
+.dh-shell .dh-stat-card::after,
+.dh-shell .dh-proposal-card::after,
+.dh-shell .dh-note-card::after,
+.dh-shell .dh-profile-card::after,
+.supx-shell .supx-panel::after,
+.supx-shell .supx-stat-card::after,
+.supx-shell .supx-student-card::after,
+.supx-shell .supx-proposal-card::after,
+.supx-shell .supx-setting-card::after,
+.supx-shell .supx-skill-card::after,
+.industry-dashboard .il-panel::after,
+.industry-dashboard .il-stat-card::after,
+.industry-dashboard .il-proposal-card::after,
+.industry-dashboard .il-user-card::after {
   position: absolute;
   z-index: 2;
   inset: -1px;
@@ -44,14 +84,66 @@
 
 .feature-card:hover::after,
 .about-ref-feature:hover::after,
-.about-guide-role:hover::after { opacity: 1; }
+.about-guide-role:hover::after,
+.dashboard-shell .workflow-card:hover::after,
+.dashboard-shell .role-selector-card:hover::after,
+.dashboard-shell .my-proposal-card:hover::after,
+.dashboard-shell .proposal-card:hover::after,
+.dashboard-shell .proposal-keywords-card:hover::after,
+.dh-shell .dh-panel:hover::after,
+.dh-shell .dh-stat-card:hover::after,
+.dh-shell .dh-proposal-card:hover::after,
+.dh-shell .dh-note-card:hover::after,
+.dh-shell .dh-profile-card:hover::after,
+.supx-shell .supx-panel:hover::after,
+.supx-shell .supx-stat-card:hover::after,
+.supx-shell .supx-student-card:hover::after,
+.supx-shell .supx-proposal-card:hover::after,
+.supx-shell .supx-setting-card:hover::after,
+.supx-shell .supx-skill-card:hover::after,
+.industry-dashboard .il-panel:hover::after,
+.industry-dashboard .il-stat-card:hover::after,
+.industry-dashboard .il-proposal-card:hover::after,
+.industry-dashboard .il-user-card:hover::after { opacity: 1; }
 :root[data-theme='light'] .feature-card::after,
 :root[data-theme='light'] .about-ref-feature::after,
-:root[data-theme='light'] .about-guide-role::after { opacity: .63; }
+:root[data-theme='light'] .about-guide-role::after,
+:root[data-theme='light'] .dashboard-shell .workflow-card::after,
+:root[data-theme='light'] .dashboard-shell .role-selector-card::after,
+:root[data-theme='light'] .dashboard-shell .my-proposal-card::after,
+:root[data-theme='light'] .dashboard-shell .proposal-card::after,
+:root[data-theme='light'] .dashboard-shell .proposal-keywords-card::after,
+:root[data-theme='light'] .dh-shell .dh-panel::after,
+:root[data-theme='light'] .dh-shell .dh-stat-card::after,
+:root[data-theme='light'] .dh-shell .dh-proposal-card::after,
+:root[data-theme='light'] .dh-shell .dh-note-card::after,
+:root[data-theme='light'] .dh-shell .dh-profile-card::after,
+:root[data-theme='light'] .supx-shell .supx-panel::after,
+:root[data-theme='light'] .supx-shell .supx-stat-card::after,
+:root[data-theme='light'] .supx-shell .supx-student-card::after,
+:root[data-theme='light'] .supx-shell .supx-proposal-card::after,
+:root[data-theme='light'] .supx-shell .supx-setting-card::after,
+:root[data-theme='light'] .supx-shell .supx-skill-card::after,
+:root[data-theme='light'] .industry-dashboard .il-panel::after,
+:root[data-theme='light'] .industry-dashboard .il-stat-card::after,
+:root[data-theme='light'] .industry-dashboard .il-proposal-card::after,
+:root[data-theme='light'] .industry-dashboard .il-user-card::after { opacity: .63; }
 
 .btn,
 .about-ref-button,
 .header-login,
+.workflow-start-button,
+.dh-guide-button,
+.dh-outline-button,
+.dh-review-button,
+.dh-submit-button,
+.supx-submit,
+.supx-table-review,
+.supx-proposal-card > button,
+.il-primary-button,
+.il-action-button,
+.il-logout-button,
+.il-refresh-button,
 [data-magnetic] {
   translate: var(--magnetic-x, 0px) var(--magnetic-y, 0px);
   transition: translate .18s cubic-bezier(.2,.75,.3,1), transform .18s ease, box-shadow .2s ease, background .2s ease;
@@ -59,9 +151,9 @@
 }
 
 @media (hover: none), (pointer: coarse) {
-  .btn,.about-ref-button,.header-login,[data-magnetic] { translate: none; will-change: auto; }
+  .btn,.about-ref-button,.header-login,.workflow-start-button,.dh-guide-button,.dh-outline-button,.dh-review-button,.dh-submit-button,.supx-submit,.supx-table-review,.supx-proposal-card > button,.il-primary-button,.il-action-button,.il-logout-button,.il-refresh-button,[data-magnetic] { translate: none; will-change: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .feature-card::after,.about-ref-feature::after,.about-guide-role::after { animation: none; }
-  .btn,.about-ref-button,.header-login,[data-magnetic] { translate: none; transition: none; will-change: auto; }
+  :is(.feature-card,.about-ref-feature,.about-guide-role,.dashboard-shell .workflow-card,.dashboard-shell .role-selector-card,.dashboard-shell .my-proposal-card,.dashboard-shell .proposal-card,.dashboard-shell .proposal-keywords-card,.dh-shell .dh-panel,.dh-shell .dh-stat-card,.dh-shell .dh-proposal-card,.dh-shell .dh-note-card,.dh-shell .dh-profile-card,.supx-shell .supx-panel,.supx-shell .supx-stat-card,.supx-shell .supx-student-card,.supx-shell .supx-proposal-card,.supx-shell .supx-setting-card,.supx-shell .supx-skill-card,.industry-dashboard .il-panel,.industry-dashboard .il-stat-card,.industry-dashboard .il-proposal-card,.industry-dashboard .il-user-card)::after { animation: none; }
+  .btn,.about-ref-button,.header-login,.workflow-start-button,.dh-guide-button,.dh-outline-button,.dh-review-button,.dh-submit-button,.supx-submit,.supx-table-review,.supx-proposal-card > button,.il-primary-button,.il-action-button,.il-logout-button,.il-refresh-button,[data-magnetic] { translate: none; transition: none; will-change: auto; }
 }

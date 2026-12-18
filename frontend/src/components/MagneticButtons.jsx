@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 
-const BUTTON_SELECTOR = '.btn, .about-ref-button, .header-login, [data-magnetic]';
+const BUTTON_SELECTOR = '.btn, .about-ref-button, .header-login, .workflow-start-button, .dh-guide-button, .dh-outline-button, .dh-review-button, .dh-submit-button, .supx-submit, .supx-table-review, .supx-proposal-card > button, .il-primary-button, .il-action-button, .il-logout-button, .il-refresh-button, [data-magnetic]';
 const MAX_DISTANCE = 145;
 const MAX_OFFSET = 8;
 

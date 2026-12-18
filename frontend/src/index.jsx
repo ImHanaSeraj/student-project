@@ -8,7 +8,6 @@ import '@fontsource/vazirmatn/500.css';
 import '@fontsource/vazirmatn/700.css';
 
 import './styles/global.css';
-import './styles/interactive-effects.css';
 import './styles/home-reference.css';
 import './styles/about-reference.css';
 import './styles/guide-reference.css';
@@ -21,6 +20,7 @@ import './styles/ambient-particles.css';
 import './styles/section-reveal.css';
 import './styles/scroll-progress.css';
 import './styles/page-effects.css';
+import './styles/interactive-effects.css';
 
 import App from './App.jsx';
 
