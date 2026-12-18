@@ -8,6 +8,7 @@ import TrackForm from './components/TrackForm.jsx';
 import AmbientParticles from './components/AmbientParticles.jsx';
 import ScrollProgress from './components/ScrollProgress.jsx';
 import CursorGlow from './components/CursorGlow.jsx';
+import IntroSplash from './components/IntroSplash.jsx';
 
 import HomePage from './pages/HomePage.jsx';
 import AboutPage from './pages/AboutPage.jsx';
@@ -212,13 +213,14 @@ export default function App() {
 
   // نمایش هنگام بررسی ورود
   if (checkingAuth) {
-    return <><ScrollProgress /><AmbientParticles /><CursorGlow /><div className="notice">در حال بررسی وضعیت ورود...</div></>;
+    return <><IntroSplash /><ScrollProgress /><AmbientParticles /><CursorGlow /><div className="notice">در حال بررسی وضعیت ورود...</div></>;
   }
 
   // نمایش داشبورد کاربر واردشده
   if (user) {
     return (
       <>
+        <IntroSplash />
         <ScrollProgress />
         <AmbientParticles />
         <CursorGlow />
@@ -239,6 +241,7 @@ export default function App() {
 
   return (
     <>
+      <IntroSplash />
       <ScrollProgress />
       <AmbientParticles />
       <CursorGlow />
