@@ -279,6 +279,15 @@
 .supx-dark .supx-sidebar { background: linear-gradient(180deg,#063b2d,#052e24); }
 .supx-dark .supx-topbar { background: linear-gradient(90deg,#1a2821,#1a3026 65%,#133c2d); }
 .supx-dark .supx-system-title, .supx-dark .supx-panel-heading h2 { color: #eaf3ed; }
+.supx-dark .supx-top-icon, .supx-dark .supx-user-chip { color: #e2f2e8; }
+.supx-dark .supx-top-icon { background: rgba(255,255,255,.055); }
+.supx-dark .supx-top-icon:hover { color: #fff; background: rgba(255,255,255,.13); }
+.supx-dark .supx-mobile-menu { color: #e2f2e8; background: #274638; }
+.supx-dark .supx-user-name small { color: #b8cec1; }
+.supx-dark .supx-system-title svg { color: #88cf91; }
+.supx-dark .supx-topbar-actions > .theme-toggle { border-color: rgba(220,245,230,.22); background: #243a2e; }
+.supx-dark .supx-topbar-actions > .theme-toggle button { color: #d4e6da; }
+.supx-dark .supx-topbar-actions > .theme-toggle button.active { color: #06352a; background: #b6f2d2; }
 .supx-dark .supx-stat-card { border-color: rgba(34,77,57,.12); filter: none; }
 .supx-dark .supx-stat-card > strong, .supx-dark .supx-stat-label { color: #111b22; }
 .supx-dark .supx-panel, .supx-dark .supx-section-page { border-color: var(--sx-border); background: var(--sx-card); }
