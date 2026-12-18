@@ -135,6 +135,45 @@ export default function ResearchGlobe() {
     }
   };
 
+  const renderAreaNode = ({ id, label, detail, color, point }) => {
+    const visible = point.depth > .04;
+    const selectedNode = selectedId === id;
+    const nodeRadius = selectedNode ? 7.5 : 5;
+    const labelWidth = label.length * 6.3 + 20;
+    const chooseArea = () => {
+      setSelectedId(id);
+      lastInteraction.current = performance.now();
+    };
+    return (
+      <g
+        key={id}
+        className={`research-globe-node${selectedNode ? ' selected' : ''}${visible ? '' : ' far-side'}`}
+        style={{ '--node-color': color }}
+        role="button"
+        tabIndex={visible ? 0 : -1}
+        aria-hidden={!visible}
+        aria-label={`${label}: ${detail}`}
+        aria-pressed={selectedNode}
+        onClick={chooseArea}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            event.stopPropagation();
+            chooseArea();
+          }
+        }}
+      >
+        <title>{label} — {detail}</title>
+        {selectedNode && visible && <circle className="research-globe-node-halo" cx={point.x} cy={point.y} r="16" fill={color} opacity=".16" />}
+        <circle className="research-globe-node-point" cx={point.x} cy={point.y} r={nodeRadius} fill={color} filter={visible ? 'url(#research-globe-glow)' : undefined} />
+        {visible && <g className="research-globe-label" transform={`translate(${point.x},${point.y - 17})`}>
+          <rect x={-labelWidth / 2} y={-9} width={labelWidth} height="19" rx="9.5" />
+          <text textAnchor="middle" y="4">{label}</text>
+        </g>}
+      </g>
+    );
+  };
+
   return (
     <section className="research-globe-section" aria-labelledby="research-globe-title">
       <div className="research-globe-container">
@@ -160,9 +199,9 @@ export default function ResearchGlobe() {
             >
               <defs>
                 <radialGradient id="research-globe-fill" cx="35%" cy="30%">
-                  <stop offset="0%" stopColor="#247d5d" stopOpacity=".48" />
-                  <stop offset="72%" stopColor="#0a4437" stopOpacity=".91" />
-                  <stop offset="100%" stopColor="#062c26" stopOpacity=".98" />
+                  <stop offset="0%" stopColor="#247d5d" stopOpacity=".98" />
+                  <stop offset="72%" stopColor="#0a4437" stopOpacity=".99" />
+                  <stop offset="100%" stopColor="#062c26" stopOpacity="1" />
                 </radialGradient>
                 <radialGradient id="research-globe-shine" cx="27%" cy="22%">
                   <stop offset="0%" stopColor="#ffffff" stopOpacity=".2" />
@@ -171,15 +210,18 @@ export default function ResearchGlobe() {
                 <clipPath id="research-globe-clip"><circle cx={CENTER} cy={CENTER} r={RADIUS} /></clipPath>
                 <filter id="research-globe-glow" x="-150%" y="-150%" width="400%" height="400%"><feGaussianBlur stdDeviation="5" result="blur" /><feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
               </defs>
+              <g className="research-globe-backside-nodes" aria-hidden="true">
+                {projectedAreas.filter(({ point }) => point.depth <= .04).map(renderAreaNode)}
+              </g>
               <circle className="research-globe-shadow" cx={CENTER} cy={CENTER + 9} r={RADIUS + 4} />
               <circle cx={CENTER} cy={CENTER} r={RADIUS} fill="url(#research-globe-fill)" />
               <circle cx={CENTER} cy={CENTER} r={RADIUS} fill="url(#research-globe-shine)" />
               <g clipPath="url(#research-globe-clip)" className="research-globe-grid">
                 {gridPaths.map((d, index) => <path key={`grid-${index}`} d={d} />)}
                 {surfacePaths.map(({ d, key }) => <path className="research-globe-surface-link" key={`surface-${key}`} d={d} />)}
-                {projectedSurface.map(({ id, point, size }) => (
+                {projectedSurface.filter(({ point }) => point.depth > .015).map(({ id, point, size }) => (
                   <circle
-                    className={`research-globe-surface-dot${point.depth < 0 ? ' far' : ''}${id % 9 === 0 ? ' bright' : ''}`}
+                    className={`research-globe-surface-dot${id % 9 === 0 ? ' bright' : ''}`}
                     key={`surface-dot-${id}`}
                     cx={point.x}
                     cy={point.y}
@@ -189,43 +231,7 @@ export default function ResearchGlobe() {
                 {paths.map(({ d, key }) => <path className="research-globe-connection" key={key} d={d} />)}
               </g>
               <circle className="research-globe-rim" cx={CENTER} cy={CENTER} r={RADIUS} />
-              {projectedAreas.map(({ id, label, detail, color, point }) => {
-                const visible = point.depth > .04;
-                const selectedNode = selectedId === id;
-                const nodeRadius = selectedNode ? 7.5 : 5;
-                const labelWidth = label.length * 6.3 + 20;
-                const chooseArea = () => {
-                  setSelectedId(id);
-                  lastInteraction.current = performance.now();
-                };
-                return (
-                  <g
-                    key={id}
-                    className={`research-globe-node${selectedNode ? ' selected' : ''}${visible ? '' : ' far-side'}`}
-                    style={{ '--node-color': color }}
-                    role="button"
-                    tabIndex={visible ? 0 : -1}
-                    aria-label={`${label}: ${detail}`}
-                    aria-pressed={selectedNode}
-                    onClick={chooseArea}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter' || event.key === ' ') {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        chooseArea();
-                      }
-                    }}
-                  >
-                    <title>{label} — {detail}</title>
-                    {selectedNode && visible && <circle className="research-globe-node-halo" cx={point.x} cy={point.y} r="16" fill={color} opacity=".16" />}
-                    <circle className="research-globe-node-point" cx={point.x} cy={point.y} r={nodeRadius} fill={color} filter={visible ? 'url(#research-globe-glow)' : undefined} />
-                    {visible && <g className="research-globe-label" transform={`translate(${point.x},${point.y - 17})`}>
-                      <rect x={-labelWidth / 2} y={-9} width={labelWidth} height="19" rx="9.5" />
-                      <text textAnchor="middle" y="4">{label}</text>
-                    </g>}
-                  </g>
-                );
-              })}
+              {projectedAreas.filter(({ point }) => point.depth > .04).map(renderAreaNode)}
               <g className="research-globe-center-mark" aria-hidden="true"><circle cx={CENTER} cy={CENTER} r="17" /><path d={`M${CENTER - 7} ${CENTER}h14M${CENTER} ${CENTER - 7}v14`} /></g>
             </svg>
             <div className="research-globe-orbit orbit-one" aria-hidden="true" />
