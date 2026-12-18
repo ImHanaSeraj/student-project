@@ -34,8 +34,7 @@
   height: 100vh;
   min-height: 100dvh;
   padding: 28px 20px 22px;
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow: hidden;
   color: #f5fff9;
   background: linear-gradient(180deg, #00543d 0%, #004a36 100%);
 }
@@ -45,10 +44,12 @@
   bottom: 0;
   left: 0;
   z-index: 0;
-  height: 145px;
+  height: 185px;
   content: '';
-  background: url('../assets/department-head-sidebar-leaves.jpg') center bottom / 100% 100% no-repeat;
-  opacity: .9;
+  background: linear-gradient(180deg, rgba(0,84,61,0) 0%, rgba(0,74,54,.2) 100%), url('../assets/department-head-sidebar-leaves.jpg') center bottom / cover no-repeat;
+  opacity: .62;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 28%, #000 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, #000 28%, #000 100%);
   pointer-events: none;
 }
 .supx-sidebar > * { position: relative; z-index: 1; }
@@ -295,6 +296,7 @@
 /* Dark theme */
 .supx-dark { --sx-green: #62d6a0; --sx-green-bright: #42c98e; --sx-ink: #e8f1eb; --sx-muted: #a2b4aa; --sx-page: #101d18; --sx-card: #172820; --sx-border: #2b4236; }
 .supx-dark .supx-sidebar { background: linear-gradient(180deg,#073e2f,#062f25); }
+.supx-dark .supx-sidebar::after { background-image: linear-gradient(180deg,rgba(7,62,47,0) 0%,rgba(6,47,37,.42) 100%),url('../assets/department-head-sidebar-leaves.jpg'); filter: saturate(.7) brightness(.8); }
 .supx-dark .supx-topbar { background: linear-gradient(90deg,#1a2821,#1a3026 65%,#133c2d); }
 .supx-dark .supx-system-title, .supx-dark .supx-panel-heading h2 { color: #eaf3ed; }
 .supx-dark .supx-top-icon, .supx-dark .supx-user-chip { color: #e2f2e8; }
@@ -335,12 +337,12 @@
 }
 @media (max-width: 850px) {
   .supx-main { margin-right: 0; }
-  .supx-sidebar { position: fixed; top: 0; right: 0; bottom: 0; width: min(310px,88vw); min-height: 0; height: 100dvh; padding: 22px 18px; overflow-y: auto; transform: translateX(105%); transition: transform .25s ease; }
+  .supx-sidebar { position: fixed; top: 0; right: 0; bottom: 0; width: min(310px,88vw); min-height: 0; height: 100dvh; padding: 22px 18px; overflow: hidden; transform: translateX(105%); transition: transform .25s ease; }
   .supx-sidebar.supx-sidebar-open { transform: translateX(0); }
   .supx-sidebar-bottom { padding-bottom: 0; }
   .supx-overlay { position: fixed; z-index: 29; inset: 0; display: block; border: 0; background: rgba(0,0,0,.45); }
   .supx-mobile-menu { display: grid; flex: 0 0 40px; width: 40px; height: 40px; place-items: center; border: 0; border-radius: 10px; color: #135c45; background: #e8f2ed; }
-  .supx-sidebar::after { height: 145px; }
+  .supx-sidebar::after { height: 185px; }
   .supx-topbar { height: 78px; padding: 0 16px; }
   .supx-topbar-actions { gap: 7px; }
   .supx-dashboard-grid { grid-template-columns: repeat(2,minmax(0,1fr)); grid-template-areas: 'latest notices' 'status students'; }
