@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   Bell,
@@ -119,7 +119,22 @@ export default function SupervisorDashboard({
   const [menuOpen, setMenuOpen] = useState(false);
   const [activePage, setActivePage] = useState('dashboard');
   const [noticeOpen, setNoticeOpen] = useState(false);
+  const [noticePosition, setNoticePosition] = useState(null);
+  const noticeWrapRef = useRef(null);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+
+  const toggleNotice = () => {
+    const nextOpen = !noticeOpen;
+    if (nextOpen && noticeWrapRef.current) {
+      const anchor = noticeWrapRef.current.getBoundingClientRect();
+      const viewportWidth = document.documentElement.clientWidth;
+      const width = Math.max(0, Math.min(260, viewportWidth - 24));
+      const right = Math.max(12, viewportWidth - Math.min(anchor.right, viewportWidth - 12));
+      setNoticePosition({ top: anchor.bottom + 10, right, width });
+    }
+    setNoticeOpen(nextOpen);
+    setUserMenuOpen(false);
+  };
 
   const userName = user?.name || 'استاد راهنما';
   const avatarText = userName.trim().charAt(0) || 'ا';
@@ -148,6 +163,24 @@ export default function SupervisorDashboard({
   useEffect(() => {
     loadProposals();
   }, []);
+
+  useEffect(() => {
+    if (!noticeOpen) return undefined;
+    const updateNoticePosition = () => {
+      if (!noticeWrapRef.current) return;
+      const anchor = noticeWrapRef.current.getBoundingClientRect();
+      const viewportWidth = document.documentElement.clientWidth;
+      const width = Math.max(0, Math.min(260, viewportWidth - 24));
+      const right = Math.max(12, viewportWidth - Math.min(anchor.right, viewportWidth - 12));
+      setNoticePosition({ top: anchor.bottom + 10, right, width });
+    };
+    window.addEventListener('resize', updateNoticePosition);
+    window.addEventListener('scroll', updateNoticePosition, true);
+    return () => {
+      window.removeEventListener('resize', updateNoticePosition);
+      window.removeEventListener('scroll', updateNoticePosition, true);
+    };
+  }, [noticeOpen]);
 
   const computedStudents = useMemo(() => {
     if (students.length) return students;
@@ -408,9 +441,9 @@ export default function SupervisorDashboard({
             {onThemeChange && <ThemeToggle theme={theme} onChange={onThemeChange} />}
             <button type="button" className="supx-top-icon supx-settings-top" onClick={() => navigate('settings')} aria-label="تنظیمات"><Settings size={23} /></button>
             <button type="button" className="supx-top-icon supx-refresh-top" onClick={loadProposals} disabled={loading} aria-label="به‌روزرسانی اطلاعات" title={loading ? 'در حال به‌روزرسانی' : 'به‌روزرسانی'}><RefreshCw size={20} className={loading ? 'supx-spin' : undefined} /></button>
-            <div className="supx-notice-wrap">
-              <button type="button" className="supx-top-icon supx-notice-button" onClick={() => { setNoticeOpen((open) => !open); setUserMenuOpen(false); }} aria-label="اطلاعیه‌ها"><Bell size={23} />{badgeCount > 0 && <small>{faNumber(badgeCount)}</small>}</button>
-              {noticeOpen && <div className="supx-dropdown supx-notice-dropdown"><strong>آخرین اطلاعیه‌ها</strong>{activity.length ? activity.slice(0, 3).map((item) => <button type="button" key={item.id} onClick={() => navigate('announcements')}><span>{statusMessage(item.status)}</span><small>{item.title || 'پروپوزال بدون عنوان'}</small></button>) : <p>{error ? 'اطلاعیه‌ها پس از اتصال به سامانه نمایش داده می‌شوند.' : 'اطلاعیه‌ای ثبت نشده است.'}</p>}</div>}
+            <div className="supx-notice-wrap" ref={noticeWrapRef}>
+              <button type="button" className="supx-top-icon supx-notice-button" onClick={toggleNotice} aria-label="اطلاعیه‌ها"><Bell size={23} />{badgeCount > 0 && <small>{faNumber(badgeCount)}</small>}</button>
+              {noticeOpen && <div className="supx-dropdown supx-notice-dropdown" style={noticePosition ? { top: `${noticePosition.top}px`, right: `${noticePosition.right}px`, width: `${noticePosition.width}px` } : undefined}><strong>آخرین اطلاعیه‌ها</strong>{activity.length ? activity.slice(0, 3).map((item) => <button type="button" key={item.id} onClick={() => navigate('announcements')}><span>{statusMessage(item.status)}</span><small>{item.title || 'پروپوزال بدون عنوان'}</small></button>) : <p>{error ? 'اطلاعیه‌ها پس از اتصال به سامانه نمایش داده می‌شوند.' : 'اطلاعیه‌ای ثبت نشده است.'}</p>}</div>}
             </div>
             <div className="supx-user-wrap">
               <button type="button" className="supx-user-chip" onClick={() => { setUserMenuOpen((open) => !open); setNoticeOpen(false); }} aria-expanded={userMenuOpen}>
