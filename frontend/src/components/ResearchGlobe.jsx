@@ -16,6 +16,29 @@ const AREAS = [
 const CONNECTIONS = [[0, 1], [0, 2], [0, 3], [0, 7], [1, 2], [1, 4], [1, 6], [2, 3], [2, 5], [3, 6], [4, 5], [4, 7], [5, 7], [6, 7]];
 const CENTER = 250;
 const RADIUS = 183;
+const SURFACE_DOTS = Array.from({ length: 144 }, (_, index) => {
+  const y = 1 - ((index + .5) / 144) * 2;
+  const latitude = Math.asin(y) * 180 / Math.PI;
+  const longitude = ((index * 137.507764) % 360) - 180;
+  return { id: index, latitude, longitude, size: index % 9 === 0 ? 2.5 : 1.45 + (index % 3) * .25 };
+});
+const SURFACE_LINKS = (() => {
+  const links = new Set();
+  SURFACE_DOTS.forEach((point, index) => {
+    const nearest = SURFACE_DOTS
+      .map((other, otherIndex) => {
+        if (otherIndex === index) return null;
+        const a = project(point.latitude, point.longitude, 0);
+        const b = project(other.latitude, other.longitude, 0);
+        return { otherIndex, distance: (a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.depth - b.depth) ** 2 };
+      })
+      .filter(Boolean)
+      .sort((first, second) => first.distance - second.distance)
+      .slice(0, 3);
+    nearest.forEach(({ otherIndex }) => links.add(`${Math.min(index, otherIndex)}-${Math.max(index, otherIndex)}`));
+  });
+  return [...links].map((link) => link.split('-').map(Number));
+})();
 
 function project(lat, lon, angle) {
   const latitude = lat * Math.PI / 180;
@@ -76,6 +99,13 @@ export default function ResearchGlobe() {
     ...[-60, -30, 0, 30, 60].map((longitude) => makeGridLine('longitude', longitude, angle)),
   ], [angle]);
   const projectedAreas = useMemo(() => AREAS.map((area) => ({ ...area, point: project(area.lat, area.lon, angle) })), [angle]);
+  const projectedSurface = useMemo(() => SURFACE_DOTS.map((dot) => ({ ...dot, point: project(dot.latitude, dot.longitude, angle) })), [angle]);
+  const surfacePaths = useMemo(() => SURFACE_LINKS.map(([from, to]) => {
+    const first = projectedSurface[from].point;
+    const second = projectedSurface[to].point;
+    if (first.depth <= .015 || second.depth <= .015) return null;
+    return { d: `M${first.x.toFixed(1)},${first.y.toFixed(1)} L${second.x.toFixed(1)},${second.y.toFixed(1)}`, key: `${from}-${to}` };
+  }).filter(Boolean), [projectedSurface]);
   const paths = useMemo(() => CONNECTIONS.map(([from, to]) => {
     const first = projectedAreas[from].point;
     const second = projectedAreas[to].point;
@@ -146,6 +176,16 @@ export default function ResearchGlobe() {
               <circle cx={CENTER} cy={CENTER} r={RADIUS} fill="url(#research-globe-shine)" />
               <g clipPath="url(#research-globe-clip)" className="research-globe-grid">
                 {gridPaths.map((d, index) => <path key={`grid-${index}`} d={d} />)}
+                {surfacePaths.map(({ d, key }) => <path className="research-globe-surface-link" key={`surface-${key}`} d={d} />)}
+                {projectedSurface.map(({ id, point, size }) => (
+                  <circle
+                    className={`research-globe-surface-dot${point.depth < 0 ? ' far' : ''}${id % 9 === 0 ? ' bright' : ''}`}
+                    key={`surface-dot-${id}`}
+                    cx={point.x}
+                    cy={point.y}
+                    r={size}
+                  />
+                ))}
                 {paths.map(({ d, key }) => <path className="research-globe-connection" key={key} d={d} />)}
               </g>
               <circle className="research-globe-rim" cx={CENTER} cy={CENTER} r={RADIUS} />
