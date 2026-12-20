@@ -240,6 +240,49 @@
   border-color: #a8d5bd;
 }
 
+.my-proposal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
+  margin-right: auto;
+}
+
+.my-proposal-actions .my-proposal-view {
+  margin: 0;
+}
+
+.my-proposal-delete {
+  color: #a43d3d;
+  border-color: #f0cccc;
+  background: #fff8f8;
+}
+
+.my-proposal-delete:hover:not(:disabled) {
+  color: #8e2525;
+  border-color: #e4a6a6;
+  background: #fff0f0;
+}
+
+.my-proposal-delete:disabled {
+  cursor: wait;
+  opacity: .7;
+}
+
+.my-proposals-delete-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 11px 14px;
+  border: 1px solid #f0cccc;
+  border-radius: 12px;
+  background: #fff8f8;
+  color: #a43d3d;
+  font-size: 13px;
+}
+
 .my-proposal-modal-backdrop {
   position: fixed;
   inset: 0;
@@ -340,6 +383,13 @@
   background: #203f34;
   color: #d8f0e3;
   border-color: #345b4a;
+}
+
+:root[data-theme='dark'] .my-proposal-delete,
+:root[data-theme='dark'] .my-proposals-delete-error {
+  background: #442b2b;
+  color: #ffdede;
+  border-color: #704343;
 }
 
 @media (max-width: 700px) {

@@ -18,11 +18,13 @@ import {
   RotateCcw,
   Ban,
   LoaderCircle,
+  Trash2,
 } from 'lucide-react';
 
 import {
   getProposals,
   getProposal,
+  deleteProposal,
 } from '../services/api.js';
 
 import '../styles/my-proposals.css';
@@ -62,6 +64,8 @@ export default function MyProposals({ onCreateNew }) {
   const [proposals, setProposals] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [deleteError, setDeleteError] = useState('');
+  const [deletingProposalId, setDeletingProposalId] = useState(null);
 
   const [selectedProposal, setSelectedProposal] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -92,6 +96,36 @@ export default function MyProposals({ onCreateNew }) {
   useEffect(() => {
     loadProposals();
   }, [loadProposals]);
+
+  const deleteDraft = async (proposal) => {
+    if (
+      proposal.status !== 'draft'
+      || proposal.supervisor_id
+      || proposal.submitted_at
+    ) {
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `آیا از حذف دائمی پیش‌نویس «${proposal.title || 'بدون عنوان'}» مطمئن هستید؟ این کار قابل بازگشت نیست.`,
+    );
+    if (!confirmed) return;
+
+    setDeleteError('');
+    setDeletingProposalId(proposal.id);
+
+    try {
+      await deleteProposal(proposal.id);
+      setProposals((current) => current.filter((item) => item.id !== proposal.id));
+      if (selectedProposal?.id === proposal.id) {
+        setSelectedProposal(null);
+      }
+    } catch (err) {
+      setDeleteError(err.message || 'حذف پیش‌نویس انجام نشد.');
+    } finally {
+      setDeletingProposalId(null);
+    }
+  };
 
   // تبدیل تاریخ
   const formatDate = (date) => {
@@ -481,6 +515,13 @@ export default function MyProposals({ onCreateNew }) {
         </div>
       )}
 
+      {deleteError && (
+        <div className="my-proposals-delete-error" role="alert">
+          <AlertCircle size={18} />
+          <span>{deleteError}</span>
+        </div>
+      )}
+
       {/* فهرست پروپوزال‌ها */}
       {!loading && !error && proposals.length > 0 && (
         <div className="my-proposals-list">
@@ -509,15 +550,31 @@ export default function MyProposals({ onCreateNew }) {
                 </div>
               </div>
 
-              <button
-                type="button"
-                className="my-proposal-view"
-                onClick={() => openProposalDetails(proposal.id)}
-              >
-                <Eye size={17} />
-                مشاهده جزئیات
-                <ChevronLeft size={15} />
-              </button>
+              <div className="my-proposal-actions">
+                <button
+                  type="button"
+                  className="my-proposal-view"
+                  onClick={() => openProposalDetails(proposal.id)}
+                >
+                  <Eye size={17} />
+                  مشاهده جزئیات
+                  <ChevronLeft size={15} />
+                </button>
+                {proposal.status === 'draft' && !proposal.supervisor_id && !proposal.submitted_at && (
+                  <button
+                    type="button"
+                    className="my-proposal-view my-proposal-delete"
+                    onClick={() => deleteDraft(proposal)}
+                    disabled={deletingProposalId === proposal.id}
+                    aria-label={`حذف پیش‌نویس ${proposal.title || ''}`}
+                  >
+                    {deletingProposalId === proposal.id
+                      ? <LoaderCircle className="spin" size={16} />
+                      : <Trash2 size={16} />}
+                    {deletingProposalId === proposal.id ? 'در حال حذف...' : 'حذف پیش‌نویس'}
+                  </button>
+                )}
+              </div>
             </article>
           ))}
         </div>

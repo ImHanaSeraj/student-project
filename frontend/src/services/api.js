@@ -181,6 +181,16 @@ export async function getProposal(id) {
   });
 }
 
+export async function deleteProposal(id) {
+  if (!id) {
+    throw new Error('شناسه پروپوزال معتبر نیست.');
+  }
+
+  return request(`/proposals/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
 // ویرایش پروپوزال برگشت‌خورده برای اصلاح
 export async function updateProposal(id, proposalData) {
   if (!id) {

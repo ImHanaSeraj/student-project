@@ -51,6 +51,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::get('/proposals', [ProposalController::class, 'index']);
     Route::get('/proposals/{id}', [ProposalController::class, 'show']);
     Route::post('/proposals', [ProposalController::class, 'store']);
+    Route::delete('/proposals/{id}', [ProposalController::class, 'destroy']);
 
     // Edit and resubmit a returned proposal
     Route::put('/proposals/{id}', [ProposalController::class, 'update']);

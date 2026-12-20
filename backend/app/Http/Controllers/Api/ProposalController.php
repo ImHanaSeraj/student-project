@@ -185,6 +185,53 @@ class ProposalController extends Controller
     }
 
     /**
+     * Delete an unsubmitted draft owned by the authenticated student.
+     */
+    public function destroy(Request $request, $id)
+    {
+        $this->ensureStudent($request);
+        $student = $request->user();
+
+        DB::transaction(function () use ($student, $id) {
+            $proposal = Proposal::query()
+                ->where('student_id', $student->id)
+                ->whereKey($id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            // Draft status alone is not sufficient: reject any record that
+            // has already been assigned, submitted, or entered review history.
+            if (
+                $proposal->status !== 'draft'
+                || $proposal->supervisor_id !== null
+                || $proposal->submitted_at !== null
+                || $proposal->approvals()->exists()
+            ) {
+                abort(409, 'فقط پیش‌نویسی که هنوز به استاد راهنما ارجاع نشده قابل حذف است.');
+            }
+
+            $proposalId = (int) $proposal->id;
+            $proposalTitle = $proposal->title;
+            $proposal->delete();
+
+            ActivityLogger::record(
+                $student,
+                'proposal.deleted',
+                "دانشجو پیش‌نویس پروپوزال «{$proposalTitle}» را حذف کرد.",
+                'proposal',
+                $proposalId,
+                $proposalTitle,
+                ['status' => 'draft'],
+            );
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'پیش‌نویس پروپوزال حذف شد.',
+        ]);
+    }
+
+    /**
      * ثبت پروپوزال جدید و ارجاع به استاد راهنما
      */
     public function store(Request $request)

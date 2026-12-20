@@ -69,6 +69,88 @@ class AcademicGroupsConsistencyTest extends TestCase
         }
     }
 
+    public function test_duplicate_group_three_is_deactivated_and_all_explicit_references_fold_to_group_one(): void
+    {
+        $mainGroup = AcademicGroup::query()->findOrFail(1);
+        $this->assertSame('مهندسی حرفه ای نرم افزار', $mainGroup->name);
+        $this->createGroup('گروه آزمایشی شناسه دو');
+        $duplicateGroup = AcademicGroup::create([
+            'name' => 'گروه تکراری با شناسه سه',
+            'is_active' => true,
+        ]);
+        $this->assertSame(3, $duplicateGroup->id);
+
+        $student = $this->createUser('duplicate.student@example.test', ['student'], $duplicateGroup);
+        $student->academic_group = 'متن قدیمی حساب';
+        $student->save();
+        StudentProfile::create([
+            'user_id' => $student->id,
+            'academic_group' => 'متن قدیمی پروفایل',
+            'academic_group_id' => $duplicateGroup->id,
+        ]);
+        $liaison = $this->createUser('duplicate.liaison@example.test', ['industry_liaison'], $duplicateGroup);
+        $liaison->managedAcademicGroups()->sync([$duplicateGroup->id]);
+        $missingGroupUser = $this->createUser('still.unassigned@example.test', ['student']);
+
+        $migration = require database_path('migrations/2026_12_21_000000_canonicalize_duplicate_academic_group_3.php');
+        $migration->up();
+        $migration->up();
+
+        $this->assertDatabaseHas('academic_groups', [
+            'id' => 1,
+            'name' => 'مهندسی حرفه ای نرم افزار',
+            'is_active' => true,
+        ]);
+        $this->assertDatabaseHas('academic_groups', [
+            'id' => 3,
+            'name' => 'گروه تکراری با شناسه سه',
+            'is_active' => false,
+        ]);
+        $this->assertDatabaseHas('users', [
+            'id' => $student->id,
+            'academic_group' => 'متن قدیمی حساب',
+            'academic_group_id' => 1,
+        ]);
+        $this->assertDatabaseHas('student_profiles', [
+            'user_id' => $student->id,
+            'academic_group' => 'متن قدیمی پروفایل',
+            'academic_group_id' => 1,
+        ]);
+        $this->assertDatabaseHas('users', [
+            'id' => $missingGroupUser->id,
+            'academic_group_id' => null,
+        ]);
+        $this->assertDatabaseHas('industry_liaison_academic_group', [
+            'industry_liaison_id' => $liaison->id,
+            'academic_group_id' => 1,
+        ]);
+
+        Sanctum::actingAs($student);
+        $this->getJson('/api/academic-groups')
+            ->assertOk()
+            ->assertJsonFragment(['id' => 1, 'name' => 'مهندسی حرفه ای نرم افزار'])
+            ->assertJsonMissing(['id' => 3]);
+
+        Sanctum::actingAs($liaison);
+        $this->getJson('/api/industry-liaison/academic-groups')
+            ->assertOk()
+            ->assertJsonPath('total', 1)
+            ->assertJsonPath('groups.0.id', 1);
+
+        $admin = $this->createUser('group.guard.admin@example.test', ['admin'], $mainGroup);
+        Sanctum::actingAs($admin);
+        $this->putJson('/api/admin/groups/1', [
+            'name' => 'مهندسی حرفه ای نرم افزار',
+            'is_active' => false,
+        ])->assertUnprocessable();
+        $this->putJson('/api/admin/groups/3', [
+            'name' => 'گروه تکراری با شناسه سه',
+            'is_active' => true,
+        ])->assertUnprocessable();
+        $this->assertDatabaseHas('academic_groups', ['id' => 1, 'is_active' => true]);
+        $this->assertDatabaseHas('academic_groups', ['id' => 3, 'is_active' => false]);
+    }
+
     public function test_canonical_catalog_contains_required_group_and_is_publicly_readable(): void
     {
         $this->getJson('/api/academic-groups')

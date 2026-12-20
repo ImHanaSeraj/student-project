@@ -16,6 +16,8 @@ use Illuminate\Validation\ValidationException;
 class AdminDashboardController extends Controller
 {
     private const ROLES = User::ROLES;
+    private const CANONICAL_ACADEMIC_GROUP_ID = 1;
+    private const DUPLICATE_ACADEMIC_GROUP_ID = 3;
 
     public function overview()
     {
@@ -390,11 +392,29 @@ class AdminDashboardController extends Controller
         ]);
 
         if (
-            $group->name === 'مهندسی حرفه ای نرم افزار'
+            (int) $group->id === self::CANONICAL_ACADEMIC_GROUP_ID
             && trim($validated['name']) !== 'مهندسی حرفه ای نرم افزار'
         ) {
             throw ValidationException::withMessages([
-                'name' => ['نام گروه «مهندسی حرفه ای نرم افزار» باید دقیقاً حفظ شود.'],
+                'name' => ['نام گروه اصلی باید دقیقاً «مهندسی حرفه ای نرم افزار» باقی بماند.'],
+            ]);
+        }
+
+        if (
+            (int) $group->id === self::CANONICAL_ACADEMIC_GROUP_ID
+            && !$validated['is_active']
+        ) {
+            throw ValidationException::withMessages([
+                'is_active' => ['گروه اصلی باید فعال باقی بماند.'],
+            ]);
+        }
+
+        if (
+            (int) $group->id === self::DUPLICATE_ACADEMIC_GROUP_ID
+            && $validated['is_active']
+        ) {
+            throw ValidationException::withMessages([
+                'is_active' => ['گروه تکراری با شناسه ۳ باید غیرفعال باقی بماند.'],
             ]);
         }
 
