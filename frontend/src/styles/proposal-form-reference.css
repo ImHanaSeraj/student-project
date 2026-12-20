@@ -136,3 +136,9 @@
 @media (max-width: 600px) {
   .proposal-active .proposal-selection-sections { gap: 13px; }
 }
+
+/* Keep the expanded supervisor menu above the following keyword card. */
+.proposal-active .proposal-supervisor-card.is-picker-open {
+  position: relative;
+  z-index: 120;
+}
