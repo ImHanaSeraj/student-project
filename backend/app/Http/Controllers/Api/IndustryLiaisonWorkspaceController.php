@@ -200,8 +200,9 @@ class IndustryLiaisonWorkspaceController extends Controller
     private function safeDownloadName(string $originalName, Proposal $proposal, ProposalFile $file): string
     {
         $basename = basename(str_replace('\\', '/', $originalName));
-        $clean = preg_replace('/[\x00-\x1F\x7F\\\/]+/u', '_', trim($basename));
-        $clean = is_string($clean) && $clean !== '' ? $clean : 'document-'.$file->id;
+        $clean = preg_replace('/[\x00-\x1F\x7F<>:"|?*]+/u', '_', trim($basename));
+        $clean = is_string($clean) ? trim($clean, " .\t\n\r\0\x0B") : '';
+        $clean = $clean !== '' ? $clean : 'document-'.$file->id;
 
         return 'proposal-'.$proposal->id.'-'.$clean;
     }
