@@ -88,7 +88,7 @@ class AcademicGroupsConsistencyTest extends TestCase
             'academic_group' => 'متن قدیمی پروفایل',
             'academic_group_id' => $duplicateGroup->id,
         ]);
-        $liaison = $this->createUser('duplicate.liaison@example.test', ['industry_liaison'], $duplicateGroup);
+        $liaison = $this->createUser('duplicate.liaison@example.test', ['industry_liaison']);
         $liaison->managedAcademicGroups()->sync([$duplicateGroup->id]);
         $missingGroupUser = $this->createUser('still.unassigned@example.test', ['student']);
 
@@ -120,7 +120,15 @@ class AcademicGroupsConsistencyTest extends TestCase
             'id' => $missingGroupUser->id,
             'academic_group_id' => null,
         ]);
+        $this->assertDatabaseHas('users', [
+            'id' => $liaison->id,
+            'academic_group_id' => null,
+        ]);
         $this->assertDatabaseHas('industry_liaison_academic_group', [
+            'industry_liaison_id' => $liaison->id,
+            'academic_group_id' => 3,
+        ]);
+        $this->assertDatabaseMissing('industry_liaison_academic_group', [
             'industry_liaison_id' => $liaison->id,
             'academic_group_id' => 1,
         ]);
@@ -134,8 +142,9 @@ class AcademicGroupsConsistencyTest extends TestCase
         Sanctum::actingAs($liaison);
         $this->getJson('/api/industry-liaison/academic-groups')
             ->assertOk()
-            ->assertJsonPath('total', 1)
-            ->assertJsonPath('groups.0.id', 1);
+            ->assertJsonPath('total', 0)
+            ->assertJsonMissing(['id' => 1])
+            ->assertJsonMissing(['id' => 3]);
 
         $admin = $this->createUser('group.guard.admin@example.test', ['admin'], $mainGroup);
         Sanctum::actingAs($admin);

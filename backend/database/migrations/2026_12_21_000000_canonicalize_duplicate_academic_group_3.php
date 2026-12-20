@@ -12,9 +12,9 @@ return new class extends Migration
     private const MAIN_GROUP_NAME = 'مهندسی حرفه ای نرم افزار';
 
     /**
-     * Make the explicitly identified canonical group active and fold all
-     * references to the known duplicate ID into it without changing legacy
-     * name fields or deleting duplicate group records.
+     * Make the explicitly identified canonical group active and fold only
+     * users/student_profiles academic_group_id references from the known
+     * duplicate into it, without changing text fields or deleting group rows.
      */
     public function up(): void
     {
@@ -64,22 +64,9 @@ return new class extends Migration
                 }
             }
 
-            // Preserve liaison access by adding the canonical association;
-            // keep the original duplicate-link row as historical data.
-            if ($duplicateGroup && Schema::hasTable('industry_liaison_academic_group')) {
-                $duplicateLinks = DB::table('industry_liaison_academic_group')
-                    ->where('academic_group_id', self::DUPLICATE_GROUP_ID)
-                    ->get(['industry_liaison_id', 'created_at', 'updated_at']);
-
-                foreach ($duplicateLinks as $link) {
-                    DB::table('industry_liaison_academic_group')->insertOrIgnore([
-                        'industry_liaison_id' => $link->industry_liaison_id,
-                        'academic_group_id' => self::MAIN_GROUP_ID,
-                        'created_at' => $link->created_at,
-                        'updated_at' => $link->updated_at,
-                    ]);
-                }
-            }
+            // Do not create or alter liaison-to-group links here. Those
+            // associations are separate from a user's explicit group ID and
+            // require independent confirmation before being remapped.
 
             if ($duplicateGroup && $duplicateGroup->is_active) {
                 $duplicateGroup->is_active = false;
