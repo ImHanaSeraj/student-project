@@ -353,3 +353,49 @@ export async function getApprovedProposals() {
     method: 'GET',
   });
 }
+
+// =====================================================
+// پنل مدیر سامانه
+// =====================================================
+
+export async function getAdminOverview() {
+  return request('/admin/overview', { method: 'GET', cache: 'no-store' });
+}
+
+export async function getAdminUsers(filters = {}) {
+  const params = new URLSearchParams();
+  Object.entries(filters).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== '') params.set(key, String(value));
+  });
+  const query = params.toString();
+  return request(`/admin/users${query ? `?${query}` : ''}`, { method: 'GET', cache: 'no-store' });
+}
+
+export async function createAdminUser(data) {
+  return request('/admin/users', { method: 'POST', body: JSON.stringify(data) });
+}
+
+export async function updateAdminUser(id, data) {
+  return request(`/admin/users/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(data) });
+}
+
+export async function getAdminGroups() {
+  return request('/admin/groups', { method: 'GET', cache: 'no-store' });
+}
+
+export async function createAdminGroup(name) {
+  return request('/admin/groups', { method: 'POST', body: JSON.stringify({ name }) });
+}
+
+export async function updateAdminGroup(id, data) {
+  return request(`/admin/groups/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(data) });
+}
+
+export async function getAdminActivity(filters = {}) {
+  const params = new URLSearchParams();
+  Object.entries(filters).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== '') params.set(key, String(value));
+  });
+  const query = params.toString();
+  return request(`/admin/activity${query ? `?${query}` : ''}`, { method: 'GET', cache: 'no-store' });
+}

@@ -1,0 +1,510 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  Activity,
+  BarChart3,
+  BookOpenCheck,
+  Building2,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Clock3,
+  Edit3,
+  FileText,
+  Filter,
+  GraduationCap,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Plus,
+  RefreshCw,
+  Search,
+  Shield,
+  ShieldCheck,
+  UserRound,
+  Users,
+  X,
+} from 'lucide-react';
+import {
+  createAdminGroup,
+  createAdminUser,
+  getAdminActivity,
+  getAdminGroups,
+  getAdminOverview,
+  getAdminUsers,
+  updateAdminGroup,
+  updateAdminUser,
+} from '../services/api.js';
+import departmentHeadBanner from '../assets/department-head-banner.jpg';
+import logo from '../assets/logo.png';
+import ThemeToggle from './ThemeToggle.jsx';
+import SkeletonCards from './SkeletonCards.jsx';
+import SuccessMark from './SuccessMark.jsx';
+
+const ROLE_INFO = {
+  student: { label: 'دانشجو', icon: GraduationCap, tone: 'mint', description: 'ثبت و پیگیری پروپوزال‌ها' },
+  supervisor: { label: 'استاد راهنما', icon: UserRound, tone: 'blue', description: 'بررسی علمی در نقش استاد راهنما' },
+  department_head: { label: 'مدیر گروه', icon: ShieldCheck, tone: 'green', description: 'بررسی علمی در نقش مدیر گروه' },
+  industry_liaison: { label: 'ارتباط با صنعت', icon: Building2, tone: 'gold', description: 'مدیریت گروه‌ها و کادر آموزشی' },
+  admin: { label: 'مدیر سامانه', icon: Shield, tone: 'purple', description: 'مدیریت کاربران و تنظیمات سامانه' },
+};
+const ROLE_KEYS = Object.keys(ROLE_INFO);
+const MENU = [
+  { id: 'overview', label: 'داشبورد', icon: LayoutDashboard },
+  { id: 'users', label: 'مدیریت کاربران', icon: Users },
+  { id: 'roles', label: 'نقش‌ها و دسترسی‌ها', icon: ShieldCheck },
+  { id: 'groups', label: 'گروه‌های آموزشی', icon: Building2 },
+  { id: 'reports', label: 'آمار و گزارش‌ها', icon: BarChart3 },
+  { id: 'activity', label: 'گزارش فعالیت', icon: Activity },
+];
+const STATUS_INFO = {
+  submitted: { label: 'ثبت‌شده', color: '#8fdab2' },
+  supervisor_review: { label: 'در انتظار استاد', color: '#48a9ff' },
+  supervisor_approved: { label: 'در انتظار مدیر گروه', color: '#70c8ff' },
+  department_review: { label: 'بررسی مدیر گروه', color: '#70c8ff' },
+  revision_requested: { label: 'نیازمند اصلاح', color: '#efba4f' },
+  approved: { label: 'تأییدشده', color: '#22d49b' },
+  rejected: { label: 'ردشده', color: '#ed6572' },
+  draft: { label: 'پیش‌نویس', color: '#9caea5' },
+};
+const faNumber = (value) => Number(value || 0).toLocaleString('fa-IR');
+const getRoles = (user) => Array.isArray(user?.roles) && user.roles.length ? user.roles : user?.role ? [user.role] : [];
+const formatDate = (date, options = { year: 'numeric', month: 'short', day: 'numeric' }) => date ? new Intl.DateTimeFormat('fa-IR', options).format(new Date(date)) : '—';
+
+function initialUserForm(user = null) {
+  return {
+    name: user?.name || '',
+    email: user?.email || '',
+    password: '',
+    roles: getRoles(user),
+    academic_group: user?.academic_group || '',
+    is_active: user?.is_active ?? true,
+  };
+}
+
+export default function AdminDashboard({ user, theme, onThemeChange, onLogout, onChangeRole }) {
+  const [activePage, setActivePage] = useState('overview');
+  const [mobileNav, setMobileNav] = useState(false);
+  const [overview, setOverview] = useState(null);
+  const [overviewLoading, setOverviewLoading] = useState(true);
+  const [users, setUsers] = useState([]);
+  const [userPagination, setUserPagination] = useState({ current_page: 1, last_page: 1, total: 0 });
+  const [usersLoading, setUsersLoading] = useState(false);
+  const [groups, setGroups] = useState([]);
+  const [groupsLoading, setGroupsLoading] = useState(false);
+  const [activities, setActivities] = useState([]);
+  const [activityPagination, setActivityPagination] = useState({ current_page: 1, last_page: 1, total: 0 });
+  const [activityLoading, setActivityLoading] = useState(false);
+  const [activitySearch, setActivitySearch] = useState('');
+  const [activityPage, setActivityPage] = useState(1);
+  const [search, setSearch] = useState('');
+  const [roleFilter, setRoleFilter] = useState('');
+  const [groupFilter, setGroupFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [userPage, setUserPage] = useState(1);
+  const [userModal, setUserModal] = useState(null);
+  const [userForm, setUserForm] = useState(initialUserForm());
+  const [groupModal, setGroupModal] = useState(null);
+  const [groupForm, setGroupForm] = useState({ name: '', is_active: true });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busyGroupId, setBusyGroupId] = useState(null);
+
+  const activeMenu = MENU.find((item) => item.id === activePage) || MENU[0];
+  const stats = overview?.stats || {};
+  const roleCounts = overview?.role_counts || {};
+  const roleData = useMemo(() => ROLE_KEYS.map((key) => ({ key, ...ROLE_INFO[key], count: roleCounts[key] || 0 })), [roleCounts]);
+  const proposalStatusData = useMemo(() => Object.entries(overview?.proposal_statuses || {}).map(([status, count]) => ({
+    status,
+    count: Number(count),
+    label: STATUS_INFO[status]?.label || status,
+    color: STATUS_INFO[status]?.color || '#8ca398',
+  })), [overview?.proposal_statuses]);
+  const userName = user?.name || 'مدیر سامانه';
+
+  const refreshOverview = async () => {
+    setOverviewLoading(true);
+    try {
+      const result = await getAdminOverview();
+      setOverview(result);
+      setError('');
+    } catch (requestError) {
+      setError(requestError.message || 'دریافت آمار سامانه ممکن نشد.');
+    } finally {
+      setOverviewLoading(false);
+    }
+  };
+  const refreshGroups = async () => {
+    setGroupsLoading(true);
+    try {
+      const result = await getAdminGroups();
+      setGroups(result.groups || []);
+    } catch (requestError) {
+      setError(requestError.message || 'دریافت گروه‌ها ممکن نشد.');
+    } finally {
+      setGroupsLoading(false);
+    }
+  };
+
+  useEffect(() => { refreshOverview(); refreshGroups(); }, []);
+  useEffect(() => {
+    if (!notice) return undefined;
+    const timer = window.setTimeout(() => setNotice(''), 4500);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  useEffect(() => {
+    if (activePage !== 'users') return undefined;
+    let cancelled = false;
+    setUsersLoading(true);
+    const timer = window.setTimeout(() => {
+      getAdminUsers({ q: search, role: roleFilter, group: groupFilter, status: statusFilter, page: userPage, per_page: 12 })
+        .then((result) => {
+          if (cancelled) return;
+          setUsers(result.users || []);
+          setUserPagination(result.pagination || { current_page: 1, last_page: 1, total: 0 });
+          setError('');
+        })
+        .catch((requestError) => { if (!cancelled) setError(requestError.message || 'دریافت کاربران ممکن نشد.'); })
+        .finally(() => { if (!cancelled) setUsersLoading(false); });
+    }, search ? 220 : 0);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [activePage, search, roleFilter, groupFilter, statusFilter, userPage]);
+
+  useEffect(() => {
+    if (activePage !== 'activity') return undefined;
+    let cancelled = false;
+    setActivityLoading(true);
+    const timer = window.setTimeout(() => {
+      getAdminActivity({ q: activitySearch, page: activityPage, per_page: 20 })
+        .then((result) => {
+          if (cancelled) return;
+          setActivities(result.activities || []);
+          setActivityPagination(result.pagination || { current_page: 1, last_page: 1, total: 0 });
+          setError('');
+        })
+        .catch((requestError) => { if (!cancelled) setError(requestError.message || 'دریافت گزارش فعالیت ممکن نشد.'); })
+        .finally(() => { if (!cancelled) setActivityLoading(false); });
+    }, activitySearch ? 220 : 0);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [activePage, activitySearch, activityPage]);
+
+  const changePage = (page) => { setActivePage(page); setMobileNav(false); setError(''); };
+  const changeUserFilter = (setter, value) => { setter(value); setUserPage(1); };
+  const openCreateUser = () => { setUserForm(initialUserForm()); setUserModal({ mode: 'create', user: null }); setError(''); };
+  const openEditUser = (selectedUser) => { setUserForm(initialUserForm(selectedUser)); setUserModal({ mode: 'edit', user: selectedUser }); setError(''); };
+
+  const toggleRole = (role) => {
+    setUserForm((current) => ({
+      ...current,
+      roles: current.roles.includes(role) ? current.roles.filter((item) => item !== role) : [...current.roles, role],
+    }));
+  };
+
+  const submitUser = async (event) => {
+    event.preventDefault();
+    setSaving(true);
+    setError('');
+    try {
+      const payload = {
+        name: userForm.name.trim(),
+        email: userForm.email.trim(),
+        roles: userForm.roles,
+        academic_group: userForm.academic_group || null,
+        is_active: userForm.is_active,
+      };
+      if (userForm.password) payload.password = userForm.password;
+      if (userModal.mode === 'create') await createAdminUser(payload);
+      else await updateAdminUser(userModal.user.id, payload);
+      setUserModal(null);
+      setNotice(userModal.mode === 'create' ? 'حساب کاربری با موفقیت ایجاد شد.' : 'تغییرات کاربر ذخیره شد.');
+      setUserPage(1);
+      await Promise.all([refreshOverview(), refreshGroups()]);
+    } catch (requestError) {
+      setError(requestError.message || 'ذخیره کاربر انجام نشد.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const submitGroup = async (event) => {
+    event.preventDefault();
+    setSaving(true);
+    setError('');
+    try {
+      if (groupModal?.mode === 'create') await createAdminGroup(groupForm.name.trim());
+      else await updateAdminGroup(groupModal.group.id, { name: groupForm.name.trim(), is_active: groupForm.is_active });
+      setGroupModal(null);
+      setNotice(groupModal?.mode === 'create' ? 'گروه جدید ایجاد شد.' : 'گروه آموزشی به‌روزرسانی شد.');
+      await Promise.all([refreshGroups(), refreshOverview()]);
+    } catch (requestError) {
+      setError(requestError.message || 'ذخیره گروه انجام نشد.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const toggleGroupActive = async (group) => {
+    setBusyGroupId(group.id);
+    setError('');
+    try {
+      await updateAdminGroup(group.id, { name: group.name, is_active: !group.is_active });
+      setNotice(group.is_active ? 'گروه غیرفعال شد.' : 'گروه فعال شد.');
+      await Promise.all([refreshGroups(), refreshOverview()]);
+    } catch (requestError) {
+      setError(requestError.message || 'تغییر وضعیت گروه انجام نشد.');
+    } finally {
+      setBusyGroupId(null);
+    }
+  };
+
+  const openGroupEditor = (group = null) => {
+    setGroupForm({ name: group?.name || '', is_active: group?.is_active ?? true });
+    setGroupModal(group ? { mode: 'edit', group } : { mode: 'create', group: null });
+    setError('');
+  };
+
+  const renderStatCards = () => (
+    <div className="admin-stat-grid">
+      <StatCard label="کل کاربران" value={stats.users} icon={Users} tone="mint" note={`${faNumber(stats.active_users)} حساب فعال`} />
+      <StatCard label="کل پروپوزال‌ها" value={stats.proposals} icon={FileText} tone="violet" note={`${faNumber(stats.approved_proposals)} تأیید نهایی`} />
+      <StatCard label="در حال بررسی" value={stats.pending_proposals} icon={Clock3} tone="blue" note="پروپوزال‌های در گردش" />
+      <StatCard label="گروه‌های آموزشی" value={stats.groups} icon={Building2} tone="gold" note={`${faNumber(stats.active_groups)} گروه فعال`} />
+    </div>
+  );
+
+  const renderOverview = () => (
+    <>
+      <section className="admin-welcome" style={{ '--admin-banner': `url(${departmentHeadBanner})` }}>
+        <div className="admin-welcome-copy">
+          <span className="admin-welcome-eyebrow"><ShieldCheck size={16} /> پنل مدیریت سامانه</span>
+          <h1>سلام {userName}، خوش آمدید <span aria-hidden="true">👋</span></h1>
+          <p>نظارت، مدیریت و کنترل دسترسی‌های سامانه در یک نمای کلی.</p>
+        </div>
+        <button className="admin-welcome-action" type="button" onClick={() => changePage('users')}><Users size={17} /> مدیریت کاربران <ChevronLeft size={17} /></button>
+      </section>
+
+      {overviewLoading && !overview ? <SkeletonCards count={4} /> : renderStatCards()}
+
+      <div className="admin-overview-grid">
+        <section className="admin-panel admin-trend-panel">
+          <PanelTitle icon={Activity} title="روند فعالیت سامانه" caption="بر پایه داده‌های واقعی هفت روز اخیر" />
+          <ActivityChart data={overview?.trend || []} />
+        </section>
+        <section className="admin-panel admin-status-panel">
+          <PanelTitle icon={BookOpenCheck} title="وضعیت پروپوزال‌ها" caption="توزیع فعلی از پایگاه داده" />
+          <StatusDonut data={proposalStatusData} total={stats.proposals || 0} />
+        </section>
+      </div>
+
+      <div className="admin-overview-bottom">
+        <section className="admin-panel admin-recent-panel">
+          <PanelTitle icon={Clock3} title="آخرین فعالیت‌ها" actionLabel="گزارش کامل" onAction={() => changePage('activity')} />
+          <ActivityList items={overview?.recent_activity || []} emptyText="هنوز فعالیتی برای گزارش ثبت نشده است." />
+        </section>
+        <section className="admin-panel admin-role-panel">
+          <PanelTitle icon={Users} title="آمار نقش‌ها" actionLabel="مدیریت نقش‌ها" onAction={() => changePage('roles')} />
+          <div className="admin-role-stat-grid">
+            {roleData.filter((item) => item.key !== 'admin').map(({ key, label, icon: Icon, tone, count }) => (
+              <button key={key} className={`admin-role-stat ${tone}`} type="button" onClick={() => { setRoleFilter(key); setUserPage(1); changePage('users'); }}>
+                <span className="admin-role-stat-icon"><Icon size={20} /></span>
+                <span className="admin-role-stat-label">{label}</span>
+                <strong>{faNumber(count)}</strong>
+              </button>
+            ))}
+          </div>
+        </section>
+      </div>
+    </>
+  );
+
+  const renderUsers = () => (
+    <section className="admin-panel admin-users-panel">
+      <div className="admin-section-toolbar">
+        <PanelTitle icon={Users} title="همه کاربران" caption={`${faNumber(userPagination.total)} حساب، با نمایش نقش‌های چندگانه`} />
+        <button className="admin-primary-button" type="button" onClick={openCreateUser}><Plus size={17} /> افزودن کاربر</button>
+      </div>
+      <div className="admin-filters">
+        <label className="admin-search"><Search size={18} /><input value={search} onChange={(event) => changeUserFilter(setSearch, event.target.value)} placeholder="جستجو با نام، ایمیل یا گروه..." /></label>
+        <label><Filter size={15} /><select value={roleFilter} onChange={(event) => changeUserFilter(setRoleFilter, event.target.value)}><option value="">همه نقش‌ها</option>{ROLE_KEYS.map((key) => <option key={key} value={key}>{ROLE_INFO[key].label}</option>)}</select></label>
+        <select value={groupFilter} onChange={(event) => changeUserFilter(setGroupFilter, event.target.value)}><option value="">همه گروه‌ها</option>{groups.map((group) => <option key={group.id} value={group.name}>{group.name}</option>)}</select>
+        <select value={statusFilter} onChange={(event) => changeUserFilter(setStatusFilter, event.target.value)}><option value="">همه وضعیت‌ها</option><option value="active">فعال</option><option value="inactive">غیرفعال</option></select>
+      </div>
+      {usersLoading ? <SkeletonCards count={4} /> : users.length ? (
+        <div className="admin-table-wrap">
+          <table className="admin-users-table">
+            <thead><tr><th>کاربر</th><th>نقش‌ها</th><th>گروه آموزشی</th><th>وضعیت</th><th>تاریخ عضویت</th><th>مدیریت</th></tr></thead>
+            <tbody>{users.map((item) => (
+              <tr key={item.id}>
+                <td><div className="admin-user-cell"><span className="admin-user-avatar">{(item.name || 'ک').trim().charAt(0)}</span><span><strong>{item.name}</strong><small dir="ltr">{item.email}</small></span></div></td>
+                <td><div className="admin-role-pills">{getRoles(item).map((role) => <span key={role} className={`admin-role-pill ${ROLE_INFO[role]?.tone || 'muted'}`}>{ROLE_INFO[role]?.label || role}</span>)}</div></td>
+                <td>{item.academic_group || <span className="admin-muted">ثبت نشده</span>}</td>
+                <td><span className={`admin-status-pill ${item.is_active ? 'active' : 'inactive'}`}><i />{item.is_active ? 'فعال' : 'غیرفعال'}</span></td>
+                <td>{formatDate(item.created_at)}</td>
+                <td><button className="admin-icon-action" type="button" onClick={() => openEditUser(item)} aria-label={`ویرایش ${item.name}`}><Edit3 size={16} /></button></td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      ) : <EmptyState icon={Users} text="کاربری مطابق فیلترهای انتخاب‌شده پیدا نشد." />}
+      <Pagination pagination={userPagination} onPage={setUserPage} />
+    </section>
+  );
+
+  const renderRoles = () => (
+    <section className="admin-role-page">
+      <div className="admin-page-intro"><span>دسترسی‌ها</span><h2>نقش‌های سامانه</h2><p>یک کاربر می‌تواند هم‌زمان چند نقش داشته باشد؛ تغییر نقش‌ها از صفحه مدیریت کاربران انجام می‌شود.</p></div>
+      <div className="admin-role-catalog">
+        {roleData.map(({ key, label, description, icon: Icon, tone, count }) => (
+          <article className={`admin-role-catalog-card ${tone}`} key={key}>
+            <div className="admin-role-catalog-top"><span><Icon size={22} /></span><small>{faNumber(count)} کاربر</small></div>
+            <h3>{label}</h3><p>{description}</p>
+            <button type="button" onClick={() => { setRoleFilter(key); setUserPage(1); changePage('users'); }}>مشاهده کاربران <ChevronLeft size={16} /></button>
+          </article>
+        ))}
+      </div>
+      <div className="admin-permission-note"><ShieldCheck size={21} /><div><strong>مرز دسترسی علمی</strong><p>مدیر سامانه فقط کاربران، نقش‌ها، گروه‌ها و گزارش‌ها را مدیریت می‌کند. تأیید یا رد علمی پروپوزال در اختیار استاد راهنما و مدیر گروه باقی می‌ماند.</p></div></div>
+    </section>
+  );
+
+  const renderGroups = () => (
+    <section className="admin-panel admin-groups-panel">
+      <div className="admin-section-toolbar"><PanelTitle icon={Building2} title="گروه‌های آموزشی" caption={`${faNumber(groups.length)} گروه در پایگاه داده`} /><button className="admin-primary-button" type="button" onClick={() => openGroupEditor()}><Plus size={17} /> افزودن گروه</button></div>
+      {groupsLoading ? <SkeletonCards count={3} /> : groups.length ? (
+        <div className="admin-group-grid">{groups.map((group) => (
+          <article className={`admin-group-card ${group.is_active ? '' : 'is-inactive'}`} key={group.id}>
+            <span className="admin-group-icon"><Building2 size={22} /></span>
+            <div className="admin-group-copy"><h3>{group.name}</h3><p>{faNumber(group.users_count)} کاربر مرتبط</p><span className={`admin-status-pill ${group.is_active ? 'active' : 'inactive'}`}><i />{group.is_active ? 'فعال' : 'غیرفعال'}</span></div>
+            <div className="admin-group-actions"><button type="button" className="admin-icon-action" aria-label={`ویرایش گروه ${group.name}`} onClick={() => openGroupEditor(group)}><Edit3 size={16} /></button><button type="button" className="admin-icon-action" disabled={busyGroupId === group.id} aria-label={group.is_active ? 'غیرفعال‌کردن گروه' : 'فعال‌کردن گروه'} onClick={() => toggleGroupActive(group)}>{group.is_active ? <X size={16} /> : <Check size={16} />}</button></div>
+          </article>
+        ))}</div>
+      ) : <EmptyState icon={Building2} text="هنوز گروه آموزشی در پایگاه داده ثبت نشده است." />}
+    </section>
+  );
+
+  const renderReports = () => (
+    <>
+      <div className="admin-report-summary-grid">{renderStatCards()}</div>
+      <div className="admin-overview-grid">
+        <section className="admin-panel admin-trend-panel"><PanelTitle icon={BarChart3} title="آمار هفت روز اخیر" caption="تعداد ثبت‌نام‌ها و پروپوزال‌های ثبت‌شده در هر روز" /><ActivityChart data={overview?.trend || []} /></section>
+        <section className="admin-panel admin-status-panel"><PanelTitle icon={BookOpenCheck} title="خروجی وضعیت پروپوزال‌ها" caption="بر اساس تعداد واقعی هر وضعیت" /><StatusDonut data={proposalStatusData} total={stats.proposals || 0} /></section>
+      </div>
+      <section className="admin-panel admin-report-roles"><PanelTitle icon={Shield} title="ترکیب نقش‌های کاربران" caption="کاربران چندنقشی در شمارش هر نقش لحاظ شده‌اند" /><div className="admin-role-count-list">{roleData.map(({ key, label, icon: Icon, count, tone }) => <div key={key} className={`admin-role-count-row ${tone}`}><span><Icon size={18} />{label}</span><strong>{faNumber(count)}</strong></div>)}</div></section>
+    </>
+  );
+
+  const renderActivity = () => (
+    <section className="admin-panel admin-activity-panel">
+      <div className="admin-section-toolbar"><PanelTitle icon={Activity} title="گزارش فعالیت سامانه" caption={`${faNumber(activityPagination.total)} رویداد ثبت‌شده در پایگاه داده`} /><label className="admin-search admin-activity-search"><Search size={17} /><input value={activitySearch} onChange={(event) => { setActivitySearch(event.target.value); setActivityPage(1); }} placeholder="جستجو در فعالیت‌ها..." /></label></div>
+      {activityLoading ? <SkeletonCards count={4} layout="list" /> : activities.length ? <ActivityList items={activities} /> : <EmptyState icon={Activity} text="هنوز رویدادی ثبت نشده است. فعالیت‌های واقعی از این پس در این بخش ثبت می‌شوند." />}
+      <Pagination pagination={activityPagination} onPage={setActivityPage} />
+    </section>
+  );
+
+  const renderContent = () => {
+    if (activePage === 'users') return renderUsers();
+    if (activePage === 'roles') return renderRoles();
+    if (activePage === 'groups') return renderGroups();
+    if (activePage === 'reports') return renderReports();
+    if (activePage === 'activity') return renderActivity();
+    return renderOverview();
+  };
+
+  return (
+    <div className={`admin-shell ${theme === 'dark' ? 'admin-dark' : ''}`} dir="rtl">
+      {mobileNav && <button className="admin-sidebar-overlay" type="button" aria-label="بستن منو" onClick={() => setMobileNav(false)} />}
+      <aside className={`admin-sidebar ${mobileNav ? 'open' : ''}`}>
+        <div className="admin-brand"><span className="admin-brand-logo"><img src={logo} alt="" /></span><strong>دانشکده ملی مهارت</strong><small>پنل مدیریت سامانه</small></div>
+        <nav className="admin-navigation" aria-label="منوی مدیر سامانه">
+          {MENU.map(({ id, label, icon: Icon }) => <button type="button" key={id} className={activePage === id ? 'active' : ''} onClick={() => changePage(id)}><Icon size={19} /><span>{label}</span>{activePage === id && <ChevronLeft size={15} />}</button>)}
+        </nav>
+        <div className="admin-sidebar-bottom">
+          {onChangeRole && <button type="button" onClick={onChangeRole}><Users size={17} /> تغییر پنل کاربری</button>}
+          <button type="button" className="admin-logout" onClick={onLogout}><LogOut size={18} /> خروج از سامانه</button>
+        </div>
+      </aside>
+
+      <div className="admin-main">
+        <header className="admin-topbar">
+          <button className="admin-mobile-menu" type="button" onClick={() => setMobileNav((open) => !open)} aria-label="باز کردن منو"><Menu size={21} /></button>
+          <div className="admin-breadcrumb"><span>مدیریت سامانه</span><ChevronLeft size={14} /><strong>{activeMenu.label}</strong></div>
+          <div className="admin-topbar-actions"><ThemeToggle theme={theme} onChange={onThemeChange} /><span className="admin-topbar-divider" /><div className="admin-topbar-user"><span><ShieldCheck size={17} /></span><div><strong>{userName}</strong><small>{user?.email || 'مدیر سامانه'}</small></div></div></div>
+        </header>
+        <main className="admin-content">
+          {notice && <div className="admin-success-toast" role="status"><SuccessMark /><span>{notice}</span><button type="button" onClick={() => setNotice('')} aria-label="بستن"><X size={16} /></button></div>}
+          {error && <div className="admin-error-banner" role="alert"><span>{error}</span><button type="button" onClick={() => setError('')} aria-label="بستن"><X size={16} /></button></div>}
+          {activePage !== 'overview' && <div className="admin-page-heading"><div><span>مدیریت و گزارش</span><h1>{activeMenu.label}</h1></div><button className="admin-refresh-button" type="button" onClick={() => { if (activePage === 'users') setUserPage((page) => page); else if (activePage === 'groups') refreshGroups(); else if (activePage === 'activity') setActivityPage((page) => page); refreshOverview(); }}><RefreshCw size={16} /> به‌روزرسانی</button></div>}
+          {activePage === 'overview' && overviewLoading && !overview ? <div className="admin-overview-loading"><SkeletonCards count={4} /><SkeletonCards count={2} /></div> : renderContent()}
+        </main>
+      </div>
+
+      {userModal && <UserModal mode={userModal.mode} form={userForm} setForm={setUserForm} groups={groups} saving={saving} onClose={() => setUserModal(null)} onSubmit={submitUser} onToggleRole={toggleRole} />}
+      {groupModal && <GroupModal mode={groupModal.mode} form={groupForm} setForm={setGroupForm} saving={saving} onClose={() => setGroupModal(null)} onSubmit={submitGroup} />}
+    </div>
+  );
+
+}
+
+function StatCard({ label, value, icon: Icon, tone, note }) {
+  return <article className={`admin-stat-card ${tone}`}><span className="admin-stat-icon"><Icon size={22} /></span><div><small>{label}</small><strong>{faNumber(value)}</strong><span>{note}</span></div></article>;
+}
+
+function PanelTitle({ icon: Icon, title, caption, actionLabel, onAction }) {
+  return <header className="admin-panel-heading"><div className="admin-panel-title"><span><Icon size={18} /></span><div><h2>{title}</h2>{caption && <p>{caption}</p>}</div></div>{actionLabel && <button type="button" onClick={onAction}>{actionLabel}<ChevronLeft size={15} /></button>}</header>;
+}
+
+function ActivityChart({ data }) {
+  const width = 720;
+  const height = 210;
+  const padding = { top: 20, right: 20, bottom: 38, left: 36 };
+  const proposals = data.map((item) => Number(item.proposals || 0));
+  const users = data.map((item) => Number(item.users || 0));
+  const max = Math.max(1, ...proposals, ...users);
+  const xFor = (index) => padding.left + (data.length < 2 ? 0 : index * (width - padding.left - padding.right) / (data.length - 1));
+  const yFor = (value) => padding.top + (1 - value / max) * (height - padding.top - padding.bottom);
+  const pathFor = (values) => values.map((value, index) => `${index ? 'L' : 'M'}${xFor(index)},${yFor(value)}`).join(' ');
+  const proposalPath = pathFor(proposals);
+  const usersPath = pathFor(users);
+  const proposalArea = data.length ? `${proposalPath} L${xFor(data.length - 1)},${height - padding.bottom} L${xFor(0)},${height - padding.bottom} Z` : '';
+  return <div className="admin-chart-wrap"><svg className="admin-activity-chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="نمودار ثبت‌نام کاربران و پروپوزال‌های هفت روز اخیر"><defs><linearGradient id="admin-chart-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#27d89c" stopOpacity=".32" /><stop offset="1" stopColor="#27d89c" stopOpacity=".015" /></linearGradient></defs>{[0, .33, .66, 1].map((ratio) => { const y = padding.top + ratio * (height - padding.top - padding.bottom); return <g key={ratio}><line x1={padding.left} x2={width - padding.right} y1={y} y2={y} /><text x={padding.left - 9} y={y + 4} textAnchor="end">{faNumber(Math.round(max * (1 - ratio)))}</text></g>; })}{proposalArea && <path className="admin-chart-area" d={proposalArea} />}<path className="admin-chart-line" d={proposalPath} /><path className="admin-chart-line admin-chart-users-line" d={usersPath} />{data.map((item, index) => <g key={item.date}><circle className="admin-chart-point-halo" cx={xFor(index)} cy={yFor(proposals[index])} r="8" /><circle className="admin-chart-point" cx={xFor(index)} cy={yFor(proposals[index])} r="3.7" /><circle className="admin-chart-users-point" cx={xFor(index)} cy={yFor(users[index])} r="3.3" /><text className="admin-chart-date" x={xFor(index)} y={height - 10} textAnchor="middle">{formatDate(item.date, { weekday: 'short' })}</text></g>)}</svg><div className="admin-chart-legend"><span><i /> پروپوزال جدید</span><span><i /> ثبت‌نام کاربران</span></div></div>;
+}
+
+function StatusDonut({ data, total }) {
+  let cursor = 0;
+  const segments = data.filter((item) => item.count > 0).map((item) => {
+    const start = cursor;
+    cursor += total ? item.count / total * 100 : 0;
+    return `${item.color} ${start}% ${cursor}%`;
+  });
+  const background = segments.length ? `conic-gradient(${segments.join(',')})` : 'conic-gradient(#9eaaa3 0 100%)';
+  return <div className="admin-status-donut-wrap"><div className="admin-status-donut" style={{ '--donut-bg': background }}><div><strong>{faNumber(total)}</strong><span>پروپوزال</span></div></div><ul className="admin-status-legend">{data.length ? data.map((item) => <li key={item.status}><span><i style={{ background: item.color }} />{item.label}</span><strong>{faNumber(item.count)}</strong></li>) : <li className="admin-muted">داده‌ای ثبت نشده است.</li>}</ul></div>;
+}
+
+function ActivityList({ items, emptyText = 'فعالیتی برای نمایش وجود ندارد.' }) {
+  if (!items.length) return <EmptyState icon={Activity} text={emptyText} />;
+  return <ol className="admin-activity-list">{items.map((item) => <li key={item.id}><span className={`admin-activity-icon ${String(item.action).startsWith('proposal') ? 'proposal' : 'user'}`}>{String(item.action).startsWith('proposal') ? <FileText size={16} /> : <Users size={16} />}</span><div><strong>{item.description}</strong><small>{item.actor?.name || 'سامانه'}{item.target_label ? ` · ${item.target_label}` : ''}</small></div><time dateTime={item.created_at}>{formatDate(item.created_at, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</time></li>)}</ol>;
+}
+
+function Pagination({ pagination, onPage }) {
+  const current = pagination.current_page || 1;
+  const last = pagination.last_page || 1;
+  if (last <= 1) return <div className="admin-pagination-total">{faNumber(pagination.total)} مورد</div>;
+  return <div className="admin-pagination"><span>{faNumber(pagination.total)} مورد · صفحهٔ {faNumber(current)} از {faNumber(last)}</span><div><button type="button" disabled={current <= 1} onClick={() => onPage(current - 1)} aria-label="صفحه قبل"><ChevronRight size={17} /></button><button type="button" disabled={current >= last} onClick={() => onPage(current + 1)} aria-label="صفحه بعد"><ChevronLeft size={17} /></button></div></div>;
+}
+
+function EmptyState({ icon: Icon, text }) { return <div className="admin-empty-state"><span><Icon size={24} /></span><p>{text}</p></div>; }
+
+function UserModal({ mode, form, setForm, groups, saving, onClose, onSubmit, onToggleRole }) {
+  return <div className="admin-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) onClose(); }}><section className="admin-modal" role="dialog" aria-modal="true" aria-labelledby="admin-user-modal-title"><header><div><span><Users size={18} /></span><div><h2 id="admin-user-modal-title">{mode === 'create' ? 'افزودن کاربر جدید' : 'ویرایش حساب کاربری'}</h2><p>نقش‌های چندگانه برای یک حساب قابل انتخاب هستند.</p></div></div><button type="button" onClick={onClose} disabled={saving} aria-label="بستن"><X size={19} /></button></header><form onSubmit={onSubmit}>
+    <div className="admin-form-grid"><label>نام و نام خانوادگی<input required maxLength={255} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="نام کاربر" /></label><label>ایمیل<input type="email" required value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} placeholder="name@example.com" dir="ltr" /></label></div>
+    <label>{mode === 'create' ? 'گذرواژهٔ اولیه' : 'گذرواژهٔ جدید (اختیاری)'}<input type="password" minLength={8} required={mode === 'create'} autoComplete="new-password" value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} placeholder={mode === 'create' ? 'حداقل ۸ نویسه' : 'برای تغییر وارد کنید'} dir="ltr" /></label>
+    <label>گروه آموزشی<select value={form.academic_group} onChange={(event) => setForm({ ...form, academic_group: event.target.value })}><option value="">بدون گروه</option>{groups.filter((group) => group.is_active || group.name === form.academic_group).map((group) => <option key={group.id} value={group.name}>{group.name}{!group.is_active ? ' (غیرفعال)' : ''}</option>)}</select></label>
+    <fieldset className="admin-role-fieldset"><legend>نقش‌ها <small>حداقل یک نقش</small></legend><div>{ROLE_KEYS.map((role) => { const Icon = ROLE_INFO[role].icon; return <label key={role} className={form.roles.includes(role) ? 'checked' : ''}><input type="checkbox" checked={form.roles.includes(role)} onChange={() => onToggleRole(role)} /><Icon size={17} /><span>{ROLE_INFO[role].label}</span></label>; })}</div></fieldset>
+    <label className="admin-switch-row"><span><strong>وضعیت حساب</strong><small>{form.is_active ? 'کاربر امکان ورود دارد' : 'ورود کاربر مسدود است'}</small></span><input type="checkbox" checked={form.is_active} onChange={(event) => setForm({ ...form, is_active: event.target.checked })} /></label>
+    <footer><button className="admin-secondary-button" type="button" onClick={onClose} disabled={saving}>انصراف</button><button className="admin-primary-button" type="submit" disabled={saving || form.roles.length === 0}>{saving ? <RefreshCw className="admin-spin" size={16} /> : <Check size={16} />}{mode === 'create' ? 'ایجاد کاربر' : 'ذخیره تغییرات'}</button></footer>
+  </form></section></div>;
+}
+
+function GroupModal({ mode, form, setForm, saving, onClose, onSubmit }) {
+  return <div className="admin-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) onClose(); }}><section className="admin-modal admin-group-modal" role="dialog" aria-modal="true" aria-labelledby="admin-group-modal-title"><header><div><span><Building2 size={18} /></span><div><h2 id="admin-group-modal-title">{mode === 'create' ? 'افزودن گروه آموزشی' : 'ویرایش گروه آموزشی'}</h2><p>کاربران منتسب به این گروه با تغییر نام به‌روزرسانی می‌شوند.</p></div></div><button type="button" onClick={onClose} disabled={saving} aria-label="بستن"><X size={19} /></button></header><form onSubmit={onSubmit}><label>نام گروه<input required minLength={2} maxLength={150} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>{mode === 'edit' && <label className="admin-switch-row"><span><strong>وضعیت گروه</strong><small>{form.is_active ? 'قابل انتساب به کاربران' : 'برای انتساب جدید غیرفعال'}</small></span><input type="checkbox" checked={form.is_active} onChange={(event) => setForm({ ...form, is_active: event.target.checked })} /></label>}<footer><button type="button" className="admin-secondary-button" onClick={onClose} disabled={saving}>انصراف</button><button type="submit" className="admin-primary-button" disabled={saving}>{saving ? <RefreshCw className="admin-spin" size={16} /> : <Check size={16} />}{mode === 'create' ? 'ایجاد گروه' : 'ذخیره تغییرات'}</button></footer></form></section></div>;
+}

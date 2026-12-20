@@ -3,6 +3,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Support\ActivityLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
@@ -28,6 +29,15 @@ class AuthController extends Controller
             'roles' => ['student'],
             'is_active' => true,
         ]);
+
+        ActivityLogger::record(
+            $user,
+            'user.registered',
+            "کاربر جدید {$user->name} ثبت‌نام کرد.",
+            'user',
+            $user->id,
+            $user->name,
+        );
 
         $token = $user->createToken('student-project-token')->plainTextToken;
 
@@ -66,6 +76,15 @@ class AuthController extends Controller
             ], 403);
         }
 
+        ActivityLogger::record(
+            $user,
+            'user.login',
+            "{$user->name} وارد سامانه شد.",
+            'user',
+            $user->id,
+            $user->name,
+        );
+
         $token = $user->createToken('student-project-token')->plainTextToken;
 
         return response()->json([
@@ -81,7 +100,16 @@ class AuthController extends Controller
      */
     public function logout(Request $request)
     {
-        $request->user()->currentAccessToken()->delete();
+        $user = $request->user();
+        ActivityLogger::record(
+            $user,
+            'user.logout',
+            "{$user->name} از سامانه خارج شد.",
+            'user',
+            $user->id,
+            $user->name,
+        );
+        $user->currentAccessToken()->delete();
 
         return response()->json([
             'success' => true,

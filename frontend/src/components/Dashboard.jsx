@@ -28,6 +28,7 @@ import dashboardBannerArt from '../assets/dashboard-banner-art.png';
 import IndustryLiaisonDashboard from './IndustryLiaisonDashboard';
 import SupervisorDashboard from './SupervisorDashboard.jsx';
 import DepartmentHeadDashboard from './DepartmentHeadDashboard.jsx';
+import AdminDashboard from './AdminDashboard.jsx';
 import StudentProfileSummary from './StudentProfileSummary.jsx';
 import MyProposals from './MyProposals.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
@@ -62,7 +63,7 @@ export default function Dashboard(props) {
         : [];
 
   const availableRoles = roles.filter((role) =>
-    ['student', 'supervisor', 'department_head', 'industry_liaison'].includes(role)
+    ['student', 'supervisor', 'department_head', 'industry_liaison', 'admin'].includes(role)
   );
 
   const [selectedRole, setSelectedRole] = useState(
@@ -99,6 +100,15 @@ export default function Dashboard(props) {
     : availableRoles[0];
 
   const changeRole = () => setSelectedRole(null);
+
+  if (activeRole === 'admin') {
+    return (
+      <AdminDashboard
+        {...props}
+        onChangeRole={availableRoles.length > 1 ? changeRole : undefined}
+      />
+    );
+  }
 
   if (activeRole === 'industry_liaison') {
     return (

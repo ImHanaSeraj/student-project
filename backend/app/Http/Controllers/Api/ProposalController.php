@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Proposal;
 use App\Models\User;
+use App\Support\ActivityLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -253,6 +254,16 @@ class ProposalController extends Controller
             ]);
         });
 
+        ActivityLogger::record(
+            $student,
+            'proposal.submitted',
+            "پروپوزال «{$proposal->title}» برای بررسی ارسال شد.",
+            'proposal',
+            $proposal->id,
+            $proposal->title,
+            ['status' => $proposal->status],
+        );
+
         return response()->json([
             'success' => true,
             'message' => 'پروپوزال با موفقیت ثبت و برای استاد راهنما ارسال شد.',
@@ -334,6 +345,16 @@ class ProposalController extends Controller
             'keywords',
             'supervisor:id,name',
         ]);
+
+        ActivityLogger::record(
+            $student,
+            'proposal.resubmitted',
+            "پروپوزال «{$proposal->title}» پس از اصلاح دوباره ارسال شد.",
+            'proposal',
+            $proposal->id,
+            $proposal->title,
+            ['status' => $proposal->status],
+        );
 
         return response()->json([
             'success' => true,

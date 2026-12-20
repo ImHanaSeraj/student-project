@@ -14,6 +14,7 @@ import './styles/guide-reference.css';
 import './styles/contact-reference.css';
 import './styles/dashboard-reference.css';
 import './styles/industry-liaison-dashboard.css';
+import './styles/admin-dashboard.css';
 import './styles/sidebar-logout.css';
 import './styles/sidebar-compact.css';
 import './styles/ambient-particles.css';

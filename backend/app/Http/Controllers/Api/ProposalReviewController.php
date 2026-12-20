@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Proposal;
 use App\Models\User;
+use App\Support\ActivityLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -244,6 +245,21 @@ class ProposalReviewController extends Controller
             return $proposal;
         });
 
+        $decisionLabels = [
+            'approved' => 'تأیید',
+            'revision_requested' => 'درخواست اصلاح',
+            'rejected' => 'رد',
+        ];
+        ActivityLogger::record(
+            $supervisor,
+            'proposal.reviewed.supervisor',
+            "{$supervisor->name} نتیجهٔ بررسی استاد را برای «{$proposal->title}» ثبت کرد: {$decisionLabels[$validated['decision']]}.",
+            'proposal',
+            $proposal->id,
+            $proposal->title,
+            ['stage' => 'supervisor', 'decision' => $validated['decision']],
+        );
+
         return response()->json([
             'success' => true,
             'message' => 'نظر استاد راهنما با موفقیت ثبت شد.',
@@ -349,6 +365,21 @@ class ProposalReviewController extends Controller
 
             return $proposal;
         });
+
+        $decisionLabels = [
+            'approved' => 'تأیید',
+            'revision_requested' => 'درخواست اصلاح',
+            'rejected' => 'رد',
+        ];
+        ActivityLogger::record(
+            $departmentHead,
+            'proposal.reviewed.department_head',
+            "{$departmentHead->name} نتیجهٔ بررسی مدیر گروه را برای «{$proposal->title}» ثبت کرد: {$decisionLabels[$validated['decision']]}.",
+            'proposal',
+            $proposal->id,
+            $proposal->title,
+            ['stage' => 'department_head', 'decision' => $validated['decision']],
+        );
 
         return response()->json([
             'success' => true,

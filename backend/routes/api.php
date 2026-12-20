@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\ProposalController;
 use App\Http\Controllers\Api\ProposalReviewController;
 use App\Http\Controllers\Api\AcademicStaffController;
 use App\Http\Controllers\Api\AcademicGroupController;
+use App\Http\Controllers\Api\AdminDashboardController;
 
 /*
 |--------------------------------------------------------------------------
@@ -153,5 +154,21 @@ Route::middleware('auth:sanctum')->group(function () {
                 [AcademicStaffController::class, 'updateStatus']
             );
         });
+    });
+
+    /*
+    |--------------------------------------------------------------------------
+    | System Administration (management only; no academic approval endpoints)
+    |--------------------------------------------------------------------------
+    */
+    Route::middleware('role:admin')->prefix('admin')->group(function () {
+        Route::get('/overview', [AdminDashboardController::class, 'overview']);
+        Route::get('/users', [AdminDashboardController::class, 'users']);
+        Route::post('/users', [AdminDashboardController::class, 'createUser']);
+        Route::put('/users/{user}', [AdminDashboardController::class, 'updateUser']);
+        Route::get('/groups', [AdminDashboardController::class, 'groups']);
+        Route::post('/groups', [AdminDashboardController::class, 'createGroup']);
+        Route::put('/groups/{group}', [AdminDashboardController::class, 'updateGroup']);
+        Route::get('/activity', [AdminDashboardController::class, 'activity']);
     });
 });
