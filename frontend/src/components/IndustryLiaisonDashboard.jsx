@@ -4,6 +4,7 @@ import industryActivityArt from '../assets/industry-dashboard-reference-activity
 import industryCrest from '../assets/logo.png';
 import SkeletonCards from './SkeletonCards.jsx';
 import SuccessMark from './SuccessMark.jsx';
+import { academicGroupName } from '../lib/academicGroupName.js';
 import { Activity, Sun, Moon, ArrowLeft, Leaf,
   LayoutDashboard,
   Users,
@@ -846,7 +847,7 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout }) {
                   </div>
                 </td>
 
-                <td>{member.academic_group}</td>
+                <td>{academicGroupName(member.academic_group)}</td>
 
                 <td>
                   <span

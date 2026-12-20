@@ -2,6 +2,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import SkeletonCards from './SkeletonCards.jsx';
 import { getStudentProfile } from '../services/api.js';
+import { academicGroupName } from '../lib/academicGroupName.js';
 import {
   GraduationCap,
   BookOpen,
@@ -52,7 +53,7 @@ export default function StudentProfileSummary({ onEdit }) {
     { label: 'رشته تحصیلی', value: profile?.field_of_study, icon: BookOpen },
     { label: 'گرایش', value: profile?.specialization, icon: GraduationCap },
     { label: 'مقطع تحصیلی', value: degreeLabels[profile?.degree_level] || profile?.degree_level, icon: GraduationCap },
-    { label: 'گروه آموزشی', value: profile?.academic_group, icon: Users },
+    { label: 'گروه آموزشی', value: academicGroupName(profile?.academic_group), icon: Users },
     { label: 'نیمسال ورود', value: profile?.semester_of_entry, icon: CalendarDays },
     { label: 'سال ورود', value: profile?.admission_year, icon: CalendarDays },
     { label: 'واحدهای گذرانده', value: profile?.completed_credits, icon: BookOpen },

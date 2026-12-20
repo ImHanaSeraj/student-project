@@ -1,6 +1,7 @@
 
 import React, { useEffect, useState } from 'react';
 import SkeletonCards from './SkeletonCards.jsx';
+import { academicGroupName } from '../lib/academicGroupName.js';
 import {
   getAcademicGroups,
   getStudentProfile,
@@ -47,7 +48,9 @@ export default function StudentProfile() {
             ...Object.fromEntries(
               Object.keys(initialForm).map((key) => [
                 key,
-                profile[key] ?? '',
+                key === 'academic_group'
+                  ? academicGroupName(profile[key])
+                  : profile[key] ?? '',
               ])
             ),
           });
