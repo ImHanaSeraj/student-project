@@ -24,10 +24,10 @@ import { Activity, Sun, Moon, ArrowLeft, Leaf,
   X,
   LogOut,
   AlertCircle,
-  Trash2,
   Download,
   Archive,
   FileText,
+  Printer,
 } from 'lucide-react';
 
 import {
@@ -42,7 +42,6 @@ import {
   getIndustryProposalFiles,
   downloadIndustryProposalFile,
   downloadIndustryProposalArchive,
-  resetIndustryLiaisonWorkspace,
 } from '../services/api';
 
 const navigation = [
@@ -51,7 +50,6 @@ const navigation = [
   { id: 'staff', label: 'مدیریت کادر آموزشی', icon: Users },
   { id: 'proposals', label: 'پروپوزال‌های تأییدشده', icon: FileCheck2 },
   { id: 'tracking', label: 'پیگیری اداری', icon: ClipboardList },
-  { id: 'reset', label: 'ریست اطلاعات و فایل‌ها', icon: Trash2 },
 ];
 
 const roleLabels = {
@@ -71,10 +69,91 @@ const approvalDecisionLabels = {
   rejected: 'رد شده',
 };
 
+const proposalStatusPrintLabels = {
+  draft: 'پیش‌نویس',
+  submitted: 'ثبت‌شده و در انتظار بررسی',
+  supervisor_review: 'در حال بررسی استاد راهنما',
+  revision_requested: 'نیازمند اصلاح',
+  supervisor_approved: 'تأیید استاد راهنما',
+  department_review: 'در انتظار بررسی مدیر گروه',
+  approved: 'تأیید نهایی',
+  rejected: 'ردشده',
+};
+
 const formatProposalDate = (value) => {
   if (!value) return 'ثبت نشده';
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? 'ثبت نشده' : date.toLocaleDateString('fa-IR');
+};
+
+const escapePrintableHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;',
+}[character]));
+
+const printableProposalHtml = (proposal) => {
+  const title = escapePrintableHtml(proposal.title || 'بدون عنوان');
+  const fields = [
+    ['شناسه پروپوزال', proposal.id],
+    ['وضعیت فعلی', proposalStatusPrintLabels[proposal.status] || proposal.status || 'نامشخص'],
+    ['نام دانشجو', proposal.student?.name],
+    ['ایمیل دانشجو', proposal.student?.email],
+    ['شماره دانشجویی', proposal.student?.studentProfile?.student_id],
+    ['گروه آموزشی', academicGroupName(proposal.student?.studentProfile?.academic_group) || academicGroupName(proposal.student?.academic_group)],
+    ['استاد راهنما', proposal.supervisor?.name],
+    ['ایمیل استاد راهنما', proposal.supervisor?.email],
+    ['تاریخ ثبت', formatProposalDate(proposal.submitted_at)],
+    ['تاریخ تأیید نهایی', formatProposalDate(proposal.approved_at)],
+    ['چکیده', proposal.short_description],
+    ['اهداف پروژه', proposal.objectives],
+    ['شرح کامل پروژه', proposal.project_description],
+    ['روش اجرای پروژه', proposal.methodology],
+    ['تاریخ شروع پیشنهادی', formatProposalDate(proposal.start_date)],
+    ['تاریخ پایان پیش‌بینی‌شده', formatProposalDate(proposal.expected_end_date)],
+    ['جامعه بهره‌مند', proposal.beneficiary_community],
+    ['امکانات موردنیاز', proposal.required_facilities],
+    ['توضیحات تکمیلی', proposal.additional_explanations],
+    ['کلیدواژه‌ها', Array.isArray(proposal.keywords) ? proposal.keywords.map((item) => item.keyword).join('، ') : ''],
+  ];
+  const rows = fields.map(([label, value]) => `<tr><th>${escapePrintableHtml(label)}</th><td>${escapePrintableHtml(value || 'ثبت نشده')}</td></tr>`).join('');
+  const approvals = Array.isArray(proposal.approvals) ? proposal.approvals : [];
+  const approvalRows = approvals.length
+    ? approvals.map((approval) => `<tr><td>${escapePrintableHtml(approvalStageLabels[approval.stage] || approval.stage || 'مرحله بررسی')}</td><td>${escapePrintableHtml(approvalDecisionLabels[approval.decision] || approval.decision || 'نامشخص')}</td><td>${escapePrintableHtml(approval.reviewer?.name || 'ثبت نشده')}</td><td>${escapePrintableHtml(formatProposalDate(approval.reviewed_at))}</td><td>${escapePrintableHtml(approval.comments || 'بدون توضیح')}</td></tr>`).join('')
+    : '<tr><td colspan="5">سابقه تأیید یا رد ثبت‌شده‌ای وجود ندارد.</td></tr>';
+
+  return `<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>فرم پروپوزال ${title}</title><style>
+    @page{size:A4;margin:16mm}*{box-sizing:border-box}body{margin:0;color:#16251d;font-family:Tahoma,Arial,sans-serif;font-size:12px;line-height:1.9}header{padding-bottom:14px;margin-bottom:18px;border-bottom:2px solid #15845e}h1{margin:0 0 4px;font-size:22px}header p{margin:0;color:#52675b}h2{margin:20px 0 8px;padding:7px 10px;border-right:4px solid #15845e;background:#eef7f1;font-size:15px}table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{padding:8px 9px;border:1px solid #d9e4dc;vertical-align:top;text-align:right;overflow-wrap:anywhere;white-space:pre-wrap}th{width:26%;background:#f6faf7;font-weight:700}footer{margin-top:18px;padding-top:9px;border-top:1px solid #d9e4dc;color:#607268;font-size:10px}@media print{h2{break-after:avoid}tr{break-inside:avoid}body{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+    </style></head><body><header><h1>فرم پروپوزال پروژه دانشجویی</h1><p>${title} · شناسه ${escapePrintableHtml(proposal.id)}</p></header><h2>مشخصات پروپوزال و افراد</h2><table><tbody>${rows}</tbody></table><h2>سوابق ثبت‌شده بررسی و تأیید</h2><table><thead><tr><th>مرحله</th><th>نتیجه</th><th>بررسی‌کننده</th><th>تاریخ</th><th>توضیحات ثبت‌شده</th></tr></thead><tbody>${approvalRows}</tbody></table><footer>این فرم فقط اطلاعات و سوابق واقعی ثبت‌شده در سامانه را بازتاب می‌دهد؛ امضا یا تأییدیهٔ جدیدی تولید نمی‌کند.</footer></body></html>`;
+};
+
+const downloadPrintableProposal = (proposal) => {
+  const file = new Blob([printableProposalHtml(proposal)], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(file);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `proposal-${proposal.id}-printable-form.html`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+};
+
+const printProposal = (proposal, onPopupBlocked) => {
+  const printWindow = window.open('', '_blank');
+  if (!printWindow) {
+    onPopupBlocked();
+    return;
+  }
+  printWindow.document.open();
+  printWindow.document.write(printableProposalHtml(proposal));
+  printWindow.document.close();
+  window.setTimeout(() => {
+    printWindow.focus();
+    printWindow.print();
+  }, 300);
 };
 
 // دریافت نقش‌های یک عضو با پشتیبانی از ساختار قدیمی و جدید
@@ -98,8 +177,6 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout }) {
   const [proposalFilesError, setProposalFilesError] = useState('');
   const [downloadingFileId, setDownloadingFileId] = useState(null);
   const [downloadingArchive, setDownloadingArchive] = useState(false);
-  const [resetConfirmation, setResetConfirmation] = useState('');
-  const [resettingWorkspace, setResettingWorkspace] = useState(false);
   const [allGroups, setAllGroups] = useState([]);
   const [managedGroups, setManagedGroups] = useState([]);
   const [selectedGroupIds, setSelectedGroupIds] = useState([]);
@@ -222,36 +299,6 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout }) {
       setProposalFilesError(requestError.message || 'دریافت فایل فشرده انجام نشد.');
     } finally {
       setDownloadingArchive(false);
-    }
-  };
-
-  const handleResetWorkspace = async (event) => {
-    event.preventDefault();
-    if (resetConfirmation !== 'RESET INDUSTRY LIAISON') return;
-    const confirmed = window.confirm(
-      'هشدار نهایی: فقط اتصال گروه‌های تحت مدیریت این حساب پاک می‌شود. حساب‌ها، گروه‌ها، پروپوزال‌ها، فایل‌ها و سوابق تأیید مشترک حذف نمی‌شوند. آیا ادامه می‌دهید؟',
-    );
-    if (!confirmed) return;
-
-    setResettingWorkspace(true);
-    setError('');
-    setSuccess('');
-    try {
-      const result = await resetIndustryLiaisonWorkspace();
-      setResetConfirmation('');
-      setSelectedProposal(null);
-      setProposalFiles([]);
-      setManagedGroups([]);
-      setSelectedGroupIds([]);
-      setStaff([]);
-      setProposals([]);
-      setForm((previous) => ({ ...previous, academic_group_id: '' }));
-      await loadData();
-      setSuccess(result.message || 'اطلاعات اختصاصی پنل بازنشانی شد.');
-    } catch (requestError) {
-      setError(requestError.message || 'بازنشانی پنل انجام نشد.');
-    } finally {
-      setResettingWorkspace(false);
     }
   };
 
@@ -1079,6 +1126,17 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout }) {
                 </button>
               </header>
 
+              <div className="il-proposal-print-actions">
+                <button type="button" className="il-proposal-details-button" onClick={() => downloadPrintableProposal(selectedProposal)}>
+                  <Download size={16} />
+                  دانلود فرم قابل چاپ
+                </button>
+                <button type="button" className="il-proposal-details-button" onClick={() => printProposal(selectedProposal, () => setError('پنجرهٔ چاپ باز نشد؛ اجازهٔ بازشدن پنجره‌های جدید را برای سامانه فعال کنید.'))}>
+                  <Printer size={16} />
+                  چاپ / ذخیره PDF
+                </button>
+              </div>
+
               <div className="il-proposal-details-grid">
                 {[
                   { label: 'نام دانشجو', value: selectedProposal.student?.name },
@@ -1262,47 +1320,6 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout }) {
     </section>
   );
 
-  const renderResetWorkspace = () => (
-    <section className="il-panel il-reset-panel">
-      <div className="il-panel-heading">
-        <div>
-          <h2>ریست اطلاعات و فایل‌ها</h2>
-          <p>پاک‌سازی محدود به اطلاعات اختصاصی این پنل</p>
-        </div>
-        <Trash2 size={22} />
-      </div>
-
-      <div className="il-reset-warning" role="note">
-        <AlertCircle size={22} />
-        <div>
-          <strong>هشدار: این عملیات فقط گروه‌های آموزشی متصل به حساب مسئول ارتباط با صنعت را از پنل جدا می‌کند.</strong>
-          <p>حساب‌های کاربری و نقش‌ها، اطلاعات دانشجویان، گروه‌های آموزشی، پروپوزال‌ها، فایل‌های پروپوزال، تأییدیه‌ها و سوابق بررسی مشترک پاک یا تغییر داده نمی‌شوند. در نسخهٔ فعلی سامانه فایل مستقلی که فقط متعلق به پنل ارتباط با صنعت باشد ثبت نمی‌شود؛ بنابراین هیچ فایل مشترکی حذف نخواهد شد. پس از ریست، گروه‌ها را می‌توان دوباره به پنل اختصاص داد.</p>
-        </div>
-      </div>
-
-      <form className="il-reset-form" onSubmit={handleResetWorkspace}>
-        <label htmlFor="il-reset-confirmation">برای تأیید نهایی، عبارت زیر را عیناً وارد کنید: <bdi>RESET INDUSTRY LIAISON</bdi></label>
-        <input
-          id="il-reset-confirmation"
-          value={resetConfirmation}
-          onChange={(event) => setResetConfirmation(event.target.value)}
-          autoComplete="off"
-          spellCheck="false"
-          placeholder="RESET INDUSTRY LIAISON"
-          dir="ltr"
-        />
-        <button
-          type="submit"
-          className="il-reset-action"
-          disabled={resettingWorkspace || resetConfirmation !== 'RESET INDUSTRY LIAISON'}
-        >
-          <Trash2 size={17} />
-          {resettingWorkspace ? 'در حال بازنشانی...' : 'ریست اطلاعات و فایل‌ها'}
-        </button>
-      </form>
-    </section>
-  );
-
   // =====================================================
   // ساختار اصلی داشبورد
   // =====================================================
@@ -1449,7 +1466,6 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout }) {
               {activePage === 'staff' && renderStaff()}
               {activePage === 'proposals' && renderProposals()}
               {activePage === 'tracking' && renderTracking()}
-              {activePage === 'reset' && renderResetWorkspace()}
             </>
           )}
         </div>

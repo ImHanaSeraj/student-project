@@ -6,50 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Models\Proposal;
 use App\Models\ProposalFile;
 use App\Models\User;
-use App\Support\ActivityLogger;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use ZipArchive;
 
 class IndustryLiaisonWorkspaceController extends Controller
 {
-    private const RESET_CONFIRMATION = 'RESET INDUSTRY LIAISON';
-
-    /** Remove only the authenticated liaison's panel-specific group assignments. */
-    public function reset(Request $request)
-    {
-        $liaison = $request->user();
-        $this->ensureIndustryLiaison($liaison);
-
-        $validated = $request->validate([
-            'confirmation' => ['required', 'string', 'in:'.self::RESET_CONFIRMATION],
-        ], [
-            'confirmation.in' => 'عبارت تأیید عملیات ریست معتبر نیست.',
-        ]);
-
-        DB::transaction(function () use ($liaison, $validated) {
-            // Lock the liaison row and the only liaison-owned workspace state.
-            User::query()->whereKey($liaison->id)->lockForUpdate()->firstOrFail();
-            $liaison->managedAcademicGroups()->detach();
-
-            ActivityLogger::record(
-                $liaison,
-                'industry_liaison.workspace_reset',
-                'مسئول ارتباط با صنعت ارتباط گروه‌های تحت مدیریت این پنل را بازنشانی کرد.',
-                'industry_liaison_workspace',
-                (int) $liaison->id,
-                $liaison->name,
-                ['reset_scope' => 'liaison_academic_group_assignments_only'],
-            );
-        });
-
-        return response()->json([
-            'success' => true,
-            'message' => 'ارتباط گروه‌های اختصاص‌یافته به پنل بازنشانی شد. حساب‌ها، گروه‌ها، پروپوزال‌ها، فایل‌ها و سوابق بررسی مشترک دست‌نخورده باقی ماندند.',
-        ]);
-    }
-
     /** List actual stored files for a final approved proposal. */
     public function files(Request $request, int $proposalId)
     {

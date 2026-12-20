@@ -108,10 +108,6 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     */
 
     Route::middleware('role:industry_liaison')->group(function () {
-        Route::post(
-            '/industry-liaison/reset',
-            [IndustryLiaisonWorkspaceController::class, 'reset']
-        );
         Route::get(
             '/industry-liaison/proposals/{proposalId}/files',
             [IndustryLiaisonWorkspaceController::class, 'files']
@@ -178,6 +174,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     */
     Route::middleware('role:admin')->prefix('admin')->group(function () {
         Route::get('/overview', [AdminDashboardController::class, 'overview']);
+        Route::post('/reset/proposals', [AdminDashboardController::class, 'resetProposals']);
         Route::get('/users', [AdminDashboardController::class, 'users']);
         Route::post('/users', [AdminDashboardController::class, 'createUser']);
         Route::put('/users/{user}', [AdminDashboardController::class, 'updateUser']);

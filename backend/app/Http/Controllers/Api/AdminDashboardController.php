@@ -10,6 +10,8 @@ use App\Models\User;
 use App\Support\ActivityLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -18,6 +20,7 @@ class AdminDashboardController extends Controller
     private const ROLES = User::ROLES;
     private const CANONICAL_ACADEMIC_GROUP_ID = 1;
     private const DUPLICATE_ACADEMIC_GROUP_ID = 3;
+    private const PROPOSAL_RESET_CONFIRMATION = 'DELETE ALL PROPOSALS';
 
     public function overview()
     {
@@ -84,6 +87,79 @@ class AdminDashboardController extends Controller
             'proposal_statuses' => $proposalStatuses,
             'trend' => $trend,
             'recent_activity' => $recentActivity,
+        ]);
+    }
+
+    /**
+     * Permanently remove all proposal records and their dependent review data.
+     * User accounts, academic groups, profiles and roles are kept; unrelated audit logs remain.
+     */
+    public function resetProposals(Request $request)
+    {
+        $request->validate([
+            'confirmation' => ['required', 'string', Rule::in([self::PROPOSAL_RESET_CONFIRMATION])],
+        ], [
+            'confirmation.in' => 'عبارت تأیید حذف پروپوزال‌ها معتبر نیست.',
+        ]);
+
+        $summary = DB::transaction(function () use ($request) {
+            $proposalIds = Proposal::query()->lockForUpdate()->pluck('id');
+            $filePaths = DB::table('proposal_files')
+                ->whereIn('proposal_id', $proposalIds)
+                ->pluck('file_path')
+                ->all();
+
+            $counts = [
+                'proposals' => $proposalIds->count(),
+                'approvals' => DB::table('proposal_approvals')->whereIn('proposal_id', $proposalIds)->count(),
+                'keywords' => DB::table('proposal_keywords')->whereIn('proposal_id', $proposalIds)->count(),
+                'files' => count($filePaths),
+                'proposal_activity_logs' => ActivityLog::query()
+                    ->where('target_type', 'proposal')
+                    ->count(),
+            ];
+
+            ActivityLog::query()
+                ->where('target_type', 'proposal')
+                ->delete();
+            Proposal::query()->whereIn('id', $proposalIds)->delete();
+
+            ActivityLogger::record(
+                $request->user(),
+                'admin.proposals.reset',
+                'مدیر سامانه تمام پروپوزال‌ها و داده‌های وابسته به آن‌ها را بازنشانی کرد.',
+                'proposal_reset',
+                null,
+                null,
+                $counts,
+            );
+
+            return $counts + ['file_paths' => $filePaths];
+        });
+
+        $disk = Storage::disk(config('filesystems.default'));
+        $fileCleanupPending = 0;
+        foreach ($summary['file_paths'] as $filePath) {
+            try {
+                if ($disk->exists($filePath) && !$disk->delete($filePath)) {
+                    $fileCleanupPending++;
+                }
+            } catch (\Throwable $exception) {
+                $fileCleanupPending++;
+                Log::warning('Could not remove a stored file after the admin proposal reset.', [
+                    'file_path' => $filePath,
+                    'exception' => $exception->getMessage(),
+                ]);
+            }
+        }
+
+        unset($summary['file_paths']);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'تمام پروپوزال‌ها، سوابق تأیید/رد مرتبط، کلیدواژه‌ها و فایل‌های متصل حذف شدند. حساب‌ها، نقش‌ها، پروفایل‌ها، گروه‌ها و گزارش‌های حسابرسی نامرتبط حفظ شدند.',
+            'deleted' => $summary,
+            'file_cleanup_pending' => $fileCleanupPending,
         ]);
     }
 

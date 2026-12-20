@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
+  AlertTriangle,
   BarChart3,
   BookOpenCheck,
   Building2,
@@ -20,6 +21,7 @@ import {
   Search,
   Shield,
   ShieldCheck,
+  Trash2,
   UserRound,
   Users,
   X,
@@ -31,6 +33,7 @@ import {
   getAdminGroups,
   getAdminOverview,
   getAdminUsers,
+  resetAdminProposals,
   updateAdminGroup,
   updateAdminUser,
 } from '../services/api.js';
@@ -55,6 +58,7 @@ const MENU = [
   { id: 'groups', label: 'گروه‌های آموزشی', icon: Building2 },
   { id: 'reports', label: 'آمار و گزارش‌ها', icon: BarChart3 },
   { id: 'activity', label: 'گزارش فعالیت', icon: Activity },
+  { id: 'proposal-reset', label: 'ریست پروپوزال‌ها', icon: Trash2 },
 ];
 const STATUS_INFO = {
   submitted: { label: 'ثبت‌شده', color: '#8fdab2' },
@@ -106,6 +110,8 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
   const [groupModal, setGroupModal] = useState(null);
   const [groupForm, setGroupForm] = useState({ name: '', is_active: true });
   const [saving, setSaving] = useState(false);
+  const [resettingProposals, setResettingProposals] = useState(false);
+  const [resetConfirmation, setResetConfirmation] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busyGroupId, setBusyGroupId] = useState(null);
@@ -264,6 +270,71 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
     setError('');
   };
 
+  const handleResetProposals = async (event) => {
+    event.preventDefault();
+    if (resetConfirmation !== 'DELETE ALL PROPOSALS') return;
+
+    const confirmed = window.confirm(
+      'تأیید نهایی: تمام پروپوزال‌ها در همه وضعیت‌ها، سوابق تأیید/رد، کلیدواژه‌ها، فایل‌ها و رویدادهای فعالیت مرتبط حذف می‌شوند. حساب‌ها، نقش‌ها، گروه‌ها، پروفایل‌ها و گزارش‌های نامرتبط باقی می‌مانند. این کار برگشت‌پذیر نیست. ادامه می‌دهید؟',
+    );
+    if (!confirmed) return;
+
+    setResettingProposals(true);
+    setError('');
+    setNotice('');
+    try {
+      const result = await resetAdminProposals();
+      const deleted = result.deleted || {};
+      setResetConfirmation('');
+      await refreshOverview();
+      const cleanupNote = result.file_cleanup_pending
+        ? ` پاک‌سازی ${faNumber(result.file_cleanup_pending)} فایل در فضای ذخیره‌سازی نیازمند پیگیری است.`
+        : '';
+      setNotice(
+        `${faNumber(deleted.proposals)} پروپوزال، ${faNumber(deleted.approvals)} سابقه بررسی، ${faNumber(deleted.keywords)} کلیدواژه، ${faNumber(deleted.proposal_activity_logs)} رویداد مرتبط و ${faNumber(deleted.files)} فایل حذف شد.${cleanupNote}`,
+      );
+    } catch (requestError) {
+      setError(requestError.message || 'ریست پروپوزال‌ها انجام نشد.');
+    } finally {
+      setResettingProposals(false);
+    }
+  };
+
+  const renderProposalReset = () => (
+    <section className="admin-panel admin-proposal-reset-panel">
+      <PanelTitle icon={Trash2} title="ریست پروپوزال‌ها" caption="پاک‌کردن اطلاعات پروپوزال و سوابق بررسی، بدون حذف حساب‌ها یا گروه‌ها" />
+      <div className="admin-reset-warning" role="note">
+        <AlertTriangle size={23} />
+        <div>
+          <strong>عملیات دائمی و غیرقابل‌بازگشت</strong>
+          <p>تمام پروپوزال‌ها، فارغ از وضعیت (پیش‌نویس، در حال بررسی، اصلاح، تأییدشده یا ردشده)، به‌همراه سوابق تأیید/رد، کلیدواژه‌ها، فایل‌های متصل و رویدادهای فعالیت مربوط به آن پروپوزال‌ها حذف می‌شوند. حساب‌های کاربری، نقش‌ها، گروه‌های آموزشی، پروفایل دانشجویان و گزارش‌های نامرتبط باقی می‌مانند؛ یک رویداد جدید برای ثبت خود عملیات ریست ایجاد خواهد شد. گردش‌کار تأیید برای داده‌های جدید تغییر نمی‌کند.</p>
+          <p>تعداد پروپوزال‌های فعلی: <b>{faNumber(stats.proposals || 0)}</b></p>
+        </div>
+      </div>
+      <form className="admin-reset-form" onSubmit={handleResetProposals}>
+        <label htmlFor="admin-proposal-reset-confirmation">برای ادامه عبارت زیر را دقیقاً وارد کنید: <bdi>DELETE ALL PROPOSALS</bdi></label>
+        <input
+          id="admin-proposal-reset-confirmation"
+          type="text"
+          value={resetConfirmation}
+          onChange={(event) => setResetConfirmation(event.target.value)}
+          placeholder="DELETE ALL PROPOSALS"
+          autoComplete="off"
+          spellCheck="false"
+          dir="ltr"
+        />
+        <button
+          className="admin-reset-button"
+          type="submit"
+          disabled={resettingProposals || Number(stats.proposals || 0) === 0 || resetConfirmation !== 'DELETE ALL PROPOSALS'}
+        >
+          {resettingProposals ? <RefreshCw className="admin-spin" size={17} /> : <Trash2 size={17} />}
+          {resettingProposals ? 'در حال حذف...' : 'حذف همه پروپوزال‌ها و سوابق بررسی'}
+        </button>
+      </form>
+    </section>
+  );
+
   const renderStatCards = () => (
     <div className="admin-stat-grid">
       <StatCard label="کل کاربران" value={stats.users} icon={Users} tone="mint" note={`${faNumber(stats.active_users)} حساب فعال`} />
@@ -408,6 +479,7 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
     if (activePage === 'groups') return renderGroups();
     if (activePage === 'reports') return renderReports();
     if (activePage === 'activity') return renderActivity();
+    if (activePage === 'proposal-reset') return renderProposalReset();
     return renderOverview();
   };
 

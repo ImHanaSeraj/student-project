@@ -252,13 +252,6 @@ export async function downloadIndustryProposalArchive(proposalId, filename) {
   );
 }
 
-export async function resetIndustryLiaisonWorkspace() {
-  return request('/industry-liaison/reset', {
-    method: 'POST',
-    body: JSON.stringify({ confirmation: 'RESET INDUSTRY LIAISON' }),
-  });
-}
-
 // ویرایش پروپوزال برگشت‌خورده برای اصلاح
 export async function updateProposal(id, proposalData) {
   if (!id) {
@@ -445,6 +438,13 @@ export async function getApprovedProposals() {
 
 export async function getAdminOverview() {
   return request('/admin/overview', { method: 'GET', cache: 'no-store' });
+}
+
+export async function resetAdminProposals() {
+  return request('/admin/reset/proposals', {
+    method: 'POST',
+    body: JSON.stringify({ confirmation: 'DELETE ALL PROPOSALS' }),
+  });
 }
 
 export async function getAdminUsers(filters = {}) {

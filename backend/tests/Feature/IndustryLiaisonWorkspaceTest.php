@@ -8,7 +8,6 @@ use App\Models\ProposalFile;
 use App\Models\StudentProfile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
@@ -18,117 +17,6 @@ use ZipArchive;
 class IndustryLiaisonWorkspaceTest extends TestCase
 {
     use RefreshDatabase;
-
-    public function test_reset_only_removes_the_authenticated_liaisons_group_links_and_preserves_shared_records(): void
-    {
-        Storage::fake('local');
-        $group = AcademicGroup::create(['name' => 'Workspace reset test group', 'is_active' => true]);
-        $liaison = $this->createUser('reset.liaison@example.test', ['industry_liaison']);
-        $otherLiaison = $this->createUser('reset.other@example.test', ['industry_liaison']);
-        $student = $this->createUser('reset.student@example.test', ['student'], $group);
-        $supervisor = $this->createUser('reset.supervisor@example.test', ['supervisor'], $group);
-        $liaison->managedAcademicGroups()->sync([$group->id]);
-        $otherLiaison->managedAcademicGroups()->sync([$group->id]);
-        $proposal = $this->createApprovedProposal($student, $supervisor);
-        $approval = $proposal->approvals()->create([
-            'reviewer_id' => $supervisor->id,
-            'stage' => 'supervisor',
-            'decision' => 'approved',
-            'reviewed_at' => now(),
-        ]);
-        Storage::disk('local')->put('proposals/shared-final.pdf', 'shared final proposal');
-        $file = $proposal->files()->create([
-            'uploaded_by' => $student->id,
-            'original_name' => 'shared-final.pdf',
-            'stored_name' => 'shared-final.pdf',
-            'file_path' => 'proposals/shared-final.pdf',
-            'mime_type' => 'application/pdf',
-            'file_size' => 21,
-            'file_type' => 'proposal_document',
-        ]);
-
-        Sanctum::actingAs($liaison);
-        $this->postJson('/api/industry-liaison/reset', [
-            'confirmation' => 'RESET INDUSTRY LIAISON',
-        ])->assertOk()->assertJsonPath('success', true);
-
-        $this->assertDatabaseMissing('industry_liaison_academic_group', [
-            'industry_liaison_id' => $liaison->id,
-            'academic_group_id' => $group->id,
-        ]);
-        $this->assertDatabaseHas('industry_liaison_academic_group', [
-            'industry_liaison_id' => $otherLiaison->id,
-            'academic_group_id' => $group->id,
-        ]);
-        $this->assertDatabaseHas('academic_groups', ['id' => $group->id]);
-        $this->assertDatabaseHas('users', ['id' => $student->id]);
-        $this->assertDatabaseHas('users', ['id' => $liaison->id]);
-        $this->assertDatabaseHas('proposals', ['id' => $proposal->id]);
-        $this->assertDatabaseHas('proposal_approvals', ['id' => $approval->id]);
-        $this->assertDatabaseHas('proposal_files', ['id' => $file->id]);
-        Storage::disk('local')->assertExists('proposals/shared-final.pdf');
-        $this->assertDatabaseHas('activity_logs', [
-            'action' => 'industry_liaison.workspace_reset',
-            'actor_id' => $liaison->id,
-        ]);
-    }
-
-    public function test_reset_rolls_back_group_assignments_when_audit_write_fails(): void
-    {
-        $group = AcademicGroup::create(['name' => 'Workspace rollback test group', 'is_active' => true]);
-        $liaison = $this->createUser('reset.rollback@example.test', ['industry_liaison']);
-        $liaison->managedAcademicGroups()->sync([$group->id]);
-        DB::unprepared(<<<'SQL'
-            CREATE TRIGGER fail_workspace_reset_audit
-            BEFORE INSERT ON activity_logs
-            WHEN NEW.action = 'industry_liaison.workspace_reset'
-            BEGIN
-                SELECT RAISE(ABORT, 'audit write failed');
-            END;
-            SQL);
-        Sanctum::actingAs($liaison);
-
-        $this->withoutExceptionHandling();
-        $failure = null;
-        try {
-            $this->postJson('/api/industry-liaison/reset', [
-                'confirmation' => 'RESET INDUSTRY LIAISON',
-            ]);
-        } catch (\Throwable $exception) {
-            $failure = $exception;
-        }
-
-        $this->assertNotNull($failure, 'The injected audit failure must abort the reset request.');
-        $this->assertDatabaseHas('industry_liaison_academic_group', [
-            'industry_liaison_id' => $liaison->id,
-            'academic_group_id' => $group->id,
-        ]);
-    }
-
-    public function test_reset_requires_role_and_exact_confirmation_phrase(): void
-    {
-        $group = AcademicGroup::create(['name' => 'Workspace auth test group', 'is_active' => true]);
-        $liaison = $this->createUser('reset.validation@example.test', ['industry_liaison']);
-        $liaison->managedAcademicGroups()->sync([$group->id]);
-        $supervisor = $this->createUser('reset.not-liaison@example.test', ['supervisor']);
-
-        Sanctum::actingAs($liaison);
-        $this->postJson('/api/industry-liaison/reset', ['confirmation' => 'RESET'])
-            ->assertUnprocessable();
-        $this->assertDatabaseHas('industry_liaison_academic_group', [
-            'industry_liaison_id' => $liaison->id,
-            'academic_group_id' => $group->id,
-        ]);
-
-        Sanctum::actingAs($supervisor);
-        $this->postJson('/api/industry-liaison/reset', [
-            'confirmation' => 'RESET INDUSTRY LIAISON',
-        ])->assertForbidden();
-        $this->assertDatabaseHas('industry_liaison_academic_group', [
-            'industry_liaison_id' => $liaison->id,
-            'academic_group_id' => $group->id,
-        ]);
-    }
 
     public function test_liaison_can_list_and_download_only_real_files_for_managed_approved_proposals(): void
     {
