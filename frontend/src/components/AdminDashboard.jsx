@@ -34,7 +34,7 @@ import {
   updateAdminGroup,
   updateAdminUser,
 } from '../services/api.js';
-import departmentHeadBanner from '../assets/department-head-banner.jpg';
+import adminDashboardBanner from '../assets/admin-dashboard-banner.jpg';
 import logo from '../assets/logo.png';
 import ThemeToggle from './ThemeToggle.jsx';
 import SkeletonCards from './SkeletonCards.jsx';
@@ -275,13 +275,14 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
 
   const renderOverview = () => (
     <>
-      <section className="admin-welcome" style={{ '--admin-banner': `url(${departmentHeadBanner})` }}>
+      <section className="admin-welcome">
         <div className="admin-welcome-copy">
           <span className="admin-welcome-eyebrow"><ShieldCheck size={16} /> پنل مدیریت سامانه</span>
           <h1>سلام {userName}، خوش آمدید <span aria-hidden="true">👋</span></h1>
           <p>نظارت، مدیریت و کنترل دسترسی‌های سامانه در یک نمای کلی.</p>
+          <button className="admin-welcome-action" type="button" onClick={() => changePage('users')}><Users size={17} /> مدیریت کاربران <ChevronLeft size={17} /></button>
         </div>
-        <button className="admin-welcome-action" type="button" onClick={() => changePage('users')}><Users size={17} /> مدیریت کاربران <ChevronLeft size={17} /></button>
+        <img className="admin-welcome-image" src={adminDashboardBanner} alt="کتاب‌ها و کلاه فارغ‌التحصیلی در محیط دانشگاه" />
       </section>
 
       {overviewLoading && !overview ? <SkeletonCards count={4} /> : renderStatCards()}
