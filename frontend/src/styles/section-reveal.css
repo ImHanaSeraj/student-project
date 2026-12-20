@@ -12,8 +12,6 @@
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-.card-tilt-perspective { perspective: 900px; perspective-origin: center; }
-.card-tilt-enabled { transform-style: preserve-3d; }
 .card-reveal-ready:not(.card-reveal-entered) {
   opacity: 0;
   transform: translateY(35px);
