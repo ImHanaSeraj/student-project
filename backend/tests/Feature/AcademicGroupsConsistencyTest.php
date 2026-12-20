@@ -1,0 +1,251 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AcademicGroup;
+use App\Models\Proposal;
+use App\Models\StudentProfile;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+class AcademicGroupsConsistencyTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_canonical_catalog_contains_required_group_and_is_publicly_readable(): void
+    {
+        $this->getJson('/api/academic-groups')
+            ->assertOk()
+            ->assertJsonFragment([
+                'name' => 'مهندسی حرفه ای نرم افزار',
+                'is_active' => true,
+            ]);
+    }
+
+    public function test_registration_assigns_a_canonical_group_to_new_student_accounts(): void
+    {
+        $group = $this->createGroup('گروه ثبت‌نام');
+
+        $response = $this->postJson('/api/register', [
+            'name' => 'New Student',
+            'email' => 'new.student@example.test',
+            'password' => 'test-only-password',
+            'password_confirmation' => 'test-only-password',
+            'academic_group' => $group->name,
+        ])->assertCreated();
+
+        $this->assertDatabaseHas('users', [
+            'id' => $response->json('user.id'),
+            'academic_group' => $group->name,
+            'academic_group_id' => $group->id,
+        ]);
+    }
+
+    public function test_student_profile_update_stores_the_same_canonical_group_on_user_and_profile(): void
+    {
+        $group = $this->createGroup('گروه یک');
+        $student = $this->createUser('student@example.test', ['student', 'supervisor']);
+        Sanctum::actingAs($student);
+
+        $this->putJson('/api/student-profile', [
+            'academic_group' => $group->name,
+            'student_id' => 'S-100',
+        ])
+            ->assertOk()
+            ->assertJsonPath('profile.academic_group', $group->name)
+            ->assertJsonPath('profile.academic_group_id', $group->id);
+
+        $this->assertDatabaseHas('users', [
+            'id' => $student->id,
+            'academic_group' => $group->name,
+            'academic_group_id' => $group->id,
+        ]);
+        $this->assertDatabaseHas('student_profiles', [
+            'user_id' => $student->id,
+            'academic_group' => $group->name,
+            'academic_group_id' => $group->id,
+        ]);
+        $this->assertSame(['student', 'supervisor'], $student->fresh()->roleNames());
+    }
+
+    public function test_student_cannot_assign_a_group_outside_the_canonical_catalog(): void
+    {
+        $student = $this->createUser('student.invalid@example.test', ['student']);
+        Sanctum::actingAs($student);
+
+        $this->putJson('/api/student-profile', [
+            'academic_group' => 'گروه ساختگی',
+        ])->assertUnprocessable();
+
+        $this->assertDatabaseHas('users', [
+            'id' => $student->id,
+            'academic_group' => null,
+            'academic_group_id' => null,
+        ]);
+    }
+
+    public function test_student_supervisor_options_are_filtered_by_canonical_group_id(): void
+    {
+        $groupOne = $this->createGroup('گروه یک');
+        $groupTwo = $this->createGroup('گروه دو');
+        $student = $this->createUser('student.options@example.test', ['student'], $groupOne);
+        StudentProfile::create([
+            'user_id' => $student->id,
+            'academic_group' => $groupOne->name,
+            'academic_group_id' => $groupOne->id,
+        ]);
+        $matchingSupervisor = $this->createUser('supervisor.one@example.test', ['supervisor', 'department_head'], $groupOne);
+        $this->createUser('supervisor.two@example.test', ['supervisor'], $groupTwo);
+        Sanctum::actingAs($student);
+
+        $this->getJson('/api/available-supervisors')
+            ->assertOk()
+            ->assertJsonPath('academic_group', $groupOne->name)
+            ->assertJsonFragment([
+                'id' => $matchingSupervisor->id,
+                'academic_group_id' => $groupOne->id,
+            ])
+            ->assertJsonMissing(['id' => User::query()->where('email', 'supervisor.two@example.test')->value('id')]);
+    }
+
+    public function test_department_head_proposals_use_student_profile_group_with_legacy_user_fallback(): void
+    {
+        $groupOne = $this->createGroup('گروه یک');
+        $groupTwo = $this->createGroup('گروه دو');
+        $departmentHead = $this->createUser('head@example.test', ['department_head'], $groupOne);
+        $profileStudent = $this->createUser('profile.student@example.test', ['student'], $groupOne);
+        StudentProfile::create([
+            'user_id' => $profileStudent->id,
+            'academic_group' => $groupOne->name,
+            'academic_group_id' => $groupOne->id,
+        ]);
+        $legacyStudent = $this->createUser('legacy.student@example.test', ['student'], $groupOne);
+        $otherStudent = $this->createUser('other.student@example.test', ['student'], $groupTwo);
+        StudentProfile::create([
+            'user_id' => $otherStudent->id,
+            'academic_group' => $groupTwo->name,
+            'academic_group_id' => $groupTwo->id,
+        ]);
+
+        $profileProposal = $this->createProposal($profileStudent);
+        $legacyProposal = $this->createProposal($legacyStudent);
+        $otherProposal = $this->createProposal($otherStudent);
+        Sanctum::actingAs($departmentHead);
+
+        $response = $this->getJson('/api/department-head/proposals')->assertOk();
+        $proposalIds = collect($response->json('proposals'))->pluck('id')->all();
+
+        $this->assertContains($profileProposal->id, $proposalIds);
+        $this->assertContains($legacyProposal->id, $proposalIds);
+        $this->assertNotContains($otherProposal->id, $proposalIds);
+        $this->assertSame($groupOne->name, $response->json('academic_group'));
+    }
+
+    public function test_admin_creation_and_update_assign_one_group_without_losing_multi_role_access(): void
+    {
+        $groupOne = $this->createGroup('گروه مدیر یک');
+        $groupTwo = $this->createGroup('گروه مدیر دو');
+        $admin = $this->createUser('account.admin@example.test', ['admin'], $groupOne);
+        Sanctum::actingAs($admin);
+
+        $created = $this->postJson('/api/admin/users', [
+            'name' => 'Multi Role Liaison',
+            'email' => 'multi.role@example.test',
+            'password' => 'test-only-password',
+            'roles' => ['industry_liaison', 'supervisor'],
+            'academic_group' => $groupOne->name,
+        ])->assertCreated();
+
+        $createdId = $created->json('user.id');
+        $this->assertDatabaseHas('users', [
+            'id' => $createdId,
+            'academic_group' => $groupOne->name,
+            'academic_group_id' => $groupOne->id,
+        ]);
+
+        $this->putJson('/api/admin/users/'.$createdId, [
+            'name' => 'Multi Role Liaison',
+            'email' => 'multi.role@example.test',
+            'roles' => ['industry_liaison', 'supervisor'],
+            'academic_group' => $groupTwo->name,
+            'is_active' => true,
+        ])->assertOk();
+
+        $updated = User::findOrFail($createdId);
+        $this->assertSame(['industry_liaison', 'supervisor'], $updated->roleNames());
+        $this->assertSame($groupTwo->id, $updated->academic_group_id);
+    }
+
+    public function test_industry_staff_and_admin_apis_use_the_same_group_records(): void
+    {
+        $group = $this->createGroup('گروه مشترک');
+        $liaison = $this->createUser('liaison@example.test', ['industry_liaison'], $group);
+        $liaison->managedAcademicGroups()->sync([$group->id]);
+        Sanctum::actingAs($liaison);
+
+        $this->getJson('/api/industry-liaison/academic-groups')
+            ->assertOk()
+            ->assertJsonFragment(['id' => $group->id, 'name' => $group->name]);
+
+        $staffResponse = $this->postJson('/api/academic-staff', [
+            'name' => 'Test Supervisor',
+            'email' => 'new.staff@example.test',
+            'password' => 'test-only-password',
+            'roles' => ['supervisor', 'department_head'],
+            'academic_group_id' => $group->id,
+        ])->assertCreated();
+
+        $staffId = $staffResponse->json('staff.id');
+        $this->assertDatabaseHas('users', [
+            'id' => $staffId,
+            'academic_group' => $group->name,
+            'academic_group_id' => $group->id,
+        ]);
+        $this->assertSame(
+            ['supervisor', 'department_head'],
+            User::findOrFail($staffId)->roleNames(),
+        );
+
+        $admin = $this->createUser('admin@example.test', ['admin'], $group);
+        Sanctum::actingAs($admin);
+        $this->getJson('/api/admin/groups')
+            ->assertOk()
+            ->assertJsonFragment(['id' => $group->id, 'name' => $group->name]);
+    }
+
+    private function createGroup(string $name): AcademicGroup
+    {
+        return AcademicGroup::query()->firstOrCreate(
+            ['name' => $name],
+            ['is_active' => true],
+        );
+    }
+
+    private function createUser(string $email, array $roles, ?AcademicGroup $group = null): User
+    {
+        return User::create([
+            'name' => 'Test User',
+            'email' => $email,
+            'password' => Hash::make('test-only-password'),
+            'role' => $roles[0],
+            'roles' => $roles,
+            'academic_group' => $group?->name,
+            'academic_group_id' => $group?->id,
+            'is_active' => true,
+        ]);
+    }
+
+    private function createProposal(User $student): Proposal
+    {
+        return Proposal::create([
+            'student_id' => $student->id,
+            'title' => 'Test proposal',
+            'project_description' => 'Test project description',
+            'methodology' => 'Test methodology',
+            'status' => 'supervisor_approved',
+        ]);
+    }
+}

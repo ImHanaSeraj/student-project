@@ -548,7 +548,7 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout }) {
               type="text"
               value={newGroupName}
               onChange={(event) => setNewGroupName(event.target.value)}
-              placeholder="مثلاً مهندسی حرفه ای نرم افزار"
+              placeholder="نام گروه آموزشی را وارد کنید"
               maxLength={150}
               required
             />

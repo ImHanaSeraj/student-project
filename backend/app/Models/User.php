@@ -2,6 +2,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -28,6 +29,7 @@ class User extends Authenticatable
         'role',
         'roles',
         'academic_group',
+        'academic_group_id',
         'is_active',
     ];
 
@@ -116,11 +118,64 @@ class User extends Authenticatable
     }
 
     /**
+     * Canonical group record for the legacy group-name key on this account.
+     */
+    public function academicGroup(): BelongsTo
+    {
+        return $this->belongsTo(AcademicGroup::class, 'academic_group_id');
+    }
+
+    /**
      * Student profile.
      */
     public function studentProfile(): HasOne
     {
         return $this->hasOne(StudentProfile::class);
+    }
+
+    /**
+     * Resolve the user's group using the student's profile as its source of
+     * truth when the account has a student role, with legacy fallback.
+     */
+    public function academicGroupName(): ?string
+    {
+        $profile = $this->studentProfile;
+        $profileGroup = $profile?->academicGroup?->name ?: $profile?->academic_group;
+        $accountGroup = $this->academicGroup?->name ?: $this->academic_group;
+
+        if ($this->hasRole('student')) {
+            return $profileGroup ?: $accountGroup;
+        }
+
+        return $accountGroup ?: $profileGroup;
+    }
+
+    /**
+     * Resolve the canonical group ID using the same priority as the name.
+     */
+    public function academicGroupId(): ?int
+    {
+        $profile = $this->studentProfile;
+        $profileGroupId = $profile?->academic_group_id;
+        $accountGroupId = $this->academic_group_id;
+
+        if ($this->hasRole('student')) {
+            if ($profileGroupId) {
+                return (int) $profileGroupId;
+            }
+
+            return $profile?->academic_group
+                ? null
+                : ($accountGroupId ? (int) $accountGroupId : null);
+        }
+
+        if ($accountGroupId) {
+            return (int) $accountGroupId;
+        }
+
+        return $this->academic_group
+            ? null
+            : ($profileGroupId ? (int) $profileGroupId : null);
     }
 
     /**

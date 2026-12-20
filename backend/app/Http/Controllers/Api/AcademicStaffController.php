@@ -2,6 +2,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\AcademicGroup;
 use App\Models\User;
 use App\Models\Proposal;
 use Illuminate\Http\Request;
@@ -13,11 +14,32 @@ class AcademicStaffController extends Controller
     /**
      * Get academic groups managed by the authenticated industry liaison.
      */
-    private function managedGroupNames(User $liaison)
+    private function managedGroupIds(User $liaison)
     {
         return $liaison->managedAcademicGroups()
             ->where('academic_groups.is_active', true)
-            ->pluck('academic_groups.name');
+            ->pluck('academic_groups.id');
+    }
+
+    /**
+     * Match a student profile group first, falling back to the legacy user
+     * group only when the profile has no group assigned.
+     */
+    private function whereStudentAcademicGroups($query, $groupIds)
+    {
+        return $query->whereHas('student', function ($studentQuery) use ($groupIds) {
+            $studentQuery
+                ->whereHas('studentProfile', function ($profileQuery) use ($groupIds) {
+                    $profileQuery->whereIn('academic_group_id', $groupIds);
+                })
+                ->orWhere(function ($fallbackQuery) use ($groupIds) {
+                    $fallbackQuery
+                        ->whereIn('academic_group_id', $groupIds)
+                        ->whereDoesntHave('studentProfile', function ($profileQuery) {
+                            $profileQuery->whereNotNull('academic_group_id');
+                        });
+                });
+        });
     }
 
     /**
@@ -70,10 +92,10 @@ class AcademicStaffController extends Controller
      */
     private function findManagedStaff(User $liaison, int $id): User
     {
-        $groupNames = $this->managedGroupNames($liaison);
+        $groupIds = $this->managedGroupIds($liaison);
 
         $staff = User::query()
-            ->whereIn('academic_group', $groupNames)
+            ->whereIn('academic_group_id', $groupIds)
             ->find($id);
 
         if (!$staff || !$staff->hasAnyRole('supervisor', 'department_head')) {
@@ -132,12 +154,25 @@ class AcademicStaffController extends Controller
             ],
         ]);
 
-        $groupNames = $this->managedGroupNames($liaison);
+        $groupIds = $this->managedGroupIds($liaison);
+        $staffQuery = User::query()
+            ->whereIn('academic_group_id', $groupIds)
+            ->orderBy('name');
 
-        $staff = User::query()
-            ->whereIn('academic_group', $groupNames)
-            ->orderBy('academic_group')
-            ->orderBy('name')
+        if (!empty($validated['academic_group'])) {
+            $requestedGroupId = AcademicGroup::query()
+                ->where('name', $validated['academic_group'])
+                ->value('id');
+
+            if (!$requestedGroupId || !$groupIds->contains($requestedGroupId)) {
+                $staffQuery->whereRaw('1 = 0');
+            } else {
+                $staffQuery->where('academic_group_id', $requestedGroupId);
+            }
+        }
+
+        $staff = $staffQuery
+            ->with('academicGroup:id,name')
             ->get([
                 'id',
                 'name',
@@ -145,9 +180,14 @@ class AcademicStaffController extends Controller
                 'role',
                 'roles',
                 'academic_group',
+                'academic_group_id',
                 'is_active',
                 'created_at',
             ])
+            ->map(function ($user) {
+                $user->setAttribute('academic_group', $user->academicGroup?->name ?: $user->academic_group);
+                return $user;
+            })
             ->filter(function ($user) use ($validated) {
                 if (!$user->hasAnyRole('supervisor', 'department_head')) {
                     return false;
@@ -160,12 +200,6 @@ class AcademicStaffController extends Controller
                     return false;
                 }
 
-                if (
-                    !empty($validated['academic_group']) &&
-                    $user->academic_group !== $validated['academic_group']
-                ) {
-                    return false;
-                }
 
                 return true;
             })
@@ -192,8 +226,13 @@ class AcademicStaffController extends Controller
         }
 
         $studentProfile = $student->studentProfile;
+        $academicGroupId = $studentProfile?->academic_group_id
+            ?: $student->academic_group_id;
+        $academicGroup = $academicGroupId
+            ? AcademicGroup::query()->find($academicGroupId)
+            : null;
 
-        if (!$studentProfile || !$studentProfile->academic_group) {
+        if (!$academicGroup) {
             return response()->json([
                 'success' => false,
                 'message' => 'لطفاً ابتدا اطلاعات گروه آموزشی خود را تکمیل کنید.',
@@ -201,13 +240,15 @@ class AcademicStaffController extends Controller
         }
 
         $supervisors = User::query()
+            ->with('academicGroup:id,name')
             ->where('is_active', true)
-            ->where('academic_group', $studentProfile->academic_group)
+            ->where('academic_group_id', $academicGroup->id)
             ->orderBy('name')
             ->get([
                 'id',
                 'name',
                 'academic_group',
+                'academic_group_id',
                 'role',
                 'roles',
             ])
@@ -215,17 +256,19 @@ class AcademicStaffController extends Controller
                 return $user->hasRole('supervisor');
             })
             ->map(function ($user) {
-                return $user->only([
-                    'id',
-                    'name',
-                    'academic_group',
-                ]);
+                return [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'academic_group' => $user->academicGroup?->name ?: $user->academic_group,
+                    'academic_group_id' => $user->academic_group_id,
+                ];
             })
             ->values();
 
         return response()->json([
             'success' => true,
-            'academic_group' => $studentProfile->academic_group,
+            'academic_group' => $academicGroup->name,
+            'academic_group_id' => $academicGroup->id,
             'supervisors' => $supervisors,
         ]);
     }
@@ -238,22 +281,20 @@ class AcademicStaffController extends Controller
         $liaison = $request->user();
         $this->ensureIndustryLiaison($liaison);
 
-        $groupNames = $this->managedGroupNames($liaison);
+        $groupIds = $this->managedGroupIds($liaison);
 
-        $proposals = Proposal::with([
-            'student:id,name,email',
-            'student.studentProfile',
-            'supervisor:id,name,email',
-            'keywords',
-            'approvals.reviewer:id,name,role',
-        ])
-            ->where('status', 'approved')
-            ->whereNotNull('approved_at')
-            ->whereHas('student.studentProfile', function ($query) use ($groupNames) {
-                $query->whereIn('academic_group', $groupNames);
-            })
-            ->latest('approved_at')
-            ->get();
+        $proposals = $this->whereStudentAcademicGroups(
+            Proposal::with([
+                'student:id,name,email',
+                'student.studentProfile',
+                'supervisor:id,name,email',
+                'keywords',
+                'approvals.reviewer:id,name,role',
+            ])
+                ->where('status', 'approved')
+                ->whereNotNull('approved_at'),
+            $groupIds,
+        )->latest('approved_at')->get();
 
         return response()->json([
             'success' => true,
@@ -340,6 +381,7 @@ class AcademicStaffController extends Controller
             'role' => $roles[0],
             'roles' => $roles,
             'academic_group' => $group->name,
+            'academic_group_id' => $group->id,
             'is_active' => true,
         ]);
 
@@ -353,6 +395,7 @@ class AcademicStaffController extends Controller
                 'role',
                 'roles',
                 'academic_group',
+                'academic_group_id',
                 'is_active',
             ]),
         ], 201);
@@ -432,7 +475,7 @@ class AcademicStaffController extends Controller
         ) {
             $group = $this->resolveManagedGroup($liaison, $validated);
             $validated['academic_group'] = $group->name;
-            unset($validated['academic_group_id']);
+            $validated['academic_group_id'] = $group->id;
         }
 
         $shouldRevokeTokens = !empty($validated['password'])
@@ -457,9 +500,14 @@ class AcademicStaffController extends Controller
             $validated['role'] = $roles[0];
         }
 
-        unset($validated['academic_group_id']);
-
         $staff->update($validated);
+
+        if ($staff->studentProfile()->exists()) {
+            $staff->studentProfile()->updateOrCreate([], [
+                'academic_group' => $staff->academic_group,
+                'academic_group_id' => $staff->academic_group_id,
+            ]);
+        }
 
         if ($shouldRevokeTokens) {
             $staff->tokens()->delete();
@@ -475,6 +523,7 @@ class AcademicStaffController extends Controller
                 'role',
                 'roles',
                 'academic_group',
+                'academic_group_id',
                 'is_active',
             ]),
         ]);
@@ -514,6 +563,7 @@ class AcademicStaffController extends Controller
                 'role',
                 'roles',
                 'academic_group',
+                'academic_group_id',
                 'is_active',
             ]),
         ]);

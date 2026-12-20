@@ -28,6 +28,7 @@ Route::get('/status', function () {
 
 Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login']);
+Route::get('/academic-groups', [AcademicGroupController::class, 'index']);
 
 /*
 |--------------------------------------------------------------------------
@@ -44,6 +45,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     // Student Profile
     Route::get('/student-profile', [StudentProfileController::class, 'show']);
     Route::put('/student-profile', [StudentProfileController::class, 'update']);
+
 
     // Student Proposals
     Route::get('/proposals', [ProposalController::class, 'index']);
@@ -106,11 +108,6 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::middleware('role:industry_liaison')->group(function () {
 
         // Academic Groups
-        Route::get(
-            '/academic-groups',
-            [AcademicGroupController::class, 'index']
-        );
-
         Route::post(
             '/academic-groups',
             [AcademicGroupController::class, 'store']

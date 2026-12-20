@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import SkeletonCards from './SkeletonCards.jsx';
 import {
+  getAcademicGroups,
   getStudentProfile,
   updateStudentProfile,
 } from '../services/api.js';
@@ -23,6 +24,7 @@ const initialForm = {
 
 export default function StudentProfile() {
   const [form, setForm] = useState(initialForm);
+  const [groups, setGroups] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
@@ -31,7 +33,11 @@ export default function StudentProfile() {
   useEffect(() => {
     async function loadProfile() {
       try {
-        const result = await getStudentProfile();
+        const [result, groupsResult] = await Promise.all([
+          getStudentProfile(),
+          getAcademicGroups(),
+        ]);
+        setGroups(groupsResult.groups || []);
 
         if (result.profile) {
           const profile = result.profile;
@@ -82,7 +88,6 @@ export default function StudentProfile() {
           ? Number(form.completed_credits)
           : null,
       };
-
       const result = await updateStudentProfile(data);
 
       setForm((previous) => ({
@@ -110,7 +115,6 @@ export default function StudentProfile() {
 
   const inputFields = [
     { name: 'student_id', label: 'شماره دانشجویی' },
-    { name: 'academic_group', label: 'گروه آموزشی' },
     { name: 'semester_of_entry', label: 'نیمسال ورود' },
     { name: 'field_of_study', label: 'رشته تحصیلی' },
     { name: 'specialization', label: 'گرایش' },
@@ -152,6 +156,32 @@ export default function StudentProfile() {
               />
             </label>
           ))}
+
+          <label>
+            گروه آموزشی
+            <select
+              name="academic_group"
+              value={form.academic_group}
+              required
+              onChange={handleChange}
+            >
+              <option value="">انتخاب گروه آموزشی</option>
+              {form.academic_group && !groups.some((group) => group.name === form.academic_group) && (
+                <option value={form.academic_group} disabled>
+                  {form.academic_group} (ثبت‌نشده؛ برای تغییر گروه، یک گزینه معتبر انتخاب کنید)
+                </option>
+              )}
+              {groups.map((group) => (
+                <option
+                  key={group.id}
+                  value={group.name}
+                  disabled={!group.is_active}
+                >
+                  {group.name}{group.is_active ? '' : ' (غیرفعال؛ انتخاب فعلی)'}
+                </option>
+              ))}
+            </select>
+          </label>
 
           <label>
             مقطع تحصیلی

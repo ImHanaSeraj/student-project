@@ -9,6 +9,7 @@ class StudentProfile extends Model
         'user_id',
         'student_id',
         'academic_group',
+        'academic_group_id',
         'semester_of_entry',
         'field_of_study',
         'specialization',
@@ -32,5 +33,13 @@ class StudentProfile extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * Canonical group record keyed by the group's unique stored name.
+     */
+    public function academicGroup(): BelongsTo
+    {
+        return $this->belongsTo(AcademicGroup::class, 'academic_group_id');
     }
 }

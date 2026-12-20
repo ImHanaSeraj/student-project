@@ -97,7 +97,7 @@ class AdminDashboardController extends Controller
         ]);
 
         $query = User::query()->select([
-            'id', 'name', 'email', 'role', 'roles', 'academic_group',
+            'id', 'name', 'email', 'role', 'roles', 'academic_group', 'academic_group_id',
             'is_active', 'created_at', 'updated_at',
         ]);
 
@@ -119,11 +119,19 @@ class AdminDashboardController extends Controller
         }
 
         if (!empty($filters['group'])) {
-            $groupName = $filters['group'];
-            $query->where(function ($builder) use ($groupName) {
-                $builder->where('academic_group', $groupName)
-                    ->orWhereHas('studentProfile', fn ($profile) => $profile->where('academic_group', $groupName));
-            });
+            $group = AcademicGroup::query()->where('name', $filters['group'])->first();
+
+            if ($group) {
+                $query->where(function ($builder) use ($group) {
+                    $builder->where('academic_group_id', $group->id)
+                        ->orWhere('academic_group', $group->name)
+                        ->orWhereHas('studentProfile', fn ($profile) => $profile
+                            ->where('academic_group_id', $group->id)
+                            ->orWhere('academic_group', $group->name));
+                });
+            } else {
+                $query->whereRaw('1 = 0');
+            }
         }
 
         if (isset($filters['status'])) {
@@ -131,7 +139,7 @@ class AdminDashboardController extends Controller
         }
 
         $perPage = (int) ($filters['per_page'] ?? 12);
-        $users = $query->with('studentProfile:user_id,academic_group')->orderBy('name')->paginate($perPage)->withQueryString();
+        $users = $query->with('studentProfile:user_id,academic_group,academic_group_id')->orderBy('name')->paginate($perPage)->withQueryString();
         $users->through(fn (User $user) => $this->serializeUser($user));
 
         return response()->json([
@@ -158,26 +166,38 @@ class AdminDashboardController extends Controller
             'password' => ['required', 'string', 'min:8', 'max:255'],
             'roles' => ['required', 'array', 'min:1'],
             'roles.*' => ['required', 'string', 'distinct', Rule::in(self::ROLES)],
-            'academic_group' => ['nullable', 'string', 'max:255', Rule::exists('academic_groups', 'name')],
+            'academic_group' => [
+                'required',
+                'string',
+                'max:255',
+                Rule::exists('academic_groups', 'name')->where(fn ($query) => $query->where('is_active', true)),
+            ],
             'is_active' => ['sometimes', 'boolean'],
         ]);
 
         $roles = array_values(array_unique($validated['roles']));
         $actor = $request->user();
         $user = DB::transaction(function () use ($validated, $roles, $actor) {
+            $academicGroup = AcademicGroup::query()
+                ->where('name', $validated['academic_group'])
+                ->where('is_active', true)
+                ->firstOrFail();
+
             $user = User::create([
                 'name' => trim($validated['name']),
                 'email' => strtolower(trim($validated['email'])),
                 'password' => $validated['password'],
                 'role' => $roles[0],
                 'roles' => $roles,
-                'academic_group' => $validated['academic_group'] ?? null,
+                'academic_group' => $academicGroup->name,
+                'academic_group_id' => $academicGroup->id,
                 'is_active' => $validated['is_active'] ?? true,
             ]);
 
             if (in_array('student', $roles, true)) {
                 $user->studentProfile()->updateOrCreate([], [
-                    'academic_group' => $user->academic_group,
+                    'academic_group' => $academicGroup->name,
+                    'academic_group_id' => $academicGroup->id,
                 ]);
             }
 
@@ -212,7 +232,19 @@ class AdminDashboardController extends Controller
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
             'roles' => ['required', 'array', 'min:1'],
             'roles.*' => ['required', 'string', 'distinct', Rule::in(self::ROLES)],
-            'academic_group' => ['nullable', 'string', 'max:255', Rule::exists('academic_groups', 'name')],
+            'academic_group' => [
+                'required',
+                'string',
+                'max:255',
+                Rule::exists('academic_groups', 'name')->where(function ($query) use ($user) {
+                    $query->where('is_active', true);
+                    $currentGroup = $user->academicGroupName();
+
+                    if ($currentGroup) {
+                        $query->orWhere('name', $currentGroup);
+                    }
+                }),
+            ],
             'is_active' => ['required', 'boolean'],
             'password' => ['nullable', 'string', 'min:8', 'max:255'],
         ]);
@@ -234,14 +266,19 @@ class AdminDashboardController extends Controller
             'name' => $user->name,
             'email' => $user->email,
             'roles' => $user->roleNames(),
-            'academic_group' => $user->academic_group ?: $user->studentProfile?->academic_group,
+            'academic_group' => $user->academicGroupName(),
             'is_active' => $user->is_active,
         ];
 
         DB::transaction(function () use ($user, $validated, $roles, $actor, $oldState, $shouldRevokeTokens) {
+            $academicGroup = AcademicGroup::query()
+                ->where('name', $validated['academic_group'])
+                ->firstOrFail();
+
             $user->name = trim($validated['name']);
             $user->email = strtolower(trim($validated['email']));
-            $user->academic_group = $validated['academic_group'] ?? null;
+            $user->academic_group = $academicGroup->name;
+            $user->academic_group_id = $academicGroup->id;
             $user->is_active = $validated['is_active'];
             $user->assignRoles($roles);
 
@@ -252,9 +289,10 @@ class AdminDashboardController extends Controller
                 $user->save();
             }
 
-            if (in_array('student', $roles, true)) {
+            if (in_array('student', $roles, true) || $user->studentProfile()->exists()) {
                 $user->studentProfile()->updateOrCreate([], [
-                    'academic_group' => $user->academic_group,
+                    'academic_group' => $academicGroup->name,
+                    'academic_group_id' => $academicGroup->id,
                 ]);
             }
 
@@ -295,8 +333,11 @@ class AdminDashboardController extends Controller
             ->map(function (AcademicGroup $group) {
                 $usersCount = User::query()
                     ->where(function ($query) use ($group) {
-                        $query->where('academic_group', $group->name)
-                            ->orWhereHas('studentProfile', fn ($profile) => $profile->where('academic_group', $group->name));
+                        $query->where('academic_group_id', $group->id)
+                            ->orWhere('academic_group', $group->name)
+                            ->orWhereHas('studentProfile', fn ($profile) => $profile
+                                ->where('academic_group_id', $group->id)
+                                ->orWhere('academic_group', $group->name));
                     })
                     ->count();
 
@@ -347,6 +388,15 @@ class AdminDashboardController extends Controller
             'name' => ['required', 'string', 'min:2', 'max:150', Rule::unique('academic_groups', 'name')->ignore($group->id)],
             'is_active' => ['required', 'boolean'],
         ]);
+
+        if (
+            $group->name === 'مهندسی حرفه ای نرم افزار'
+            && trim($validated['name']) !== 'مهندسی حرفه ای نرم افزار'
+        ) {
+            throw ValidationException::withMessages([
+                'name' => ['نام گروه «مهندسی حرفه ای نرم افزار» باید دقیقاً حفظ شود.'],
+            ]);
+        }
 
         $before = ['name' => $group->name, 'is_active' => $group->is_active];
         DB::transaction(function () use ($group, $validated, $request, $before) {
@@ -417,7 +467,8 @@ class AdminDashboardController extends Controller
             'email' => $user->email,
             'role' => $user->role,
             'roles' => $user->roleNames(),
-            'academic_group' => $user->academic_group ?: $user->studentProfile?->academic_group,
+            'academic_group' => $user->academicGroupName(),
+            'academic_group_id' => $user->academicGroupId(),
             'is_active' => (bool) $user->is_active,
             'created_at' => $user->created_at,
             'updated_at' => $user->updated_at,

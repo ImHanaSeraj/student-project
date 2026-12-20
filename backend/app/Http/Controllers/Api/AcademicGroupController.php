@@ -14,15 +14,19 @@ class AcademicGroupController extends Controller
      */
     public function index(Request $request)
     {
-        if (!$request->user()->hasRole('industry_liaison')) {
-            return response()->json([
-                'success' => false,
-                'message' => 'فقط مسئول ارتباط با صنعت به این بخش دسترسی دارد.',
-            ], 403);
-        }
+        $user = $request->user();
+        $currentStudentGroup = $user?->hasRole('student')
+            ? $user->academicGroupName()
+            : null;
 
         $groups = AcademicGroup::query()
-            ->where('is_active', true)
+            ->where(function ($activeQuery) use ($currentStudentGroup) {
+                $activeQuery->where('is_active', true);
+
+                if ($currentStudentGroup) {
+                    $activeQuery->orWhere('name', $currentStudentGroup);
+                }
+            })
             ->orderBy('name')
             ->get([
                 'id',

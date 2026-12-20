@@ -2,11 +2,13 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\AcademicGroup;
 use App\Models\User;
 use App\Support\ActivityLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
@@ -24,7 +26,17 @@ class AuthController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
+            'academic_group' => [
+                'required',
+                'string',
+                Rule::exists('academic_groups', 'name')->where(fn ($query) => $query->where('is_active', true)),
+            ],
         ]);
+
+        $academicGroup = AcademicGroup::query()
+            ->where('name', $validated['academic_group'])
+            ->where('is_active', true)
+            ->firstOrFail();
 
         $user = User::create([
             'name' => $validated['name'],
@@ -32,6 +44,8 @@ class AuthController extends Controller
             'password' => $validated['password'],
             'role' => 'student',
             'roles' => ['student'],
+            'academic_group' => $academicGroup->name,
+            'academic_group_id' => $academicGroup->id,
             'is_active' => true,
         ]);
 
@@ -154,7 +168,8 @@ class AuthController extends Controller
             'email' => $user->email,
             'role' => $user->role,
             'roles' => $user->roleNames(),
-            'academic_group' => $user->academic_group,
+            'academic_group' => $user->academicGroupName(),
+            'academic_group_id' => $user->academicGroupId(),
             'is_active' => (bool) $user->is_active,
         ];
     }

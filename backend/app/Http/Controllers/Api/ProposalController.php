@@ -2,6 +2,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\AcademicGroup;
 use App\Models\Proposal;
 use App\Models\User;
 use App\Support\ActivityLogger;
@@ -107,19 +108,21 @@ class ProposalController extends Controller
     /**
      * بررسی گروه آموزشی دانشجو
      */
-    private function getStudentAcademicGroup(User $student): string
+    private function getStudentAcademicGroup(User $student): AcademicGroup
     {
         $studentProfile = $student->studentProfile;
+        $academicGroup = $studentProfile?->academicGroup
+            ?: $student->academicGroup;
 
-        if (!$studentProfile || !$studentProfile->academic_group) {
+        if (!$academicGroup) {
             throw ValidationException::withMessages([
                 'academic_group' => [
-                    'ابتدا اطلاعات تحصیلی و گروه آموزشی خود را در پروفایل تکمیل کنید.',
+                    'ابتدا یک گروه آموزشی معتبر را در پروفایل خود انتخاب کنید.',
                 ],
             ]);
         }
 
-        return $studentProfile->academic_group;
+        return $academicGroup;
     }
 
     /**
@@ -209,7 +212,7 @@ class ProposalController extends Controller
         $supervisor = User::query()
             ->where('id', $supervisorId)
             ->where('is_active', true)
-            ->where('academic_group', $academicGroup)
+            ->where('academic_group_id', $academicGroup->id)
             ->first();
 
         if (!$supervisor || !$supervisor->hasRole('supervisor')) {

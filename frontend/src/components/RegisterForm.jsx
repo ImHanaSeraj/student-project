@@ -1,12 +1,32 @@
-import React, { useState } from 'react';
-import { register } from '../services/api.js';
+import React, { useEffect, useState } from 'react';
+import { getAcademicGroups, register } from '../services/api.js';
 export default function RegisterForm({ onDone }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [passwordConfirmation, setPasswordConfirmation] = useState('');
+  const [academicGroup, setAcademicGroup] = useState('');
+  const [groups, setGroups] = useState([]);
+  const [groupsLoading, setGroupsLoading] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    let mounted = true;
+
+    getAcademicGroups()
+      .then((result) => {
+        if (mounted) setGroups(result.groups || []);
+      })
+      .catch((requestError) => {
+        if (mounted) setError(requestError.message || 'دریافت گروه‌های آموزشی ممکن نشد.');
+      })
+      .finally(() => {
+        if (mounted) setGroupsLoading(false);
+      });
+
+    return () => { mounted = false; };
+  }, []);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -25,6 +45,7 @@ export default function RegisterForm({ onDone }) {
         email,
         password,
         password_confirmation: passwordConfirmation,
+        academic_group: academicGroup,
       });
 
       if (result.success) {
@@ -72,6 +93,21 @@ export default function RegisterForm({ onDone }) {
       </label>
 
       <label>
+        گروه آموزشی
+        <select
+          value={academicGroup}
+          onChange={(event) => setAcademicGroup(event.target.value)}
+          required
+          disabled={groupsLoading || groups.length === 0}
+        >
+          <option value="">{groupsLoading ? 'در حال دریافت گروه‌ها...' : 'انتخاب گروه آموزشی'}</option>
+          {groups.filter((group) => group.is_active).map((group) => (
+            <option key={group.id} value={group.name}>{group.name}</option>
+          ))}
+        </select>
+      </label>
+
+      <label>
         رمز عبور
         <input
           type="password"
@@ -98,7 +134,7 @@ export default function RegisterForm({ onDone }) {
       <button
         className="btn btn-primary btn-block"
         type="submit"
-        disabled={loading}
+        disabled={loading || groupsLoading || groups.length === 0}
       >
         {loading ? 'در حال ثبت‌نام...' : 'ایجاد حساب دانشجویی'}
       </button>

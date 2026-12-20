@@ -88,6 +88,7 @@ export async function register(data) {
       email: data.email,
       password: data.password,
       password_confirmation: data.password_confirmation,
+      academic_group: data.academic_group,
     }),
   });
 

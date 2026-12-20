@@ -2,9 +2,11 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\AcademicGroup;
 use App\Models\Proposal;
 use App\Models\User;
 use App\Support\ActivityLogger;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -102,57 +104,54 @@ class ProposalReviewController extends Controller
             ], 403);
         }
 
-        if (!$departmentHead->academic_group) {
+        $academicGroup = $departmentHead->academicGroup
+            ?: AcademicGroup::query()->where('name', $departmentHead->academic_group)->first();
+
+        if (!$academicGroup) {
             return response()->json([
                 'success' => false,
-                'message' => 'گروه آموزشی برای حساب مدیر گروه ثبت نشده است.',
+                'message' => 'گروه آموزشی معتبر برای حساب مدیر گروه ثبت نشده است.',
             ], 422);
         }
 
-        $proposals = Proposal::with([
-            'student:id,name,email',
-            'student.studentProfile',
-            'supervisor:id,name',
-            'keywords',
-            'approvals.reviewer:id,name,role,roles',
-        ])
-            ->whereIn('status', [
+        $academicGroupId = $academicGroup->id;
+
+        $proposals = $this->whereStudentAcademicGroup(
+            Proposal::with([
+                'student:id,name,email',
+                'student.studentProfile',
+                'supervisor:id,name',
+                'keywords',
+                'approvals.reviewer:id,name,role,roles',
+            ])->whereIn('status', [
                 'supervisor_approved',
                 'department_review',
-            ])
-            ->whereHas('student.studentProfile', function ($query) use ($departmentHead) {
-                $query->where(
-                    'academic_group',
-                    $departmentHead->academic_group
-                );
-            })
-            ->latest()
-            ->get();
+            ]),
+            $academicGroupId,
+        )->latest()->get();
 
-        $groupStatistics = Proposal::query()
-            ->whereHas('student.studentProfile', function ($query) use ($departmentHead) {
-                $query->where('academic_group', $departmentHead->academic_group);
-            })
-            ->selectRaw(
-                'COUNT(*) as total, '
-                . 'SUM(CASE WHEN status IN (?, ?) THEN 1 ELSE 0 END) as pending, '
-                . 'SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as approved, '
-                . 'SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as rejected',
-                ['supervisor_approved', 'department_review', 'approved', 'rejected']
-            )
-            ->first();
+        $groupStatistics = $this->whereStudentAcademicGroup(
+            Proposal::query(),
+            $academicGroupId,
+        )->selectRaw(
+            'COUNT(*) as total, '
+            . 'SUM(CASE WHEN status IN (?, ?) THEN 1 ELSE 0 END) as pending, '
+            . 'SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as approved, '
+            . 'SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as rejected',
+            ['supervisor_approved', 'department_review', 'approved', 'rejected']
+        )->first();
 
-        $recentActivity = Proposal::with('student:id,name')
-            ->whereHas('student.studentProfile', function ($query) use ($departmentHead) {
-                $query->where('academic_group', $departmentHead->academic_group);
-            })
-            ->latest('updated_at')
+        $recentActivity = $this->whereStudentAcademicGroup(
+            Proposal::with('student:id,name'),
+            $academicGroupId,
+        )->latest('updated_at')
             ->limit(3)
             ->get(['id', 'student_id', 'title', 'status', 'updated_at']);
 
         return response()->json([
             'success' => true,
-            'academic_group' => $departmentHead->academic_group,
+            'academic_group' => $academicGroup->name,
+            'academic_group_id' => $academicGroup->id,
             'proposals' => $proposals,
             'statistics' => [
                 'total' => (int) ($groupStatistics->total ?? 0),
@@ -285,12 +284,17 @@ class ProposalReviewController extends Controller
             ], 403);
         }
 
-        if (!$departmentHead->academic_group) {
+        $academicGroup = $departmentHead->academicGroup
+            ?: AcademicGroup::query()->where('name', $departmentHead->academic_group)->first();
+
+        if (!$academicGroup) {
             return response()->json([
                 'success' => false,
-                'message' => 'گروه آموزشی برای حساب مدیر گروه ثبت نشده است.',
+                'message' => 'گروه آموزشی معتبر برای حساب مدیر گروه ثبت نشده است.',
             ], 422);
         }
+
+        $academicGroupId = $academicGroup->id;
 
         $validated = $request->validate([
             'decision' => [
@@ -312,20 +316,20 @@ class ProposalReviewController extends Controller
         $proposal = DB::transaction(function () use (
             $id,
             $validated,
-            $departmentHead
+            $departmentHead,
+            $academicGroupId
         ) {
             $proposal = Proposal::with('student.studentProfile')
                 ->where('id', $id)
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            // Verify the proposal's academic group.
-            $studentGroup = $proposal->student->studentProfile->academic_group ?? null;
+            // Verify the proposal belongs to the student's canonical group.
+            $student = $proposal->student;
+            $studentGroupId = $student?->studentProfile?->academic_group_id
+                ?: $student?->academic_group_id;
 
-            if (
-                !$studentGroup ||
-                $studentGroup !== $departmentHead->academic_group
-            ) {
+            if (!$studentGroupId || (int) $studentGroupId !== (int) $academicGroupId) {
                 abort(403, 'این پروپوزال متعلق به گروه آموزشی شما نیست.');
             }
 
@@ -389,5 +393,26 @@ class ProposalReviewController extends Controller
                 'approvals.reviewer:id,name,role,roles',
             ]),
         ]);
+    }
+
+    /**
+     * Filter proposals by the student's profile group, falling back to the
+     * legacy user group only when no profile group is assigned.
+     */
+    private function whereStudentAcademicGroup(Builder $query, int $groupId): Builder
+    {
+        return $query->whereHas('student', function ($studentQuery) use ($groupId) {
+            $studentQuery
+                ->whereHas('studentProfile', function ($profileQuery) use ($groupId) {
+                    $profileQuery->where('academic_group_id', $groupId);
+                })
+                ->orWhere(function ($fallbackQuery) use ($groupId) {
+                    $fallbackQuery
+                        ->where('academic_group_id', $groupId)
+                        ->whereDoesntHave('studentProfile', function ($profileQuery) {
+                            $profileQuery->whereNotNull('academic_group_id');
+                        });
+                });
+        });
     }
 }

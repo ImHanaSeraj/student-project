@@ -2,7 +2,9 @@
 namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use App\Models\AcademicGroup;
 use App\Models\StudentProfile;
 
 class StudentProfileController extends Controller
@@ -18,10 +20,22 @@ class StudentProfileController extends Controller
     {
         $this->ensureStudent($request);
 
-        $profile = StudentProfile::where(
-            'user_id',
-            $request->user()->id
-        )->first();
+        $user = $request->user();
+        $profile = StudentProfile::where('user_id', $user->id)->first();
+
+        if (!$profile) {
+            $profile = new StudentProfile([
+                'academic_group' => $user->academicGroup?->name ?: $user->academic_group,
+                'academic_group_id' => $user->academic_group_id,
+            ]);
+        } elseif ($profile->academicGroup) {
+            $profile->academic_group = $profile->academicGroup->name;
+        } elseif (!$profile->academic_group && $user->academicGroup) {
+            $profile->academic_group = $user->academicGroup->name;
+            $profile->academic_group_id = $user->academic_group_id;
+        } elseif (!$profile->academic_group && $user->academic_group) {
+            $profile->academic_group = $user->academic_group;
+        }
 
         return response()->json([
             'success' => true,
@@ -46,7 +60,19 @@ class StudentProfileController extends Controller
                             ->value('id')
                     ),
             ],
-            'academic_group' => ['nullable', 'string', 'max:255'],
+            'academic_group' => [
+                'required',
+                'string',
+                'max:255',
+                Rule::exists('academic_groups', 'name')->where(function ($query) use ($user) {
+                    $currentGroup = $user->academicGroupName();
+                    $query->where('is_active', true);
+
+                    if ($currentGroup) {
+                        $query->orWhere('name', $currentGroup);
+                    }
+                }),
+            ],
             'semester_of_entry' => ['nullable', 'string', 'max:50'],
             'field_of_study' => ['nullable', 'string', 'max:255'],
             'specialization' => ['nullable', 'string', 'max:255'],
@@ -59,10 +85,26 @@ class StudentProfileController extends Controller
             'mobile' => ['nullable', 'string', 'max:30'],
         ]);
 
-        $profile = StudentProfile::updateOrCreate(
-            ['user_id' => $user->id],
-            $validated
-        );
+        $profile = DB::transaction(function () use ($user, $validated) {
+            $group = AcademicGroup::query()
+                ->where('name', $validated['academic_group'])
+                ->firstOrFail();
+
+            $profileData = $validated;
+            $profileData['academic_group'] = $group->name;
+            $profileData['academic_group_id'] = $group->id;
+
+            $profile = StudentProfile::updateOrCreate(
+                ['user_id' => $user->id],
+                $profileData
+            );
+
+            $user->academic_group = $group->name;
+            $user->academic_group_id = $group->id;
+            $user->save();
+
+            return $profile;
+        });
 
         return response()->json([
             'success' => true,
