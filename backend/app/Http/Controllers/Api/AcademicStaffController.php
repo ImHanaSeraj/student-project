@@ -270,6 +270,9 @@ class AcademicStaffController extends Controller
     public function store(Request $request)
     {
         $liaison = $request->user();
+        $request->merge([
+            'email' => strtolower(trim((string) $request->input('email'))),
+        ]);
         $this->ensureIndustryLiaison($liaison);
 
         $validated = $request->validate([
@@ -361,6 +364,9 @@ class AcademicStaffController extends Controller
     public function update(Request $request, $id)
     {
         $liaison = $request->user();
+        $request->merge([
+            'email' => strtolower(trim((string) $request->input('email'))),
+        ]);
         $this->ensureIndustryLiaison($liaison);
 
         $staff = $this->findManagedStaff($liaison, (int) $id);
@@ -429,11 +435,15 @@ class AcademicStaffController extends Controller
             unset($validated['academic_group_id']);
         }
 
+        $shouldRevokeTokens = !empty($validated['password'])
+            || (array_key_exists('is_active', $validated) && !$validated['is_active']);
+
         if (
             array_key_exists('roles', $validated) ||
             array_key_exists('role', $validated)
         ) {
             $roles = $this->normalizeRoles($validated, $staff);
+            $shouldRevokeTokens = $shouldRevokeTokens || $staff->roleNames() !== $roles;
 
             foreach ($roles as $role) {
                 if (!in_array($role, ['supervisor', 'department_head'], true)) {
@@ -450,6 +460,10 @@ class AcademicStaffController extends Controller
         unset($validated['academic_group_id']);
 
         $staff->update($validated);
+
+        if ($shouldRevokeTokens) {
+            $staff->tokens()->delete();
+        }
 
         return response()->json([
             'success' => true,
@@ -486,6 +500,10 @@ class AcademicStaffController extends Controller
         $staff->update([
             'is_active' => $validated['is_active'],
         ]);
+
+        if (!$validated['is_active']) {
+            $staff->tokens()->delete();
+        }
 
         return response()->json([
             'success' => true,

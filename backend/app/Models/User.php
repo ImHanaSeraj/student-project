@@ -13,6 +13,14 @@ class User extends Authenticatable
 {
     use HasApiTokens, HasFactory, Notifiable;
 
+    public const ROLES = [
+        'student',
+        'supervisor',
+        'department_head',
+        'industry_liaison',
+        'admin',
+    ];
+
     protected $fillable = [
         'name',
         'email',
@@ -39,14 +47,28 @@ class User extends Authenticatable
     }
 
     /**
-     * بررسی داشتن یک نقش
+     * Get the canonical role list, falling back to the legacy role column
+     * only for accounts that predate/populate no roles array.
+     */
+    public function roleNames(): array
+    {
+        $assignedRoles = $this->roles;
+        $sourceRoles = is_array($assignedRoles) && $assignedRoles !== []
+            ? $assignedRoles
+            : ($this->role ? [$this->role] : []);
+
+        return array_values(array_unique(array_filter(
+            $sourceRoles,
+            fn ($role) => is_string($role) && in_array($role, self::ROLES, true),
+        )));
+    }
+
+    /**
+     * Check one role against the canonical multi-role list.
      */
     public function hasRole(string $role): bool
     {
-        $userRoles = $this->roles ?? [];
-
-        return in_array($role, $userRoles, true)
-            || $this->role === $role;
+        return in_array($role, $this->roleNames(), true);
     }
 
     /**
@@ -68,18 +90,10 @@ class User extends Authenticatable
      */
     public function assignRoles(array $roles): void
     {
-        $allowedRoles = [
-            'student',
-            'supervisor',
-            'department_head',
-            'industry_liaison',
-            'admin',
-        ];
-
         $roles = array_values(array_unique($roles));
 
         foreach ($roles as $role) {
-            if (!in_array($role, $allowedRoles, true)) {
+            if (!in_array($role, self::ROLES, true)) {
                 throw new \InvalidArgumentException(
                     "نقش نامعتبر است: {$role}"
                 );

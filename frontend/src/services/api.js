@@ -56,6 +56,12 @@ async function request(endpoint, options = {}) {
   }
 
   if (!response.ok) {
+    if (response.status === 401 || data.code === 'account_inactive') {
+      localStorage.removeItem('student_project_token');
+      localStorage.removeItem('student_project_user');
+      window.dispatchEvent(new Event('student-project:auth-expired'));
+    }
+
     const error = new Error(
       data.message || 'درخواست با خطا مواجه شد.'
     );

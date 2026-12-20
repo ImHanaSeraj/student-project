@@ -30,6 +30,12 @@ export default function App() {
 
   const close = useCallback(() => setModal(null), []);
 
+  useEffect(() => {
+    const clearExpiredSession = () => setUser(null);
+    window.addEventListener('student-project:auth-expired', clearExpiredSession);
+    return () => window.removeEventListener('student-project:auth-expired', clearExpiredSession);
+  }, []);
+
   const page =
     path === '/about'
       ? 'about'

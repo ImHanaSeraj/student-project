@@ -14,7 +14,7 @@ class AcademicGroupController extends Controller
      */
     public function index(Request $request)
     {
-        if ($request->user()->role !== 'industry_liaison') {
+        if (!$request->user()->hasRole('industry_liaison')) {
             return response()->json([
                 'success' => false,
                 'message' => 'فقط مسئول ارتباط با صنعت به این بخش دسترسی دارد.',
@@ -43,7 +43,7 @@ class AcademicGroupController extends Controller
     {
         $liaison = $request->user();
 
-        if ($liaison->role !== 'industry_liaison') {
+        if (!$liaison->hasRole('industry_liaison')) {
             return response()->json([
                 'success' => false,
                 'message' => 'فقط مسئول ارتباط با صنعت اجازه افزودن گروه آموزشی را دارد.',
@@ -94,7 +94,7 @@ class AcademicGroupController extends Controller
     {
         $liaison = $request->user();
 
-        if ($liaison->role !== 'industry_liaison') {
+        if (!$liaison->hasRole('industry_liaison')) {
             return response()->json([
                 'success' => false,
                 'message' => 'فقط مسئول ارتباط با صنعت به این بخش دسترسی دارد.',
@@ -124,7 +124,7 @@ class AcademicGroupController extends Controller
     {
         $liaison = $request->user();
 
-        if ($liaison->role !== 'industry_liaison') {
+        if (!$liaison->hasRole('industry_liaison')) {
             return response()->json([
                 'success' => false,
                 'message' => 'فقط مسئول ارتباط با صنعت اجازه مدیریت گروه‌ها را دارد.',

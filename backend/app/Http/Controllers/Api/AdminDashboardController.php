@@ -15,13 +15,7 @@ use Illuminate\Validation\ValidationException;
 
 class AdminDashboardController extends Controller
 {
-    private const ROLES = [
-        'student',
-        'supervisor',
-        'department_head',
-        'industry_liaison',
-        'admin',
-    ];
+    private const ROLES = User::ROLES;
 
     public function overview()
     {
@@ -154,6 +148,10 @@ class AdminDashboardController extends Controller
 
     public function createUser(Request $request)
     {
+        $request->merge([
+            'email' => strtolower(trim((string) $request->input('email'))),
+        ]);
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
@@ -205,6 +203,10 @@ class AdminDashboardController extends Controller
 
     public function updateUser(Request $request, User $user)
     {
+        $request->merge([
+            'email' => strtolower(trim((string) $request->input('email'))),
+        ]);
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
@@ -225,15 +227,18 @@ class AdminDashboardController extends Controller
         }
 
         $actor = $request->user();
+        $shouldRevokeTokens = !$validated['is_active']
+            || $user->roleNames() !== $roles
+            || !empty($validated['password']);
         $oldState = [
             'name' => $user->name,
             'email' => $user->email,
-            'roles' => $user->roles ?? [$user->role],
+            'roles' => $user->roleNames(),
             'academic_group' => $user->academic_group ?: $user->studentProfile?->academic_group,
             'is_active' => $user->is_active,
         ];
 
-        DB::transaction(function () use ($user, $validated, $roles, $actor, $oldState) {
+        DB::transaction(function () use ($user, $validated, $roles, $actor, $oldState, $shouldRevokeTokens) {
             $user->name = trim($validated['name']);
             $user->email = strtolower(trim($validated['email']));
             $user->academic_group = $validated['academic_group'] ?? null;
@@ -253,7 +258,7 @@ class AdminDashboardController extends Controller
                 ]);
             }
 
-            if (!$user->is_active) {
+            if ($shouldRevokeTokens) {
                 $user->tokens()->delete();
             }
 
@@ -406,17 +411,12 @@ class AdminDashboardController extends Controller
 
     private function serializeUser(User $user): array
     {
-        $roles = $user->roles;
-        if (!is_array($roles) || empty($roles)) {
-            $roles = $user->role ? [$user->role] : [];
-        }
-
         return [
             'id' => $user->id,
             'name' => $user->name,
             'email' => $user->email,
             'role' => $user->role,
-            'roles' => array_values(array_unique($roles)),
+            'roles' => $user->roleNames(),
             'academic_group' => $user->academic_group ?: $user->studentProfile?->academic_group,
             'is_active' => (bool) $user->is_active,
             'created_at' => $user->created_at,

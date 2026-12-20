@@ -25,6 +25,7 @@ class CheckRole
             return response()->json([
                 'success' => false,
                 'message' => 'حساب کاربری شما غیرفعال است.',
+                'code' => 'account_inactive',
             ], 403);
         }
 

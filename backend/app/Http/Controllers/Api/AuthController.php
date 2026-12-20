@@ -15,6 +15,10 @@ class AuthController extends Controller
      */
     public function register(Request $request)
     {
+        $request->merge([
+            'email' => strtolower(trim((string) $request->input('email'))),
+        ]);
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
@@ -54,6 +58,10 @@ class AuthController extends Controller
      */
     public function login(Request $request)
     {
+        $request->merge([
+            'email' => strtolower(trim((string) $request->input('email'))),
+        ]);
+
         $credentials = $request->validate([
             'email' => ['required', 'email'],
             'password' => ['required', 'string'],
@@ -133,17 +141,14 @@ class AuthController extends Controller
      */
     private function formatUser(User $user): array
     {
-        $roles = $user->roles;
-
-        if (!is_array($roles) || empty($roles)) {
-            $roles = $user->role ? [$user->role] : [];
-        }
-
-        return array_merge(
-            $user->toArray(),
-            [
-                'roles' => array_values(array_unique($roles)),
-            ]
-        );
+        return [
+            'id' => $user->id,
+            'name' => $user->name,
+            'email' => $user->email,
+            'role' => $user->role,
+            'roles' => $user->roleNames(),
+            'academic_group' => $user->academic_group,
+            'is_active' => (bool) $user->is_active,
+        ];
     }
 }

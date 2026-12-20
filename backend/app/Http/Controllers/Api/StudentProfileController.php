@@ -7,8 +7,17 @@ use App\Models\StudentProfile;
 
 class StudentProfileController extends Controller
 {
+    private function ensureStudent(Request $request): void
+    {
+        if (!$request->user()->hasRole('student')) {
+            abort(403, 'فقط دانشجویان می‌توانند به پروفایل تحصیلی دسترسی داشته باشند.');
+        }
+    }
+
     public function show(Request $request)
     {
+        $this->ensureStudent($request);
+
         $profile = StudentProfile::where(
             'user_id',
             $request->user()->id
@@ -22,6 +31,8 @@ class StudentProfileController extends Controller
 
     public function update(Request $request)
     {
+        $this->ensureStudent($request);
+
         $user = $request->user();
 
         $validated = $request->validate([
