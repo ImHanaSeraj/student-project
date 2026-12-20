@@ -2023,3 +2023,20 @@
   .il-proposal-detail-item.full { grid-column: auto; }
   .il-proposal-approval-item > div { align-items: flex-start; flex-direction: column; }
 }
+
+/* Keep proposal detail actions clearly visible against dark cards. */
+.il-dark .il-proposal-details-button {
+  border-color: #0bb77c;
+  color: #fff;
+  background: #0bb77c;
+}
+
+.il-dark .il-proposal-details-button:hover {
+  border-color: #08a96f;
+  background: #08a96f;
+}
+
+.il-dark .il-proposal-details-button:focus-visible {
+  outline: 3px solid #a7f3c3;
+  outline-offset: 2px;
+}
