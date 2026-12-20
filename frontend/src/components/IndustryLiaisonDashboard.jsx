@@ -50,6 +50,24 @@ const roleLabels = {
   department_head: 'مدیر گروه',
 };
 
+const approvalStageLabels = {
+  supervisor: 'بررسی استاد راهنما',
+  department_head: 'بررسی مدیر گروه',
+};
+
+const approvalDecisionLabels = {
+  pending: 'در انتظار بررسی',
+  approved: 'تأیید شده',
+  revision_requested: 'نیازمند اصلاح',
+  rejected: 'رد شده',
+};
+
+const formatProposalDate = (value) => {
+  if (!value) return 'ثبت نشده';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? 'ثبت نشده' : date.toLocaleDateString('fa-IR');
+};
+
 // دریافت نقش‌های یک عضو با پشتیبانی از ساختار قدیمی و جدید
 const getMemberRoles = (member) => {
   if (Array.isArray(member?.roles) && member.roles.length > 0) {
@@ -65,6 +83,7 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout }) {
 
   const [staff, setStaff] = useState([]);
   const [proposals, setProposals] = useState([]);
+  const [selectedProposal, setSelectedProposal] = useState(null);
   const [allGroups, setAllGroups] = useState([]);
   const [managedGroups, setManagedGroups] = useState([]);
   const [selectedGroupIds, setSelectedGroupIds] = useState([]);
@@ -458,7 +477,7 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout }) {
                       <td>{proposal.supervisor?.name || 'نامشخص'}</td>
                       <td>{formatApprovalDate(proposal)}</td>
                       <td><span className="il-reference-status-pill">آماده پیگیری</span></td>
-                      <td><button className="il-reference-row-action" type="button" onClick={() => setActivePage('proposals')}>مشاهده</button></td>
+                      <td><button className="il-reference-row-action" type="button" onClick={() => { setSelectedProposal(proposal); setActivePage('proposals'); }}>مشاهده جزئیات</button></td>
                     </tr>
                   ))}
                 </tbody>
@@ -899,43 +918,126 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout }) {
       {proposals.length === 0 ? (
         <EmptyState text="در حال حاضر پروپوزال تأییدشده‌ای وجود ندارد." />
       ) : (
-        <div className="il-proposal-grid">
-          {proposals.map((proposal) => (
-            <article className="il-proposal-card" key={proposal.id}>
-              <div className="il-proposal-card-top">
-                <span className="il-status-badge">تأییدشده</span>
-                <FileCheck2 size={22} />
-              </div>
-
-              <h3>{proposal.title || 'بدون عنوان'}</h3>
-
-              <div className="il-proposal-meta">
-                <span>
-                  <UserRound size={16} />
-                  {proposal.student?.name || 'نامشخص'}
-                </span>
-
-                <span>
-                  <GraduationCap size={16} />
-                  {proposal.supervisor?.name || 'نامشخص'}
-                </span>
-
-                <span>
-                  <Mail size={16} />
-                  {proposal.student?.email || 'ایمیل ثبت نشده'}
-                </span>
-              </div>
-
-              {proposal.approved_at && (
-                <div className="il-approved-date">
-                  <Clock3 size={15} />
-                  تاریخ تأیید:{' '}
-                  {new Date(proposal.approved_at).toLocaleDateString('fa-IR')}
+        <>
+          <div className="il-proposal-grid">
+            {proposals.map((proposal) => (
+              <article className="il-proposal-card" key={proposal.id}>
+                <div className="il-proposal-card-top">
+                  <span className="il-status-badge">تأییدشده</span>
+                  <FileCheck2 size={22} />
                 </div>
-              )}
-            </article>
-          ))}
-        </div>
+
+                <h3>{proposal.title || 'بدون عنوان'}</h3>
+
+                <div className="il-proposal-meta">
+                  <span>
+                    <UserRound size={16} />
+                    {proposal.student?.name || 'نامشخص'}
+                  </span>
+
+                  <span>
+                    <GraduationCap size={16} />
+                    {proposal.supervisor?.name || 'نامشخص'}
+                  </span>
+
+                  <span>
+                    <Mail size={16} />
+                    {proposal.student?.email || 'ایمیل ثبت نشده'}
+                  </span>
+                </div>
+
+                {proposal.approved_at && (
+                  <div className="il-approved-date">
+                    <Clock3 size={15} />
+                    تاریخ تأیید:{' '}
+                    {formatProposalDate(proposal.approved_at)}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  className="il-proposal-details-button"
+                  onClick={() => setSelectedProposal(proposal)}
+                  aria-expanded={selectedProposal?.id === proposal.id}
+                >
+                  <FileCheck2 size={16} />
+                  مشاهدهٔ جزئیات کامل
+                </button>
+              </article>
+            ))}
+          </div>
+
+          {selectedProposal && (
+            <section className="il-proposal-details" aria-labelledby="il-proposal-details-title">
+              <header className="il-proposal-details-heading">
+                <div>
+                  <span className="il-status-badge">تأییدشده</span>
+                  <h3 id="il-proposal-details-title">جزئیات کامل پروپوزال</h3>
+                  <p>{selectedProposal.title || 'بدون عنوان'}</p>
+                </div>
+                <button
+                  type="button"
+                  className="il-proposal-details-close"
+                  onClick={() => setSelectedProposal(null)}
+                  aria-label="بستن جزئیات پروپوزال"
+                >
+                  <X size={20} />
+                </button>
+              </header>
+
+              <div className="il-proposal-details-grid">
+                {[
+                  { label: 'نام دانشجو', value: selectedProposal.student?.name },
+                  { label: 'ایمیل دانشجو', value: selectedProposal.student?.email },
+                  { label: 'شماره دانشجویی', value: selectedProposal.student?.studentProfile?.student_id },
+                  { label: 'گروه آموزشی', value: academicGroupName(selectedProposal.student?.studentProfile?.academic_group) || academicGroupName(selectedProposal.student?.academic_group) },
+                  { label: 'استاد راهنما', value: selectedProposal.supervisor?.name },
+                  { label: 'ایمیل استاد راهنما', value: selectedProposal.supervisor?.email },
+                  { label: 'تاریخ ثبت', value: formatProposalDate(selectedProposal.submitted_at) },
+                  { label: 'تاریخ تأیید نهایی', value: formatProposalDate(selectedProposal.approved_at) },
+                  { label: 'چکیده / توضیح کوتاه', value: selectedProposal.short_description, full: true },
+                  { label: 'اهداف پروژه', value: selectedProposal.objectives, full: true },
+                  { label: 'شرح کامل پروژه', value: selectedProposal.project_description, full: true },
+                  { label: 'روش اجرای پروژه', value: selectedProposal.methodology, full: true },
+                  { label: 'تاریخ شروع', value: formatProposalDate(selectedProposal.start_date) },
+                  { label: 'تاریخ پایان پیش‌بینی‌شده', value: formatProposalDate(selectedProposal.expected_end_date) },
+                  { label: 'جامعه بهره‌مند', value: selectedProposal.beneficiary_community, full: true },
+                  { label: 'امکانات و تجهیزات موردنیاز', value: selectedProposal.required_facilities, full: true },
+                  { label: 'توضیحات تکمیلی', value: selectedProposal.additional_explanations, full: true },
+                  { label: 'کلیدواژه‌ها', value: Array.isArray(selectedProposal.keywords) ? selectedProposal.keywords.map((item) => item.keyword).join('، ') : '', full: true },
+                ].map((item) => (
+                  <div className={`il-proposal-detail-item ${item.full ? 'full' : ''}`} key={item.label}>
+                    <small>{item.label}</small>
+                    <p>{item.value || 'ثبت نشده'}</p>
+                  </div>
+                ))}
+              </div>
+
+              <section className="il-proposal-approval-history">
+                <h4>سوابق تأیید و بررسی</h4>
+                {Array.isArray(selectedProposal.approvals) && selectedProposal.approvals.length ? (
+                  <div className="il-proposal-approval-list">
+                    {selectedProposal.approvals.map((approval) => (
+                      <article className="il-proposal-approval-item" key={approval.id}>
+                        <div>
+                          <strong>
+                            {approvalStageLabels[approval.stage] || 'مرحله بررسی'}
+                            {' · '}
+                            {approvalDecisionLabels[approval.decision] || approval.decision || 'وضعیت نامشخص'}
+                          </strong>
+                          <small>{approval.reviewer?.name || 'بررسی‌کننده نامشخص'} · {formatProposalDate(approval.reviewed_at)}</small>
+                        </div>
+                        {approval.comments && <p>{approval.comments}</p>}
+                      </article>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="il-proposal-no-approvals">جزئیات سابقه بررسی در دسترس نیست.</p>
+                )}
+              </section>
+            </section>
+          )}
+        </>
       )}
     </section>
   );
@@ -974,6 +1076,7 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout }) {
                 <th>استاد راهنما</th>
                 <th>تاریخ تأیید</th>
                 <th>وضعیت</th>
+                <th>عملیات</th>
               </tr>
             </thead>
 
@@ -992,6 +1095,18 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout }) {
                     <span className="il-status-badge">
                       آماده پیگیری
                     </span>
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      className="il-proposal-details-button il-proposal-row-details"
+                      onClick={() => {
+                        setSelectedProposal(proposal);
+                        setActivePage('proposals');
+                      }}
+                    >
+                      جزئیات کامل
+                    </button>
                   </td>
                 </tr>
               ))}
