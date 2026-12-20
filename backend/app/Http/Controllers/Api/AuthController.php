@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Support\ActivityLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
@@ -67,13 +68,19 @@ class AuthController extends Controller
             'password' => ['required', 'string'],
         ]);
 
-        if (!Auth::attempt($credentials)) {
+        // Match email addresses case-insensitively even when the database
+        // column collation treats uppercase and lowercase as different.
+        $user = User::query()
+            ->whereRaw('LOWER(email) = ?', [$credentials['email']])
+            ->first();
+
+        if (!$user || !Hash::check($credentials['password'], $user->password)) {
             throw ValidationException::withMessages([
                 'email' => ['The provided credentials are incorrect.'],
             ]);
         }
 
-        $user = Auth::user();
+        Auth::login($user);
 
         if (!$user->is_active) {
             Auth::logout();

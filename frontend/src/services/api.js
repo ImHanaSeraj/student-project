@@ -105,7 +105,7 @@ export async function register(data) {
 export async function login(email, password) {
   const result = await request('/login', {
     method: 'POST',
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
   });
 
   if (result.token) {
