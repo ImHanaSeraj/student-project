@@ -5,7 +5,6 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use RuntimeException;
 
 return new class extends Migration
 {
@@ -44,7 +43,7 @@ return new class extends Migration
             $group = AcademicGroup::query()->where('name', $name)->first();
 
             if ($group && $group->name !== $name) {
-                throw new RuntimeException(
+                throw new \RuntimeException(
                     "Academic group name collision prevents an exact, data-safe mapping: {$name}"
                 );
             }
@@ -69,7 +68,6 @@ return new class extends Migration
                 Schema::table($table, function (Blueprint $blueprint) {
                     $blueprint->foreignId('academic_group_id')
                         ->nullable()
-                        ->after('academic_group')
                         ->constrained('academic_groups')
                         ->restrictOnDelete();
                 });

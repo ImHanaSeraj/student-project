@@ -7,6 +7,7 @@ use App\Models\Proposal;
 use App\Models\StudentProfile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -14,6 +15,59 @@ use Tests\TestCase;
 class AcademicGroupsConsistencyTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_backfill_preserves_legacy_labels_leaves_missing_groups_unassigned_and_is_repeatable(): void
+    {
+        $legacyUser = $this->createUser('legacy.mapping@example.test', ['student']);
+        $legacyUser->academic_group = ' گروه legacy ';
+        $legacyUser->save();
+        StudentProfile::create([
+            'user_id' => $legacyUser->id,
+            'academic_group' => 'گروه پروفایل legacy',
+        ]);
+        $missingUser = $this->createUser('missing.group@example.test', ['student']);
+
+        $migration = require database_path('migrations/2026_12_20_000000_backfill_canonical_academic_groups.php');
+        $migration->up();
+        $migration->up();
+
+        $this->assertDatabaseHas('users', [
+            'id' => $legacyUser->id,
+            'academic_group' => ' گروه legacy ',
+        ]);
+        $this->assertDatabaseHas('student_profiles', [
+            'user_id' => $legacyUser->id,
+            'academic_group' => 'گروه پروفایل legacy',
+        ]);
+        $this->assertDatabaseHas('academic_groups', [
+            'name' => ' گروه legacy ',
+            'is_active' => false,
+        ]);
+        $this->assertDatabaseHas('users', [
+            'id' => $missingUser->id,
+            'academic_group' => null,
+            'academic_group_id' => null,
+        ]);
+        $this->assertSame(
+            1,
+            AcademicGroup::query()->where('name', ' گروه legacy ')->count(),
+        );
+        $this->assertNotNull(User::findOrFail($legacyUser->id)->academic_group_id);
+        $this->assertNotNull(
+            StudentProfile::query()->where('user_id', $legacyUser->id)->value('academic_group_id'),
+        );
+
+        foreach (['users', 'student_profiles'] as $table) {
+            $this->assertTrue(
+                collect(DB::select("PRAGMA foreign_key_list('{$table}')"))->contains(
+                    fn ($foreignKey) => $foreignKey->table === 'academic_groups'
+                        && $foreignKey->from === 'academic_group_id'
+                        && $foreignKey->to === 'id',
+                ),
+                "{$table}.academic_group_id must reference academic_groups.id in SQLite.",
+            );
+        }
+    }
 
     public function test_canonical_catalog_contains_required_group_and_is_publicly_readable(): void
     {
