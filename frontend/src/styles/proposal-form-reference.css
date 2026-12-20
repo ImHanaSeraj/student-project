@@ -118,3 +118,21 @@
   .proposal-active .proposal-keyword-input input { width: min(37vw, 140px); }
   .proposal-active .proposal-submit-button { width: 100%; min-width: 0; min-height: 49px; }
 }
+
+/* Explicit section flow prevents the advisor selector from collapsing into
+   the keyword card in the compact reference layout. */
+.proposal-active .proposal-selection-sections {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 19px;
+  width: 100%;
+  min-width: 0;
+}
+.proposal-active .proposal-supervisor-card {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+@media (max-width: 600px) {
+  .proposal-active .proposal-selection-sections { gap: 13px; }
+}

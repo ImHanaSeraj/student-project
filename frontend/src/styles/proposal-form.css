@@ -1757,3 +1757,16 @@
     flex-wrap: wrap;
   }
 }
+
+/* Keep advisor selection and keywords in a stable, independent form column. */
+.proposal-selection-sections {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 19px;
+  width: 100%;
+  min-width: 0;
+}
+.proposal-supervisor-card { width: 100%; min-width: 0; }
+@media (max-width: 600px) {
+  .proposal-selection-sections { gap: 13px; }
+}

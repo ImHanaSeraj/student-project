@@ -607,8 +607,9 @@ function ProposalForm({ onSuccess, onBack }) {
           </div>
         </section>
 
+        <div className="proposal-selection-sections">
         {/* Section 4: انتخاب استاد راهنما */}
-        <section className="proposal-card">
+        <section className="proposal-card proposal-supervisor-card">
           <div className="proposal-card-heading">
             <div className="proposal-card-heading-icon">
               <Users size={21} />
@@ -857,6 +858,7 @@ function ProposalForm({ onSuccess, onBack }) {
             افزودن کلیدواژه
           </button>
         </section>
+        </div>
 
         {/* پیام خطا */}
         {error && (

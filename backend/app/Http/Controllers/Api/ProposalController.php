@@ -8,6 +8,8 @@ use App\Models\User;
 use App\Support\ActivityLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 class ProposalController extends Controller
@@ -192,7 +194,7 @@ class ProposalController extends Controller
         $this->ensureStudent($request);
         $student = $request->user();
 
-        DB::transaction(function () use ($student, $id) {
+        $filePaths = DB::transaction(function () use ($student, $id) {
             $proposal = Proposal::query()
                 ->where('student_id', $student->id)
                 ->whereKey($id)
@@ -212,6 +214,7 @@ class ProposalController extends Controller
 
             $proposalId = (int) $proposal->id;
             $proposalTitle = $proposal->title;
+            $filePaths = $proposal->files()->pluck('file_path')->all();
             $proposal->delete();
 
             ActivityLogger::record(
@@ -223,7 +226,30 @@ class ProposalController extends Controller
                 $proposalTitle,
                 ['status' => 'draft'],
             );
+
+            return $filePaths;
         });
+
+        // File storage cannot participate in a database transaction. Delete
+        // files only after the committed DB deletion to avoid losing files on
+        // rollback; log any orphan cleanup that needs operational attention.
+        $disk = Storage::disk(config('filesystems.default'));
+        foreach ($filePaths as $filePath) {
+            try {
+                if ($disk->exists($filePath) && !$disk->delete($filePath)) {
+                    Log::warning('Deleted draft proposal left a stored file behind.', [
+                        'proposal_id' => (int) $id,
+                        'file_path' => $filePath,
+                    ]);
+                }
+            } catch (\Throwable $exception) {
+                Log::warning('Could not remove a stored file after deleting its draft proposal.', [
+                    'proposal_id' => (int) $id,
+                    'file_path' => $filePath,
+                    'exception' => $exception->getMessage(),
+                ]);
+            }
+        }
 
         return response()->json([
             'success' => true,

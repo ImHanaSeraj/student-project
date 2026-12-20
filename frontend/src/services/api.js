@@ -191,6 +191,74 @@ export async function deleteProposal(id) {
   });
 }
 
+async function downloadAuthenticatedFile(endpoint, filename) {
+  const token = localStorage.getItem('student_project_token');
+  let response;
+
+  try {
+    response = await fetch(`${API_BASE_URL}${endpoint}`, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/octet-stream, application/zip, application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    });
+  } catch {
+    throw new Error('ارتباط با سرور برقرار نشد.');
+  }
+
+  if (!response.ok) {
+    let message = 'دریافت فایل انجام نشد.';
+    try {
+      const data = await response.json();
+      message = data.message || message;
+    } catch {
+      // Keep the user-facing fallback when the response is not JSON.
+    }
+    const error = new Error(message);
+    error.status = response.status;
+    throw error;
+  }
+
+  const blob = await response.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = objectUrl;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+}
+
+export async function getIndustryProposalFiles(proposalId) {
+  return request(`/industry-liaison/proposals/${encodeURIComponent(proposalId)}/files`, {
+    method: 'GET',
+    cache: 'no-store',
+  });
+}
+
+export async function downloadIndustryProposalFile(proposalId, fileId, filename) {
+  return downloadAuthenticatedFile(
+    `/industry-liaison/proposals/${encodeURIComponent(proposalId)}/files/${encodeURIComponent(fileId)}/download`,
+    filename,
+  );
+}
+
+export async function downloadIndustryProposalArchive(proposalId, filename) {
+  return downloadAuthenticatedFile(
+    `/industry-liaison/proposals/${encodeURIComponent(proposalId)}/files/archive`,
+    filename,
+  );
+}
+
+export async function resetIndustryLiaisonWorkspace() {
+  return request('/industry-liaison/reset', {
+    method: 'POST',
+    body: JSON.stringify({ confirmation: 'RESET INDUSTRY LIAISON' }),
+  });
+}
+
 // ویرایش پروپوزال برگشت‌خورده برای اصلاح
 export async function updateProposal(id, proposalData) {
   if (!id) {

@@ -3,8 +3,10 @@
 namespace Tests\Feature;
 
 use App\Models\Proposal;
+use App\Models\ProposalFile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Hash;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -79,6 +81,29 @@ class StudentProposalDeletionTest extends TestCase
 
         $this->deleteJson('/api/proposals/'.$proposal->id)->assertForbidden();
         $this->assertDatabaseHas('proposals', ['id' => $proposal->id]);
+    }
+
+    public function test_deleting_an_unsubmitted_draft_removes_its_registered_physical_files(): void
+    {
+        Storage::fake('local');
+        $student = $this->createUser('draft.with-file@example.test', ['student']);
+        $proposal = $this->createProposal($student, 'draft');
+        Storage::disk('local')->put('proposals/draft.pdf', 'draft file bytes');
+        $proposal->files()->create([
+            'uploaded_by' => $student->id,
+            'original_name' => 'draft.pdf',
+            'stored_name' => 'draft.pdf',
+            'file_path' => 'proposals/draft.pdf',
+            'mime_type' => 'application/pdf',
+            'file_size' => 16,
+            'file_type' => 'proposal_document',
+        ]);
+        Sanctum::actingAs($student);
+
+        $this->deleteJson('/api/proposals/'.$proposal->id)->assertOk();
+
+        Storage::disk('local')->assertMissing('proposals/draft.pdf');
+        $this->assertDatabaseMissing('proposal_files', ['proposal_id' => $proposal->id]);
     }
 
     private function createUser(string $email, array $roles): User

@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\ProposalReviewController;
 use App\Http\Controllers\Api\AcademicStaffController;
 use App\Http\Controllers\Api\AcademicGroupController;
 use App\Http\Controllers\Api\AdminDashboardController;
+use App\Http\Controllers\Api\IndustryLiaisonWorkspaceController;
 
 /*
 |--------------------------------------------------------------------------
@@ -107,6 +108,22 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     */
 
     Route::middleware('role:industry_liaison')->group(function () {
+        Route::post(
+            '/industry-liaison/reset',
+            [IndustryLiaisonWorkspaceController::class, 'reset']
+        );
+        Route::get(
+            '/industry-liaison/proposals/{proposalId}/files',
+            [IndustryLiaisonWorkspaceController::class, 'files']
+        );
+        Route::get(
+            '/industry-liaison/proposals/{proposalId}/files/archive',
+            [IndustryLiaisonWorkspaceController::class, 'archive']
+        );
+        Route::get(
+            '/industry-liaison/proposals/{proposalId}/files/{fileId}/download',
+            [IndustryLiaisonWorkspaceController::class, 'download']
+        );
 
         // Academic Groups
         Route::post(

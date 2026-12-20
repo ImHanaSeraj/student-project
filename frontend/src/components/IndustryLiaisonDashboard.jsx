@@ -24,6 +24,10 @@ import { Activity, Sun, Moon, ArrowLeft, Leaf,
   X,
   LogOut,
   AlertCircle,
+  Trash2,
+  Download,
+  Archive,
+  FileText,
 } from 'lucide-react';
 
 import {
@@ -35,6 +39,10 @@ import {
   createAcademicGroup,
   getManagedAcademicGroups,
   updateManagedAcademicGroups,
+  getIndustryProposalFiles,
+  downloadIndustryProposalFile,
+  downloadIndustryProposalArchive,
+  resetIndustryLiaisonWorkspace,
 } from '../services/api';
 
 const navigation = [
@@ -43,6 +51,7 @@ const navigation = [
   { id: 'staff', label: 'مدیریت کادر آموزشی', icon: Users },
   { id: 'proposals', label: 'پروپوزال‌های تأییدشده', icon: FileCheck2 },
   { id: 'tracking', label: 'پیگیری اداری', icon: ClipboardList },
+  { id: 'reset', label: 'ریست اطلاعات و فایل‌ها', icon: Trash2 },
 ];
 
 const roleLabels = {
@@ -84,6 +93,13 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout }) {
   const [staff, setStaff] = useState([]);
   const [proposals, setProposals] = useState([]);
   const [selectedProposal, setSelectedProposal] = useState(null);
+  const [proposalFiles, setProposalFiles] = useState([]);
+  const [proposalFilesLoading, setProposalFilesLoading] = useState(false);
+  const [proposalFilesError, setProposalFilesError] = useState('');
+  const [downloadingFileId, setDownloadingFileId] = useState(null);
+  const [downloadingArchive, setDownloadingArchive] = useState(false);
+  const [resetConfirmation, setResetConfirmation] = useState('');
+  const [resettingWorkspace, setResettingWorkspace] = useState(false);
   const [allGroups, setAllGroups] = useState([]);
   const [managedGroups, setManagedGroups] = useState([]);
   const [selectedGroupIds, setSelectedGroupIds] = useState([]);
@@ -160,6 +176,84 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout }) {
   useEffect(() => {
     loadData();
   }, []);
+
+  const openProposalDetails = async (proposal) => {
+    setSelectedProposal(proposal);
+    setProposalFiles([]);
+    setProposalFilesError('');
+    setProposalFilesLoading(true);
+
+    try {
+      const result = await getIndustryProposalFiles(proposal.id);
+      setProposalFiles(Array.isArray(result.files) ? result.files : []);
+    } catch (requestError) {
+      setProposalFilesError(requestError.message || 'دریافت فهرست مدارک با مشکل روبه‌رو شد.');
+    } finally {
+      setProposalFilesLoading(false);
+    }
+  };
+
+  const handleDownloadProposalFile = async (file) => {
+    setDownloadingFileId(file.id);
+    setProposalFilesError('');
+    try {
+      await downloadIndustryProposalFile(
+        selectedProposal.id,
+        file.id,
+        file.download_name || `proposal-${selectedProposal.id}-document-${file.id}`,
+      );
+    } catch (requestError) {
+      setProposalFilesError(requestError.message || 'دانلود مدرک انجام نشد.');
+    } finally {
+      setDownloadingFileId(null);
+    }
+  };
+
+  const handleDownloadProposalArchive = async () => {
+    if (!selectedProposal) return;
+    setDownloadingArchive(true);
+    setProposalFilesError('');
+    try {
+      await downloadIndustryProposalArchive(
+        selectedProposal.id,
+        `proposal-${selectedProposal.id}-documents.zip`,
+      );
+    } catch (requestError) {
+      setProposalFilesError(requestError.message || 'دریافت فایل فشرده انجام نشد.');
+    } finally {
+      setDownloadingArchive(false);
+    }
+  };
+
+  const handleResetWorkspace = async (event) => {
+    event.preventDefault();
+    if (resetConfirmation !== 'RESET INDUSTRY LIAISON') return;
+    const confirmed = window.confirm(
+      'هشدار نهایی: فقط اتصال گروه‌های تحت مدیریت این حساب پاک می‌شود. حساب‌ها، گروه‌ها، پروپوزال‌ها، فایل‌ها و سوابق تأیید مشترک حذف نمی‌شوند. آیا ادامه می‌دهید؟',
+    );
+    if (!confirmed) return;
+
+    setResettingWorkspace(true);
+    setError('');
+    setSuccess('');
+    try {
+      const result = await resetIndustryLiaisonWorkspace();
+      setResetConfirmation('');
+      setSelectedProposal(null);
+      setProposalFiles([]);
+      setManagedGroups([]);
+      setSelectedGroupIds([]);
+      setStaff([]);
+      setProposals([]);
+      setForm((previous) => ({ ...previous, academic_group_id: '' }));
+      await loadData();
+      setSuccess(result.message || 'اطلاعات اختصاصی پنل بازنشانی شد.');
+    } catch (requestError) {
+      setError(requestError.message || 'بازنشانی پنل انجام نشد.');
+    } finally {
+      setResettingWorkspace(false);
+    }
+  };
 
   // =====================================================
   // افزودن گروه آموزشی جدید
@@ -957,7 +1051,7 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout }) {
                 <button
                   type="button"
                   className="il-proposal-details-button"
-                  onClick={() => setSelectedProposal(proposal)}
+                  onClick={() => openProposalDetails(proposal)}
                   aria-expanded={selectedProposal?.id === proposal.id}
                 >
                   <FileCheck2 size={16} />
@@ -1035,6 +1129,57 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout }) {
                   <p className="il-proposal-no-approvals">جزئیات سابقه بررسی در دسترس نیست.</p>
                 )}
               </section>
+
+              <section className="il-proposal-documents" aria-labelledby="il-proposal-documents-title">
+                <div className="il-proposal-documents-heading">
+                  <div>
+                    <h4 id="il-proposal-documents-title">مدارک واقعی ثبت‌شده</h4>
+                    <p>فقط فایل‌هایی نمایش داده می‌شوند که برای این پروپوزال در سامانه ثبت و در فضای ذخیره‌سازی موجود باشند.</p>
+                  </div>
+                  {proposalFiles.length > 0 && (
+                    <button
+                      type="button"
+                      className="il-proposal-download-button"
+                      onClick={handleDownloadProposalArchive}
+                      disabled={downloadingArchive || proposalFilesLoading}
+                    >
+                      <Archive size={16} />
+                      {downloadingArchive ? 'در حال آماده‌سازی ZIP...' : 'دانلود همه مدارک (ZIP)'}
+                    </button>
+                  )}
+                </div>
+                {proposalFilesLoading ? (
+                  <p className="il-proposal-documents-message">در حال دریافت فهرست مدارک...</p>
+                ) : proposalFilesError ? (
+                  <p className="il-proposal-documents-message error" role="alert">{proposalFilesError}</p>
+                ) : proposalFiles.length > 0 ? (
+                  <div className="il-proposal-document-list">
+                    {proposalFiles.map((file) => (
+                      <article className="il-proposal-document" key={file.id}>
+                        <div>
+                          <FileText size={17} />
+                          <span>
+                            <strong>{file.original_name || `مدرک ${file.id}`}</strong>
+                            <small>{file.file_type_label}{file.file_size ? ` · ${(file.file_size / 1024).toFixed(0)} کیلوبایت` : ''}</small>
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          className="il-proposal-download-button secondary"
+                          onClick={() => handleDownloadProposalFile(file)}
+                          disabled={downloadingFileId === file.id}
+                        >
+                          <Download size={15} />
+                          {downloadingFileId === file.id ? 'در حال دانلود...' : 'دانلود'}
+                        </button>
+                      </article>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="il-proposal-documents-message">برای این پروپوزال فایلی در سامانه ثبت نشده است؛ هیچ تأییدیه یا امضای جایگزینی تولید نمی‌شود.</p>
+                )}
+                <p className="il-proposal-documents-note">در ساختار فعلی، نوع فایل به مرحله/امضاکنندهٔ تأییدیه متصل نیست و امکان تشخیص جداگانهٔ تأییدیه استاد، مدیر گروه یا امضای هرکدام وجود ندارد.</p>
+              </section>
             </section>
           )}
         </>
@@ -1101,8 +1246,8 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout }) {
                       type="button"
                       className="il-proposal-details-button il-proposal-row-details"
                       onClick={() => {
-                        setSelectedProposal(proposal);
                         setActivePage('proposals');
+                        openProposalDetails(proposal);
                       }}
                     >
                       جزئیات کامل
@@ -1114,6 +1259,47 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout }) {
           </table>
         </div>
       )}
+    </section>
+  );
+
+  const renderResetWorkspace = () => (
+    <section className="il-panel il-reset-panel">
+      <div className="il-panel-heading">
+        <div>
+          <h2>ریست اطلاعات و فایل‌ها</h2>
+          <p>پاک‌سازی محدود به اطلاعات اختصاصی این پنل</p>
+        </div>
+        <Trash2 size={22} />
+      </div>
+
+      <div className="il-reset-warning" role="note">
+        <AlertCircle size={22} />
+        <div>
+          <strong>هشدار: این عملیات فقط گروه‌های آموزشی متصل به حساب مسئول ارتباط با صنعت را از پنل جدا می‌کند.</strong>
+          <p>حساب‌های کاربری و نقش‌ها، اطلاعات دانشجویان، گروه‌های آموزشی، پروپوزال‌ها، فایل‌های پروپوزال، تأییدیه‌ها و سوابق بررسی مشترک پاک یا تغییر داده نمی‌شوند. در نسخهٔ فعلی سامانه فایل مستقلی که فقط متعلق به پنل ارتباط با صنعت باشد ثبت نمی‌شود؛ بنابراین هیچ فایل مشترکی حذف نخواهد شد. پس از ریست، گروه‌ها را می‌توان دوباره به پنل اختصاص داد.</p>
+        </div>
+      </div>
+
+      <form className="il-reset-form" onSubmit={handleResetWorkspace}>
+        <label htmlFor="il-reset-confirmation">برای تأیید نهایی، عبارت زیر را عیناً وارد کنید: <bdi>RESET INDUSTRY LIAISON</bdi></label>
+        <input
+          id="il-reset-confirmation"
+          value={resetConfirmation}
+          onChange={(event) => setResetConfirmation(event.target.value)}
+          autoComplete="off"
+          spellCheck="false"
+          placeholder="RESET INDUSTRY LIAISON"
+          dir="ltr"
+        />
+        <button
+          type="submit"
+          className="il-reset-action"
+          disabled={resettingWorkspace || resetConfirmation !== 'RESET INDUSTRY LIAISON'}
+        >
+          <Trash2 size={17} />
+          {resettingWorkspace ? 'در حال بازنشانی...' : 'ریست اطلاعات و فایل‌ها'}
+        </button>
+      </form>
     </section>
   );
 
@@ -1263,6 +1449,7 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout }) {
               {activePage === 'staff' && renderStaff()}
               {activePage === 'proposals' && renderProposals()}
               {activePage === 'tracking' && renderTracking()}
+              {activePage === 'reset' && renderResetWorkspace()}
             </>
           )}
         </div>
