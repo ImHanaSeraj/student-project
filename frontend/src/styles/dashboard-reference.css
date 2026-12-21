@@ -958,6 +958,9 @@
   color: #fff;
 }
 
+.role-selector-security { display: inline-flex; align-items: center; justify-content: center; gap: 8px; margin-top: 22px; padding: 9px 16px; border: 1px solid #d9e9de; border-radius: 10px; color: #25634a; background: #f2faf5; font-family: inherit; font-size: .8rem; font-weight: 700; cursor: pointer; }
+.role-selector-security:hover { background: #e6f5eb; }
+
 .role-selector-logout {
   display: inline-flex;
   align-items: center;

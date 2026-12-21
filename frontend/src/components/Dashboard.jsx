@@ -11,6 +11,7 @@ import {
   FileText,
   Handshake,
   Home,
+  KeyRound,
   LogOut,
   Menu,
   MessageSquare,
@@ -76,6 +77,9 @@ export default function Dashboard(props) {
         <div>
           <h1>نقش کاربری مشخص نیست</h1>
           <p>برای این حساب کاربری پنل فعالی تعریف نشده است.</p>
+          <button type="button" onClick={props.onChangePassword}>
+            تغییر رمز عبور
+          </button>
           <button type="button" onClick={props.onLogout}>
             خروج از حساب
           </button>
@@ -91,6 +95,7 @@ export default function Dashboard(props) {
         user={user}
         onSelect={setSelectedRole}
         onLogout={props.onLogout}
+        onChangePassword={props.onChangePassword}
       />
     );
   }
@@ -143,7 +148,7 @@ export default function Dashboard(props) {
 // صفحه انتخاب پنل برای حساب‌های چندنقشی
 // =====================================================
 
-function RoleSelector({ roles, user, onSelect, onLogout }) {
+function RoleSelector({ roles, user, onSelect, onLogout, onChangePassword }) {
   return (
     <div className="role-selector-page" dir="rtl">
       <div className="role-selector-card">
@@ -158,6 +163,7 @@ function RoleSelector({ roles, user, onSelect, onLogout }) {
         <p>
           {user?.name || 'کاربر گرامی'}، حساب شما دارای چند نقش فعال است.
           برای ورود، پنل موردنظر خود را انتخاب کنید.
+          {user?.email && <><br /><bdi dir="ltr">{user.email}</bdi></>}
         </p>
 
         <div className="role-selector-options">
@@ -173,6 +179,10 @@ function RoleSelector({ roles, user, onSelect, onLogout }) {
           ))}
         </div>
 
+        <button type="button" className="role-selector-security" onClick={onChangePassword}>
+          <KeyRound size={17} />
+          تغییر رمز عبور
+        </button>
         <button
           type="button"
           className="role-selector-logout"
@@ -235,6 +245,7 @@ function StudentDashboard({
   theme,
   onThemeChange,
   onLogout,
+  onChangePassword,
   user,
 }) {
   const [active, setActive] = useState('داشبورد');
@@ -561,9 +572,12 @@ function StudentDashboard({
           )}
 
           {active === 'تنظیمات' && (
-            <section className="dash-panel">
-              <h2>تنظیمات</h2>
-              <p>تنظیمات حساب کاربری در حال آماده‌سازی است.</p>
+            <section className="dash-panel student-account-settings">
+              <div>
+                <h2>امنیت حساب</h2>
+                <p>تغییر رمز عبور حساب شما و پایان دادن به نشست‌های قبلی.</p>
+              </div>
+              <button type="button" className="btn btn-outline" onClick={onChangePassword}><KeyRound size={17} /> تغییر رمز عبور</button>
             </section>
           )}
         </main>

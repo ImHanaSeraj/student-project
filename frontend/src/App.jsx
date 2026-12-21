@@ -15,10 +15,12 @@ import AboutPage from './pages/AboutPage.jsx';
 import ContactPage from './pages/ContactPage.jsx';
 
 import Dashboard from './components/Dashboard.jsx';
+import PasswordChangeForm from './components/PasswordChangeForm.jsx';
+import PasswordResetForm from './components/PasswordResetForm.jsx';
 import useTheme from './hooks/useTheme.js';
-import { useLocation } from './lib/router.js';
+import { navigate, useLocation } from './lib/router.js';
 
-import { getCurrentUser, logout } from './services/api.js';
+import { clearAuthSession, getCurrentUser, logout } from './services/api.js';
 
 export default function App() {
   const { theme, setTheme } = useTheme();
@@ -27,13 +29,38 @@ export default function App() {
   const [modal, setModal] = useState(null);
   const [user, setUser] = useState(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
+  const [loginHint, setLoginHint] = useState('');
 
   const close = useCallback(() => setModal(null), []);
 
   useEffect(() => {
-    const clearExpiredSession = () => setUser(null);
+    const clearExpiredSession = () => {
+      setUser(null);
+      setModal('login');
+      setLoginHint('نشست شما پایان یافته است. برای ادامه دوباره وارد شوید.');
+    };
+    const onStorage = async (event) => {
+      if (event.key !== 'student_project_token') return;
+      if (!event.newValue) {
+        clearExpiredSession();
+        return;
+      }
+      try {
+        const result = await getCurrentUser();
+        setUser(result.user);
+        localStorage.setItem('student_project_user', JSON.stringify(result.user));
+        setModal(null);
+        setLoginHint('');
+      } catch {
+        // The common auth-expired handler clears invalid tokens.
+      }
+    };
     window.addEventListener('student-project:auth-expired', clearExpiredSession);
-    return () => window.removeEventListener('student-project:auth-expired', clearExpiredSession);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('student-project:auth-expired', clearExpiredSession);
+      window.removeEventListener('storage', onStorage);
+    };
   }, []);
 
   const page =
@@ -41,13 +68,20 @@ export default function App() {
       ? 'about'
       : path === '/contact'
         ? 'contact'
-        : 'home';
+        : path === '/reset-password'
+          ? 'reset-password'
+          : 'home';
 
   // بررسی وضعیت ورود کاربر هنگام بارگذاری برنامه
   useEffect(() => {
     let isMounted = true;
 
     const checkLogin = async () => {
+      if (window.location.pathname.replace(/\/+$/, '') === '/reset-password') {
+        if (isMounted) setCheckingAuth(false);
+        return;
+      }
+
       const token = localStorage.getItem('student_project_token');
 
       if (!token) {
@@ -86,6 +120,34 @@ export default function App() {
       isMounted = false;
     };
   }, []);
+
+  // همگام‌سازی نام، ایمیل، نقش‌ها و وضعیت حساب با بک‌اند هنگام بازگشت به برنامه.
+  useEffect(() => {
+    if (!user) return undefined;
+    let active = true;
+    const refreshAccount = async () => {
+      if (!localStorage.getItem('student_project_token')) return;
+      try {
+        const result = await getCurrentUser();
+        if (!active) return;
+        setUser(result.user);
+        localStorage.setItem('student_project_user', JSON.stringify(result.user));
+      } catch {
+        // Authentication errors clear the session through the API event handler.
+        // Transient network/server errors should not discard a valid local session.
+      }
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refreshAccount();
+    };
+    window.addEventListener('focus', refreshAccount);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', refreshAccount);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [user?.id]);
 
   // مدیریت اسکرول صفحات
   useEffect(() => {
@@ -159,17 +221,43 @@ export default function App() {
 
   // خروج از حساب کاربری
   const handleLogout = async () => {
+    let requestFailed = false;
     try {
       await logout();
+    } catch {
+      requestFailed = true;
     } finally {
       setUser(null);
-      setModal(null);
+      setModal('login');
+      setLoginHint(requestFailed
+        ? 'نشست این دستگاه پاک شد، اما تأیید ابطال توکن از سرور دریافت نشد. پس از بررسی اتصال، دوباره خروج را انجام دهید.'
+        : 'با موفقیت خارج شدید. برای ورود دوباره، اطلاعات حساب را وارد کنید.');
     }
+  };
+
+  const handlePasswordChangeComplete = (result) => {
+    clearAuthSession();
+    setUser(null);
+    setModal('login');
+    setLoginHint(result.message || 'رمز عبور تغییر کرد. دوباره وارد شوید.');
+  };
+
+  const handlePasswordResetComplete = (result) => {
+    clearAuthSession();
+    setUser(null);
+    setModal(null);
+    setLoginHint(result.message || 'رمز عبور بازنشانی شد. اکنون وارد شوید.');
+  };
+
+  const openPasswordChange = () => {
+    setLoginHint('');
+    setModal('change-password');
   };
 
   // ورود یا ثبت‌نام موفق
   const handleAuthSuccess = (loggedInUser) => {
     setModal(null);
+    setLoginHint('');
     setUser(loggedInUser);
   };
 
@@ -190,8 +278,12 @@ export default function App() {
           theme={theme}
           onThemeChange={setTheme}
           onLogout={handleLogout}
+          onChangePassword={openPasswordChange}
           user={user}
         />
+        <Modal open={modal === 'change-password'} title="تغییر رمز عبور" onClose={close}>
+          <PasswordChangeForm onComplete={handlePasswordChangeComplete} />
+        </Modal>
       </>
     );
   }
@@ -223,6 +315,13 @@ export default function App() {
           <AboutPage {...open} />
         ) : page === 'contact' ? (
           <ContactPage />
+        ) : page === 'reset-password' ? (
+          <PasswordResetForm
+            token={new URLSearchParams(window.location.search).get('token')}
+            email={new URLSearchParams(window.location.search).get('email')}
+            onResetComplete={handlePasswordResetComplete}
+            onBackToLogin={() => { navigate('/'); setModal('login'); }}
+          />
         ) : (
           <HomePage {...open} />
         )}
@@ -235,7 +334,15 @@ export default function App() {
         title="ورود به سامانه"
         onClose={close}
       >
-        <LoginForm onDone={handleAuthSuccess} />
+        <LoginForm hint={loginHint} onDone={handleAuthSuccess} />
+      </Modal>
+
+      <Modal
+        open={modal === 'change-password'}
+        title="تغییر رمز عبور"
+        onClose={close}
+      >
+        <PasswordChangeForm onComplete={handlePasswordChangeComplete} />
       </Modal>
 
       <Modal

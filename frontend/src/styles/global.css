@@ -183,6 +183,18 @@ img, svg { max-width: 100%; }
 .form label { display: grid; gap: 6px; font-size: 0.92rem; color: var(--text-soft); }
 .form input { padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-strong); }
 .form input:focus { outline: 2px solid var(--accent); border-color: transparent; }
+.auth-text-button { justify-self: start; padding: 0; border: 0; background: transparent; color: var(--accent); font-size: .86rem; cursor: pointer; }
+.account-password-hint { color: var(--text-muted); font-size: .82rem; line-height: 1.8; }
+.account-password-form .notice { color: var(--text-soft); }
+.password-reset-page { min-height: 64vh; display: grid; place-items: center; padding: 46px 20px; background: var(--hero-glow); }
+.password-reset-card { width: min(520px, 100%); display: grid; gap: 16px; padding: clamp(22px, 5vw, 38px); border: 1px solid var(--border); border-radius: 22px; background: var(--surface-strong); box-shadow: var(--shadow); }
+.password-reset-card h1 { font-size: clamp(1.4rem, 4vw, 1.9rem); }
+.password-reset-card > p { color: var(--text-muted); }
+.password-reset-eyebrow { color: var(--accent); font-size: .86rem; font-weight: 700; }
+.password-reset-success { color: var(--accent) !important; }
+.student-account-settings { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 22px; }
+.student-account-settings p { margin-top: 4px; color: var(--text-muted); }
+@media (max-width: 560px) { .student-account-settings { align-items: stretch; flex-direction: column; } }
 .notice { padding: 10px 14px; border-radius: 12px; background: rgba(95, 224, 168, 0.12); font-size: 0.9rem; color: var(--text-soft); }
 .notice.ok { color: var(--accent); }
 .track-result ul { display: grid; gap: 10px; margin-top: 12px; }

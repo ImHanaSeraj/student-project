@@ -29,6 +29,8 @@ Route::get('/status', function () {
 
 Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login']);
+Route::post('/forgot-password', [AuthController::class, 'sendPasswordResetLink'])->middleware('throttle:5,1');
+Route::post('/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:5,1');
 Route::get('/academic-groups', [AcademicGroupController::class, 'index']);
 
 /*
@@ -37,11 +39,14 @@ Route::get('/academic-groups', [AcademicGroupController::class, 'index']);
 |--------------------------------------------------------------------------
 */
 
+// Allow inactive accounts to explicitly revoke their current token.
+Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth:sanctum');
+
 Route::middleware(['auth:sanctum', 'active'])->group(function () {
 
     // Authentication
     Route::get('/user', [AuthController::class, 'user']);
-    Route::post('/logout', [AuthController::class, 'logout']);
+    Route::put('/change-password', [AuthController::class, 'changePassword']);
 
     // Student Profile
     Route::get('/student-profile', [StudentProfileController::class, 'show']);

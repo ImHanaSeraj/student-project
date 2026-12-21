@@ -1,5 +1,11 @@
 const API_BASE_URL = '/api';
 
+function clearStoredAuth() {
+  localStorage.removeItem('student_project_token');
+  localStorage.removeItem('student_project_user');
+  window.dispatchEvent(new Event('student-project:auth-expired'));
+}
+
 // =====================================================
 // درخواست اصلی ارتباط با سرور
 // =====================================================
@@ -57,9 +63,7 @@ async function request(endpoint, options = {}) {
 
   if (!response.ok) {
     if (response.status === 401 || data.code === 'account_inactive') {
-      localStorage.removeItem('student_project_token');
-      localStorage.removeItem('student_project_user');
-      window.dispatchEvent(new Event('student-project:auth-expired'));
+      clearStoredAuth();
     }
 
     const error = new Error(
@@ -123,7 +127,42 @@ export async function login(email, password) {
 export async function getCurrentUser() {
   return request('/user', {
     method: 'GET',
+    cache: 'no-store',
   });
+}
+
+export async function requestPasswordReset(email) {
+  return request('/forgot-password', {
+    method: 'POST',
+    body: JSON.stringify({ email: email.trim().toLowerCase() }),
+  });
+}
+
+export async function resetPassword(data) {
+  return request('/reset-password', {
+    method: 'POST',
+    body: JSON.stringify({
+      token: data.token,
+      email: data.email.trim().toLowerCase(),
+      password: data.password,
+      password_confirmation: data.password_confirmation,
+    }),
+  });
+}
+
+export async function changePassword(data) {
+  return request('/change-password', {
+    method: 'PUT',
+    body: JSON.stringify({
+      current_password: data.current_password,
+      password: data.password,
+      password_confirmation: data.password_confirmation,
+    }),
+  });
+}
+
+export function clearAuthSession() {
+  clearStoredAuth();
 }
 
 export async function logout() {
@@ -132,8 +171,7 @@ export async function logout() {
       method: 'POST',
     });
   } finally {
-    localStorage.removeItem('student_project_token');
-    localStorage.removeItem('student_project_user');
+    clearStoredAuth();
   }
 }
 
@@ -209,11 +247,15 @@ async function downloadAuthenticatedFile(endpoint, filename) {
 
   if (!response.ok) {
     let message = 'دریافت فایل انجام نشد.';
+    let data = {};
     try {
-      const data = await response.json();
+      data = await response.json();
       message = data.message || message;
     } catch {
       // Keep the user-facing fallback when the response is not JSON.
+    }
+    if (response.status === 401 || data.code === 'account_inactive') {
+      clearStoredAuth();
     }
     const error = new Error(message);
     error.status = response.status;

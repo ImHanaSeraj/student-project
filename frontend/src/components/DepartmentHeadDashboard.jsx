@@ -11,6 +11,7 @@ import {
   FileCheck2,
   FileText,
   Home,
+  KeyRound,
   LogOut,
   Menu,
   MessageSquare,
@@ -65,6 +66,7 @@ export default function DepartmentHeadDashboard({
   onThemeChange,
   onLogout,
   onChangeRole,
+  onChangePassword,
 }) {
   const [proposals, setProposals] = useState([]);
   const [academicGroup, setAcademicGroup] = useState('');
@@ -331,6 +333,7 @@ export default function DepartmentHeadDashboard({
         </nav>
         <div className="dh-sidebar-footer">
           {onChangeRole && <button type="button" className="dh-change-role" onClick={onChangeRole}><Users size={18} /> تغییر پنل</button>}
+          <button type="button" className="dh-change-role" onClick={onChangePassword}><KeyRound size={18} /> تغییر رمز عبور</button>
           <button type="button" className="dh-logout" onClick={onLogout}><LogOut size={20} /> خروج از سیستم</button>
         </div>
       </aside>

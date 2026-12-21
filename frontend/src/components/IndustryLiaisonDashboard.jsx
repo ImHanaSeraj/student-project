@@ -16,6 +16,7 @@ import { Activity, Sun, Moon, ArrowLeft, Leaf,
   RefreshCw,
   Power,
   UserRound,
+  KeyRound,
   Mail,
   Building2,
   Clock3,
@@ -165,7 +166,7 @@ const getMemberRoles = (member) => {
   return member?.role ? [member.role] : [];
 };
 
-function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout }) {
+function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChangePassword }) {
   const [activePage, setActivePage] = useState('dashboard');
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -1374,6 +1375,10 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout }) {
             </span>
           </div>
 
+          <button className="il-logout-button" onClick={onChangePassword}>
+            <KeyRound size={18} />
+            تغییر رمز عبور
+          </button>
           <button className="il-logout-button" onClick={onLogout}>
             <LogOut size={19} />
             خروج از حساب کاربری
@@ -1427,7 +1432,7 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout }) {
             <div className="il-topbar-profile">
               <div className="il-topbar-profile-copy">
                 <strong>{user?.name || 'مسئول ارتباط با صنعت'}</strong>
-                <span>مسئول ارتباط با صنعت</span>
+                <span dir="ltr">{user?.email || 'ایمیل ثبت نشده است'}</span>
               </div>
               <div className="il-topbar-avatar">
                 {user?.avatar_url ? <img src={user.avatar_url} alt="" /> : <span>{(user?.name || 'م').trim().charAt(0)}</span>}

@@ -14,6 +14,7 @@ import {
   Filter,
   GraduationCap,
   LayoutDashboard,
+  KeyRound,
   LogOut,
   Menu,
   Plus,
@@ -85,7 +86,7 @@ function initialUserForm(user = null) {
   };
 }
 
-export default function AdminDashboard({ user, theme, onThemeChange, onLogout, onChangeRole }) {
+export default function AdminDashboard({ user, theme, onThemeChange, onLogout, onChangeRole, onChangePassword }) {
   const [activePage, setActivePage] = useState('overview');
   const [mobileNav, setMobileNav] = useState(false);
   const [overview, setOverview] = useState(null);
@@ -493,6 +494,7 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
         </nav>
         <div className="admin-sidebar-bottom">
           {onChangeRole && <button type="button" onClick={onChangeRole}><Users size={17} /> تغییر پنل کاربری</button>}
+          <button type="button" onClick={onChangePassword}><KeyRound size={17} /> تغییر رمز عبور</button>
           <button type="button" className="admin-logout" onClick={onLogout}><LogOut size={18} /> خروج از سامانه</button>
         </div>
       </aside>

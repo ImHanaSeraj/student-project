@@ -10,6 +10,7 @@ import {
   Clock3,
   FileText,
   Home,
+  KeyRound,
   Leaf,
   LogOut,
   Megaphone,
@@ -105,6 +106,7 @@ export default function SupervisorDashboard({
   onThemeChange,
   onLogout,
   onChangeRole,
+  onChangePassword,
 }) {
   const [proposals, setProposals] = useState([]);
   const [students, setStudents] = useState([]);
@@ -434,6 +436,7 @@ export default function SupervisorDashboard({
         </nav>
         <div className="supx-sidebar-bottom">
           <span>سامانه مدیریت پروپوزال</span>
+          <button type="button" className="supx-sidebar-logout" onClick={onChangePassword}><KeyRound size={18} /> تغییر رمز عبور</button>
           <button type="button" className="supx-sidebar-logout" onClick={onLogout}><LogOut size={19} /> خروج از حساب کاربری</button>
         </div>
       </aside>
