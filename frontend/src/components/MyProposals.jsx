@@ -25,9 +25,14 @@ import {
   getProposals,
   getProposal,
   deleteProposal,
+  getStudentProposalFiles,
+  uploadStudentProposalFile,
+  downloadStudentProposalFile,
+  viewStudentProposalFile,
 } from '../services/api.js';
 
 import '../styles/my-proposals.css';
+import '../styles/student-proposal-files.css';
 import SkeletonCards from './SkeletonCards.jsx';
 
 const statusLabels = {
@@ -66,6 +71,8 @@ export default function MyProposals({ onCreateNew }) {
   const [error, setError] = useState('');
   const [deleteError, setDeleteError] = useState('');
   const [deletingProposalId, setDeletingProposalId] = useState(null);
+  const [fileBusy, setFileBusy] = useState(false);
+  const [fileError, setFileError] = useState('');
 
   const [selectedProposal, setSelectedProposal] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -171,13 +178,16 @@ export default function MyProposals({ onCreateNew }) {
       setDetailError('');
       setDetailLoading(true);
 
-      const response = await getProposal(proposalId);
+      const [response, fileResponse] = await Promise.all([
+        getProposal(proposalId),
+        getStudentProposalFiles(proposalId),
+      ]);
 
       if (!response?.proposal) {
         throw new Error('اطلاعات پروپوزال دریافت نشد.');
       }
 
-      setSelectedProposal(response.proposal);
+      setSelectedProposal({ ...response.proposal, files: fileResponse.files || [] });
     } catch (err) {
       setDetailError(
         err.message || 'دریافت جزئیات پروپوزال با مشکل مواجه شد.'
@@ -191,6 +201,25 @@ export default function MyProposals({ onCreateNew }) {
   const closeDetails = () => {
     setSelectedProposal(null);
     setDetailError('');
+    setFileError('');
+  };
+
+  const uploadProposalAttachment = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || !selectedProposal) return;
+
+    setFileBusy(true);
+    setFileError('');
+    try {
+      await uploadStudentProposalFile(selectedProposal.id, file);
+      const response = await getStudentProposalFiles(selectedProposal.id);
+      setSelectedProposal((current) => current ? { ...current, files: response.files || [] } : current);
+    } catch (uploadError) {
+      setFileError(uploadError.message || 'بارگذاری فایل انجام نشد.');
+    } finally {
+      setFileBusy(false);
+    }
   };
 
   // مرتب‌سازی تاریخچه بررسی‌ها
@@ -315,6 +344,9 @@ export default function MyProposals({ onCreateNew }) {
     const departmentApprovals = approvals.filter(
       (item) => item.stage === 'department_head'
     );
+    const latestRevisionRequest = [...approvals]
+      .reverse()
+      .find((item) => item.decision === 'revision_requested');
 
     return (
       <section className="proposal-history-section">
@@ -322,6 +354,14 @@ export default function MyProposals({ onCreateNew }) {
           <History size={21} />
           <h3>تاریخچه بررسی و پیگیری</h3>
         </div>
+
+        {proposal.status === 'revision_requested' && latestRevisionRequest && (
+          <div className="my-proposal-revision-notice" role="status">
+            <strong>درخواست اصلاح فعال — {stageLabels[latestRevisionRequest.stage] || 'مرحله بررسی'}</strong>
+            <span>تاریخ: {formatDateTime(latestRevisionRequest.reviewed_at)}</span>
+            <p>{latestRevisionRequest.comments || 'توضیحی برای اصلاح ثبت نشده است.'}</p>
+          </div>
+        )}
 
         {/* ثبت اولیه پروپوزال */}
         <div className="proposal-submitted-event">
@@ -727,6 +767,33 @@ export default function MyProposals({ onCreateNew }) {
                   .join('، ') || 'ثبت نشده'}
               </p>
             </div>
+
+            <section className="my-proposal-detail" aria-labelledby="proposal-files-heading">
+              <strong id="proposal-files-heading">فایل‌های پروپوزال</strong>
+              <p>فایل‌های PDF، Word، ODT، RTF یا تصویر؛ حداکثر ۲۰ مگابایت برای هر فایل.</p>
+              <label>
+                افزودن فایل
+                <input
+                  type="file"
+                  accept=".pdf,.doc,.docx,.odt,.rtf,.jpg,.jpeg,.png"
+                  disabled={fileBusy}
+                  onChange={uploadProposalAttachment}
+                />
+              </label>
+              {fileBusy && <p role="status">در حال بارگذاری فایل...</p>}
+              {fileError && <p role="alert">{fileError}</p>}
+              {selectedProposal.files?.length ? (
+                <ul>
+                  {selectedProposal.files.map((file) => (
+                    <li key={file.id}>
+                      {file.original_name} ({Math.ceil((file.file_size || 0) / 1024)} کیلوبایت){' '}
+                      <button type="button" onClick={() => viewStudentProposalFile(selectedProposal.id, file.id).catch((err) => setFileError(err.message))}>مشاهده</button>{' '}
+                      <button type="button" onClick={() => downloadStudentProposalFile(selectedProposal.id, file.id, file.original_name).catch((err) => setFileError(err.message))}>دانلود</button>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p>هنوز فایلی بارگذاری نشده است.</p>}
+            </section>
 
             {/* تاریخچه بررسی‌ها */}
             {renderWorkflowHistory(selectedProposal)}

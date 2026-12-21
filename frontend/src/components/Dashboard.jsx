@@ -252,6 +252,7 @@ function StudentDashboard({
   const [menuOpen, setMenuOpen] = useState(false);
   const [noticeOpen, setNoticeOpen] = useState(false);
   const [proposalSuccess, setProposalSuccess] = useState(false);
+  const [proposalSuccessMessage, setProposalSuccessMessage] = useState('پروپوزال با موفقیت ارسال شد.');
 
   useEffect(() => {
     if (!proposalSuccess) return undefined;
@@ -281,7 +282,10 @@ function StudentDashboard({
   const openProfile = () => navigateTo('پروفایل');
   const openProposals = () => navigateTo('پروپوزال‌های من');
   const openNewProposal = () => navigateTo('ثبت پروپوزال');
-  const handleProposalSuccess = () => {
+  const handleProposalSuccess = (_proposal, attachmentWarning = '') => {
+    setProposalSuccessMessage(attachmentWarning
+      ? `${attachmentWarning} فایل را می‌توانید از جزئیات پروپوزال دوباره بارگذاری کنید.`
+      : 'پروپوزال با موفقیت ارسال شد.');
     setProposalSuccess(true);
     openProposals();
   };
@@ -442,7 +446,7 @@ function StudentDashboard({
 
   return (
     <div className={`dashboard-shell ${active === 'ثبت پروپوزال' ? 'proposal-active' : ''}`} dir="rtl">
-      {proposalSuccess && <div className="success-feedback-toast" role="status" aria-live="polite"><SuccessMark /><span>پروپوزال با موفقیت ارسال شد.</span><button type="button" className="success-feedback-dismiss" onClick={() => setProposalSuccess(false)} aria-label="بستن پیام موفقیت"><X size={16} /></button></div>}
+      {proposalSuccess && <div className="success-feedback-toast" role="status" aria-live="polite"><SuccessMark /><span>{proposalSuccessMessage}</span><button type="button" className="success-feedback-dismiss" onClick={() => setProposalSuccess(false)} aria-label="بستن پیام موفقیت"><X size={16} /></button></div>}
       {menuOpen && <button className="dash-sidebar-overlay" type="button" aria-label="بستن منو" onClick={() => setMenuOpen(false)} />}
       <aside className={`dash-sidebar ${menuOpen ? 'show' : ''}`}>
         <div className="dash-brand">

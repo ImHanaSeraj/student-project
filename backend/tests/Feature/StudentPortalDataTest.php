@@ -1,0 +1,258 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AcademicGroup;
+use App\Models\Proposal;
+use App\Models\ProposalApproval;
+use App\Models\StudentProfile;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+class StudentPortalDataTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_profile_get_put_persists_every_field_and_keeps_the_canonical_group(): void
+    {
+        $group = $this->group();
+        $student = $this->user('portal.profile@example.test', ['student']);
+        Sanctum::actingAs($student);
+
+        $payload = [
+            'student_id' => 'ST-2030',
+            'academic_group' => $group->name,
+            'semester_of_entry' => '1403-1',
+            'field_of_study' => 'مهندسی نرم‌افزار',
+            'specialization' => 'هوش مصنوعی',
+            'degree_level' => 'bachelor',
+            'education_system' => 'day',
+            'admission_year' => 1403,
+            'completed_credits' => 72,
+            'postal_address' => 'تهران، خیابان نمونه',
+            'landline' => '02112345678',
+            'mobile' => '09121234567',
+        ];
+
+        $this->putJson('/api/student-profile', $payload)
+            ->assertOk()
+            ->assertJsonPath('profile.academic_group', 'مهندسی حرفه ای نرم افزار')
+            ->assertJsonPath('profile.academic_group_id', $group->id)
+            ->assertJsonPath('profile.student_id', 'ST-2030');
+
+        $this->getJson('/api/student-profile')
+            ->assertOk()
+            ->assertJsonPath('profile.student_id', 'ST-2030')
+            ->assertJsonPath('profile.semester_of_entry', '1403-1')
+            ->assertJsonPath('profile.field_of_study', 'مهندسی نرم‌افزار')
+            ->assertJsonPath('profile.specialization', 'هوش مصنوعی')
+            ->assertJsonPath('profile.degree_level', 'bachelor')
+            ->assertJsonPath('profile.education_system', 'day')
+            ->assertJsonPath('profile.admission_year', 1403)
+            ->assertJsonPath('profile.completed_credits', 72)
+            ->assertJsonPath('profile.postal_address', 'تهران، خیابان نمونه')
+            ->assertJsonPath('profile.landline', '02112345678')
+            ->assertJsonPath('profile.mobile', '09121234567');
+
+        $this->assertDatabaseHas('student_profiles', [
+            'user_id' => $student->id,
+            'student_id' => 'ST-2030',
+            'academic_group' => 'مهندسی حرفه ای نرم افزار',
+            'academic_group_id' => $group->id,
+            'completed_credits' => 72,
+        ]);
+        $this->assertSame(['student'], $student->fresh()->roleNames());
+    }
+
+    public function test_profile_survives_logout_and_a_new_login_session(): void
+    {
+        $group = $this->group();
+        $student = $this->user('portal.profile-session@example.test', ['student']);
+        $password = 'Portal-Test-Password-91!';
+
+        $login = $this->postJson('/api/login', ['email' => $student->email, 'password' => $password])
+            ->assertOk();
+        $firstToken = $login->json('token');
+        $this->withToken($firstToken)->putJson('/api/student-profile', [
+            'academic_group' => $group->name,
+            'student_id' => 'SESSION-1',
+            'mobile' => '09120000000',
+        ])->assertOk();
+        $this->withToken($firstToken)->postJson('/api/logout')->assertOk();
+
+        $secondToken = $this->postJson('/api/login', ['email' => $student->email, 'password' => $password])
+            ->assertOk()
+            ->json('token');
+        $this->withToken($secondToken)->getJson('/api/student-profile')
+            ->assertOk()
+            ->assertJsonPath('profile.student_id', 'SESSION-1')
+            ->assertJsonPath('profile.mobile', '09120000000');
+    }
+
+    public function test_profile_rejects_phone_lengths_that_cannot_fit_the_existing_sqlite_columns(): void
+    {
+        $student = $this->user('portal.profile-validation@example.test', ['student']);
+        Sanctum::actingAs($student);
+
+        $this->putJson('/api/student-profile', [
+            'academic_group' => $this->group()->name,
+            'mobile' => str_repeat('1', 21),
+        ])->assertUnprocessable()->assertJsonValidationErrors('mobile');
+    }
+
+    public function test_student_can_only_read_and_update_their_own_profile(): void
+    {
+        $group = $this->group();
+        $owner = $this->user('portal.profile-owner@example.test', ['student']);
+        $other = $this->user('portal.profile-other@example.test', ['student']);
+        StudentProfile::create([
+            'user_id' => $owner->id,
+            'academic_group' => $group->name,
+            'academic_group_id' => $group->id,
+            'student_id' => 'OWNER-1',
+        ]);
+        Sanctum::actingAs($other);
+
+        $this->getJson('/api/student-profile')->assertOk()->assertJsonPath('profile.student_id', null);
+        $this->putJson('/api/student-profile', [
+            'academic_group' => $group->name,
+            'student_id' => 'OTHER-1',
+        ])->assertOk();
+
+        $this->assertDatabaseHas('student_profiles', ['user_id' => $owner->id, 'student_id' => 'OWNER-1']);
+        $this->assertDatabaseHas('student_profiles', ['user_id' => $other->id, 'student_id' => 'OTHER-1']);
+    }
+
+    public function test_student_proposal_list_details_and_review_history_are_owner_scoped(): void
+    {
+        $student = $this->user('portal.proposal-owner@example.test', ['student']);
+        $other = $this->user('portal.proposal-other@example.test', ['student']);
+        $reviewer = $this->user('portal.proposal-reviewer@example.test', ['supervisor']);
+        $proposal = $this->proposal($student, 'revision_requested');
+        ProposalApproval::create([
+            'proposal_id' => $proposal->id,
+            'reviewer_id' => $reviewer->id,
+            'stage' => 'supervisor',
+            'decision' => 'revision_requested',
+            'comments' => 'شرح روش اجرا را دقیق‌تر کنید.',
+            'reviewed_at' => now()->subDay(),
+        ]);
+        // A second review at the same stage must remain in the audit history.
+        ProposalApproval::create([
+            'proposal_id' => $proposal->id,
+            'reviewer_id' => $reviewer->id,
+            'stage' => 'supervisor',
+            'decision' => 'approved',
+            'comments' => 'اصلاح انجام شد و پذیرفته شد.',
+            'reviewed_at' => now(),
+        ]);
+
+        Sanctum::actingAs($student);
+        $this->getJson('/api/proposals')
+            ->assertOk()
+            ->assertJsonFragment(['id' => $proposal->id, 'status' => 'revision_requested']);
+        $this->getJson('/api/proposals/'.$proposal->id)
+            ->assertOk()
+            ->assertJsonPath('proposal.approvals.0.comments', 'شرح روش اجرا را دقیق‌تر کنید.')
+            ->assertJsonFragment(['decision' => 'revision_requested'])
+            ->assertJsonFragment(['decision' => 'approved']);
+
+        Sanctum::actingAs($other);
+        $this->getJson('/api/proposals')->assertOk()->assertJsonPath('proposals', []);
+        $this->getJson('/api/proposals/'.$proposal->id)->assertNotFound();
+    }
+
+    public function test_student_uploads_and_downloads_only_files_attached_to_their_proposals(): void
+    {
+        Storage::fake('local');
+        $owner = $this->user('portal.file-owner@example.test', ['student']);
+        $other = $this->user('portal.file-other@example.test', ['student']);
+        $proposal = $this->proposal($owner, 'supervisor_review');
+        $otherProposal = $this->proposal($other, 'supervisor_review');
+
+        Sanctum::actingAs($owner);
+        $response = $this->post('/api/proposals/'.$proposal->id.'/files', [
+            'file' => UploadedFile::fake()->create('proposal.pdf', 30, 'application/pdf'),
+            'file_type' => 'attachment',
+        ], ['Accept' => 'application/json'])->assertCreated();
+        $fileId = $response->json('file.id');
+        $this->assertDatabaseHas('proposal_files', [
+            'id' => $fileId,
+            'proposal_id' => $proposal->id,
+            'uploaded_by' => $owner->id,
+            'original_name' => 'proposal.pdf',
+        ]);
+        $this->getJson('/api/proposals/'.$proposal->id.'/files')
+            ->assertOk()
+            ->assertJsonFragment(['id' => $fileId, 'original_name' => 'proposal.pdf'])
+            ->assertJsonMissingPath('files.0.file_path');
+        $this->get('/api/proposals/'.$proposal->id.'/files/'.$fileId.'/download')
+            ->assertOk()
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->get('/api/proposals/'.$proposal->id.'/files/'.$fileId.'/view')
+            ->assertOk()
+            ->assertHeader('Content-Disposition', 'inline; filename="proposal.pdf"; filename*=UTF-8\'\'proposal.pdf');
+
+        Sanctum::actingAs($other);
+        $this->getJson('/api/proposals/'.$proposal->id.'/files')->assertNotFound();
+        $this->get('/api/proposals/'.$proposal->id.'/files/'.$fileId.'/download')->assertNotFound();
+        $this->post('/api/proposals/'.$proposal->id.'/files', [
+            'file' => UploadedFile::fake()->create('intrusion.pdf', 10, 'application/pdf'),
+        ], ['Accept' => 'application/json'])->assertNotFound();
+        $this->getJson('/api/proposals/'.$otherProposal->id.'/files')->assertOk()->assertJsonPath('files', []);
+    }
+
+    public function test_student_upload_rejects_unsupported_extensions_and_oversized_files(): void
+    {
+        Storage::fake('local');
+        $student = $this->user('portal.file-validation@example.test', ['student']);
+        $proposal = $this->proposal($student, 'draft');
+        Sanctum::actingAs($student);
+
+        $this->postJson('/api/proposals/'.$proposal->id.'/files', [
+            'file' => UploadedFile::fake()->create('malware.exe', 10, 'application/octet-stream'),
+        ])->assertUnprocessable()->assertJsonValidationErrors('file');
+        $this->postJson('/api/proposals/'.$proposal->id.'/files', [
+            'file' => UploadedFile::fake()->create('too-large.pdf', 20481, 'application/pdf'),
+        ])->assertUnprocessable()->assertJsonValidationErrors('file');
+        $this->assertDatabaseCount('proposal_files', 0);
+    }
+
+    private function group(): AcademicGroup
+    {
+        return AcademicGroup::query()->firstOrCreate(
+            ['name' => 'مهندسی حرفه ای نرم افزار'],
+            ['is_active' => true],
+        );
+    }
+
+    private function user(string $email, array $roles): User
+    {
+        return User::create([
+            'name' => 'Portal Test Account',
+            'email' => $email,
+            'password' => Hash::make('Portal-Test-Password-91!'),
+            'role' => $roles[0],
+            'roles' => $roles,
+            'is_active' => true,
+        ]);
+    }
+
+    private function proposal(User $student, string $status): Proposal
+    {
+        return Proposal::create([
+            'student_id' => $student->id,
+            'title' => 'Student portal test proposal',
+            'project_description' => 'A proposal created for feature testing.',
+            'methodology' => 'Feature test methodology',
+            'status' => $status,
+            'revision_stage' => $status === 'revision_requested' ? 'supervisor' : null,
+            'submitted_at' => now(),
+        ]);
+    }
+}

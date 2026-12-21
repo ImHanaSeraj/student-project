@@ -5,6 +5,7 @@ use Illuminate\Support\Facades\Route;
 
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\StudentProfileController;
+use App\Http\Controllers\Api\StudentProposalFileController;
 use App\Http\Controllers\Api\ProposalController;
 use App\Http\Controllers\Api\ProposalReviewController;
 use App\Http\Controllers\Api\AcademicStaffController;
@@ -61,6 +62,10 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
 
     // Edit and resubmit a returned proposal
     Route::put('/proposals/{id}', [ProposalController::class, 'update']);
+    Route::get('/proposals/{proposalId}/files', [StudentProposalFileController::class, 'metadata']);
+    Route::post('/proposals/{proposalId}/files', [StudentProposalFileController::class, 'store']);
+    Route::get('/proposals/{proposalId}/files/{fileId}/view', [StudentProposalFileController::class, 'view']);
+    Route::get('/proposals/{proposalId}/files/{fileId}/download', [StudentProposalFileController::class, 'download']);
 
     // Available Supervisors for Students
     Route::get(

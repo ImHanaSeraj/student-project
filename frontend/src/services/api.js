@@ -229,6 +229,56 @@ export async function deleteProposal(id) {
   });
 }
 
+export async function getStudentProposalFiles(proposalId) {
+  return request(`/proposals/${encodeURIComponent(proposalId)}/files`, {
+    method: 'GET',
+    cache: 'no-store',
+  });
+}
+
+export async function uploadStudentProposalFile(proposalId, file) {
+  const body = new FormData();
+  body.append('file', file);
+  body.append('file_type', 'attachment');
+
+  return request(`/proposals/${encodeURIComponent(proposalId)}/files`, {
+    method: 'POST',
+    body,
+  });
+}
+
+export async function downloadStudentProposalFile(proposalId, fileId, filename) {
+  return downloadAuthenticatedFile(
+    `/proposals/${encodeURIComponent(proposalId)}/files/${encodeURIComponent(fileId)}/download`,
+    filename,
+  );
+}
+
+export async function viewStudentProposalFile(proposalId, fileId) {
+  const token = localStorage.getItem('student_project_token');
+  const response = await fetch(`${API_BASE_URL}/proposals/${encodeURIComponent(proposalId)}/files/${encodeURIComponent(fileId)}/view`, {
+    headers: { Accept: 'application/octet-stream, application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+  });
+  if (!response.ok) {
+    let data = {};
+    try { data = await response.json(); } catch { /* use fallback below */ }
+    if (response.status === 401 || data.code === 'account_inactive') clearStoredAuth();
+    throw new Error(data.message || 'نمایش فایل انجام نشد.');
+  }
+  const url = URL.createObjectURL(await response.blob());
+  const opened = window.open(url, '_blank', 'noopener,noreferrer');
+  if (!opened) {
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.target = '_blank';
+    anchor.rel = 'noopener noreferrer';
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+  }
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
 async function downloadAuthenticatedFile(endpoint, filename) {
   const token = localStorage.getItem('student_project_token');
   let response;

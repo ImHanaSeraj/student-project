@@ -93,10 +93,15 @@ export default function StudentProfile() {
       };
       const result = await updateStudentProfile(data);
 
-      setForm((previous) => ({
-        ...previous,
-        ...result.profile,
-      }));
+      const savedProfile = result.profile || {};
+      setForm(Object.fromEntries(
+        Object.keys(initialForm).map((key) => [
+          key,
+          key === 'academic_group'
+            ? academicGroupName(savedProfile[key])
+            : savedProfile[key] ?? '',
+        ])
+      ));
 
       setMessage(result.message || 'اطلاعات با موفقیت ذخیره شد.');
     } catch (err) {
@@ -121,10 +126,10 @@ export default function StudentProfile() {
     { name: 'semester_of_entry', label: 'نیمسال ورود' },
     { name: 'field_of_study', label: 'رشته تحصیلی' },
     { name: 'specialization', label: 'گرایش' },
-    { name: 'admission_year', label: 'سال ورود', type: 'number' },
-    { name: 'completed_credits', label: 'تعداد واحدهای گذرانده', type: 'number' },
-    { name: 'mobile', label: 'شماره تلفن همراه', type: 'tel' },
-    { name: 'landline', label: 'شماره تلفن ثابت', type: 'tel' },
+    { name: 'admission_year', label: 'سال ورود', type: 'number', min: 1300, max: 1500 },
+    { name: 'completed_credits', label: 'تعداد واحدهای گذرانده', type: 'number', min: 0, max: 300 },
+    { name: 'mobile', label: 'شماره تلفن همراه', type: 'tel', maxLength: 20 },
+    { name: 'landline', label: 'شماره تلفن ثابت', type: 'tel', maxLength: 20 },
   ];
 
   return (
@@ -155,7 +160,9 @@ export default function StudentProfile() {
                 type={field.type || 'text'}
                 value={form[field.name]}
                 onChange={handleChange}
-                min={field.type === 'number' ? 0 : undefined}
+                min={field.min}
+                max={field.max}
+                maxLength={field.maxLength}
               />
             </label>
           ))}

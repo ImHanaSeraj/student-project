@@ -27,6 +27,7 @@ import {
 import {
   createProposal,
   getAvailableSupervisors,
+  uploadStudentProposalFile,
 } from '../services/api.js';
 
 import PersianDatePicker from './PersianDatePicker.jsx';
@@ -59,6 +60,7 @@ function ProposalForm({ onSuccess, onBack }) {
   const [form, setForm] = useState(initialForm);
   const [academicField, setAcademicField] = useState('');
   const [keywords, setKeywords] = useState(['', '', '']);
+  const [attachments, setAttachments] = useState([]);
 
   const [supervisors, setSupervisors] = useState([]);
   const [supervisorId, setSupervisorId] = useState('');
@@ -272,9 +274,20 @@ function ProposalForm({ onSuccess, onBack }) {
         keywords: cleanKeywords,
       });
 
-      setSuccess(result.message || 'پروپوزال با موفقیت ثبت شد.');
+      let attachmentWarning = '';
+      for (const file of attachments) {
+        try {
+          await uploadStudentProposalFile(result.proposal.id, file);
+        } catch (uploadError) {
+          attachmentWarning = `پروپوزال ثبت شد، اما بارگذاری «${file.name}» انجام نشد: ${uploadError.message}`;
+          break;
+        }
+      }
+
+      setSuccess(attachmentWarning || result.message || 'پروپوزال با موفقیت ثبت شد.');
 
       setForm(initialForm);
+      setAttachments([]);
       setKeywords(['', '', '']);
       setAcademicField('');
       setSupervisorId('');
@@ -283,7 +296,7 @@ function ProposalForm({ onSuccess, onBack }) {
       setActiveStep(0);
 
       if (onSuccess) {
-        onSuccess(result.proposal);
+        onSuccess(result.proposal, attachmentWarning);
       }
     } catch (requestError) {
       const validationMessages = requestError.errors
@@ -792,6 +805,37 @@ function ProposalForm({ onSuccess, onBack }) {
                   <CheckCircle2 size={15} />
                   استاد راهنمای شما انتخاب شده است.
                 </small>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* فایل‌های مستندات */}
+        <section className="proposal-card">
+          <div className="proposal-card-heading">
+            <div className="proposal-card-heading-icon"><FileText size={21} /></div>
+            <div>
+              <h2>پیوست‌های پروپوزال</h2>
+              <p>فایل‌های PDF، Word، ODT، RTF یا تصویر؛ حداکثر ۲۰ مگابایت برای هر فایل.</p>
+            </div>
+            <span className="proposal-section-number">۰۶</span>
+          </div>
+          <div className="proposal-fields-grid">
+            <div className="proposal-field proposal-field-full">
+              <label htmlFor="proposal-attachments">انتخاب فایل</label>
+              <input
+                id="proposal-attachments"
+                type="file"
+                accept=".pdf,.doc,.docx,.odt,.rtf,.jpg,.jpeg,.png"
+                multiple
+                onChange={(event) => setAttachments((previous) => [...previous, ...Array.from(event.target.files || [])])}
+              />
+              {attachments.length > 0 && (
+                <ul aria-label="فایل‌های انتخاب‌شده">
+                  {attachments.map((file, index) => (
+                    <li key={`${file.name}-${file.size}-${index}`}>{file.name} ({Math.ceil(file.size / 1024)} کیلوبایت)</li>
+                  ))}
+                </ul>
               )}
             </div>
           </div>

@@ -81,8 +81,8 @@ class StudentProfileController extends Controller
             'admission_year' => ['nullable', 'integer', 'min:1300', 'max:1500'],
             'completed_credits' => ['nullable', 'integer', 'min:0', 'max:300'],
             'postal_address' => ['nullable', 'string', 'max:2000'],
-            'landline' => ['nullable', 'string', 'max:30'],
-            'mobile' => ['nullable', 'string', 'max:30'],
+            'landline' => ['nullable', 'string', 'max:20'],
+            'mobile' => ['nullable', 'string', 'max:20'],
         ]);
 
         $profile = DB::transaction(function () use ($user, $validated) {
