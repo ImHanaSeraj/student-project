@@ -100,11 +100,7 @@ class AuthController extends Controller
             ]);
         }
 
-        Auth::login($user);
-
         if (!$user->is_active) {
-            Auth::logout();
-
             return response()->json([
                 'success' => false,
                 'message' => 'Your account is inactive.',
