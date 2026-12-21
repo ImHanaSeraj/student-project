@@ -307,10 +307,18 @@ class AuthController extends Controller
      */
     public function user(Request $request)
     {
+        $user = $request->user()?->fresh();
+        if (!$user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'نشست معتبر نیست. دوباره وارد شوید.',
+            ], 401);
+        }
+
         return response()->json([
             'success' => true,
-            'user' => $this->formatUser($request->user()),
-        ]);
+            'user' => $this->formatUser($user),
+        ])->header('Cache-Control', 'no-store, private');
     }
 
     /**

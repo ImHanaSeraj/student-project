@@ -20,14 +20,13 @@ class AuthLifecycleTest extends TestCase
         $issuedToken = $user->createToken('logout-test');
         $plainTextToken = $issuedToken->plainTextToken;
 
-        $this->withToken($plainTextToken)->getJson('/api/user')->assertOk();
-        $this->withToken($plainTextToken)
-            ->postJson('/api/logout')
+        $this->getAuthenticatedJson($plainTextToken, '/api/user')->assertOk();
+        $this->postAuthenticatedJson($plainTextToken, '/api/logout')
             ->assertOk()
             ->assertJsonPath('success', true);
 
         $this->assertDatabaseMissing('personal_access_tokens', ['id' => $issuedToken->accessToken->id]);
-        $this->withToken($plainTextToken)->getJson('/api/user')->assertUnauthorized();
+        $this->getAuthenticatedJson($plainTextToken, '/api/user')->assertUnauthorized();
     }
 
     public function test_inactive_account_cannot_start_a_new_authenticated_session(): void
@@ -47,12 +46,10 @@ class AuthLifecycleTest extends TestCase
         $user = $this->makeUser(['is_active' => false]);
         $issuedToken = $user->createToken('inactive-logout-test');
 
-        $this->withToken($issuedToken->plainTextToken)
-            ->getJson('/api/user')
+        $this->getAuthenticatedJson($issuedToken->plainTextToken, '/api/user')
             ->assertForbidden()
             ->assertJsonPath('code', 'account_inactive');
-        $this->withToken($issuedToken->plainTextToken)
-            ->postJson('/api/logout')
+        $this->postAuthenticatedJson($issuedToken->plainTextToken, '/api/logout')
             ->assertOk();
 
         $this->assertDatabaseMissing('personal_access_tokens', ['id' => $issuedToken->accessToken->id]);
@@ -60,17 +57,17 @@ class AuthLifecycleTest extends TestCase
 
     public function test_invalid_and_expired_sanctum_tokens_are_rejected(): void
     {
-        $this->withToken('not-a-real-sanctum-token')->getJson('/api/user')->assertUnauthorized();
+        $this->getAuthenticatedJson('not-a-real-sanctum-token', '/api/user')->assertUnauthorized();
 
         $user = $this->makeUser();
         $expired = $user->createToken('expired-test', ['*'], now()->subMinute());
-        $this->withToken($expired->plainTextToken)->getJson('/api/user')->assertUnauthorized();
+        $this->getAuthenticatedJson($expired->plainTextToken, '/api/user')->assertUnauthorized();
 
         $aged = $user->createToken('aged-test');
         DB::table('personal_access_tokens')
             ->where('id', $aged->accessToken->id)
             ->update(['created_at' => now()->subDays(8), 'expires_at' => null]);
-        $this->withToken($aged->plainTextToken)->getJson('/api/user')->assertUnauthorized();
+        $this->getAuthenticatedJson($aged->plainTextToken, '/api/user')->assertUnauthorized();
     }
 
     public function test_current_user_endpoint_returns_fresh_multi_role_account_data(): void
@@ -81,22 +78,22 @@ class AuthLifecycleTest extends TestCase
         ]);
         $token = $user->createToken('user-endpoint-test')->plainTextToken;
 
-        $this->withToken($token)->getJson('/api/user')
+        $this->getAuthenticatedJson($token, '/api/user')
             ->assertOk()
             ->assertJsonPath('user.name', 'Original Name')
             ->assertJsonPath('user.email', 'auth-test@example.test')
             ->assertJsonPath('user.role', 'student')
             ->assertJsonPath('user.roles', ['student', 'supervisor'])
             ->assertJsonPath('user.is_active', true);
-        $this->withToken($token)->getJson('/api/supervisor/proposals')->assertOk();
+        $this->getAuthenticatedJson($token, '/api/supervisor/proposals')->assertOk();
 
         $user->update(['name' => 'Updated Account Name', 'roles' => ['admin', 'department_head']]);
 
-        $this->withToken($token)->getJson('/api/user')
+        $this->getAuthenticatedJson($token, '/api/user')
             ->assertOk()
             ->assertJsonPath('user.name', 'Updated Account Name')
             ->assertJsonPath('user.roles', ['admin', 'department_head']);
-        $this->withToken($token)->getJson('/api/supervisor/proposals')->assertForbidden();
+        $this->getAuthenticatedJson($token, '/api/supervisor/proposals')->assertForbidden();
     }
 
     public function test_changing_password_requires_current_password_and_revokes_all_tokens(): void
@@ -105,37 +102,34 @@ class AuthLifecycleTest extends TestCase
         $currentToken = $user->createToken('password-change-current');
         $otherToken = $user->createToken('password-change-other');
 
-        $this->withToken($currentToken->plainTextToken)
-            ->putJson('/api/change-password', [
-                'current_password' => 'Old-Secure-Password-41!',
-                'password' => 'weak',
-                'password_confirmation' => 'different',
-            ])
+        $this->putAuthenticatedJson($currentToken->plainTextToken, '/api/change-password', [
+            'current_password' => 'Old-Secure-Password-41!',
+            'password' => 'weak',
+            'password_confirmation' => 'different',
+        ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('password');
 
-        $this->withToken($currentToken->plainTextToken)
-            ->putJson('/api/change-password', [
-                'current_password' => 'not-the-current-password',
-                'password' => 'New-Secure-Password-72!',
-                'password_confirmation' => 'New-Secure-Password-72!',
-            ])
+        $this->putAuthenticatedJson($currentToken->plainTextToken, '/api/change-password', [
+            'current_password' => 'not-the-current-password',
+            'password' => 'New-Secure-Password-72!',
+            'password_confirmation' => 'New-Secure-Password-72!',
+        ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('current_password');
 
-        $this->withToken($currentToken->plainTextToken)
-            ->putJson('/api/change-password', [
-                'current_password' => 'Old-Secure-Password-41!',
-                'password' => 'New-Secure-Password-72!',
-                'password_confirmation' => 'New-Secure-Password-72!',
-            ])
+        $this->putAuthenticatedJson($currentToken->plainTextToken, '/api/change-password', [
+            'current_password' => 'Old-Secure-Password-41!',
+            'password' => 'New-Secure-Password-72!',
+            'password_confirmation' => 'New-Secure-Password-72!',
+        ])
             ->assertOk()
             ->assertJsonPath('reauthenticate', true);
 
         $this->assertDatabaseMissing('personal_access_tokens', ['id' => $currentToken->accessToken->id]);
         $this->assertDatabaseMissing('personal_access_tokens', ['id' => $otherToken->accessToken->id]);
         $this->assertTrue(Hash::check('New-Secure-Password-72!', $user->fresh()->password));
-        $this->withToken($currentToken->plainTextToken)->getJson('/api/user')->assertUnauthorized();
+        $this->getAuthenticatedJson($currentToken->plainTextToken, '/api/user')->assertUnauthorized();
 
         $this->postJson('/api/login', [
             'email' => $user->email,
@@ -176,7 +170,7 @@ class AuthLifecycleTest extends TestCase
 
         $this->assertDatabaseMissing('personal_access_tokens', ['id' => $oldToken->accessToken->id]);
         $this->assertTrue(Hash::check('Reset-Secure-Password-83!', $user->fresh()->password));
-        $this->withToken($oldToken->plainTextToken)->getJson('/api/user')->assertUnauthorized();
+        $this->getAuthenticatedJson($oldToken->plainTextToken, '/api/user')->assertUnauthorized();
         $this->postJson('/api/login', [
             'email' => $user->email,
             'password' => 'Reset-Secure-Password-83!',
@@ -218,6 +212,37 @@ class AuthLifecycleTest extends TestCase
         ])->assertUnprocessable();
 
         $this->assertTrue(Hash::check('Initial-Secure-Password-31!', $user->fresh()->password));
+    }
+
+    /**
+     * A Laravel feature test reuses one application container for many HTTP calls.
+     * Flush auth guards before each authenticated call to model a new HTTP request,
+     * where Sanctum must resolve the token and user again from persistent storage.
+     */
+    private function forgetAuthGuards(): void
+    {
+        $this->app['auth']->forgetGuards();
+    }
+
+    private function getAuthenticatedJson(string $token, string $uri)
+    {
+        $this->forgetAuthGuards();
+
+        return $this->withToken($token)->getJson($uri);
+    }
+
+    private function postAuthenticatedJson(string $token, string $uri, array $data = [])
+    {
+        $this->forgetAuthGuards();
+
+        return $this->withToken($token)->postJson($uri, $data);
+    }
+
+    private function putAuthenticatedJson(string $token, string $uri, array $data)
+    {
+        $this->forgetAuthGuards();
+
+        return $this->withToken($token)->putJson($uri, $data);
     }
 
     private function makeUser(array $overrides = []): User
