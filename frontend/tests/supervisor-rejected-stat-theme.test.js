@@ -18,10 +18,11 @@ test('supervisor final-rejection stat has a dedicated light palette and preserve
   assert.match(css, /:root\[data-theme='light'\] \.supx-shell \.supx-stat-red::after/);
 });
 
-test('supervisor final-rejection stat uses a legible, semantically red palette in dark mode', () => {
-  assert.match(css, /\.supx-dark \.supx-stat-red\s*\{\s*border-color:\s*#842b2b;\s*background:\s*#482b2b/);
-  assert.match(css, /\.supx-dark \.supx-stat-red > strong, \.supx-dark \.supx-stat-red \.supx-stat-label\s*\{\s*color:\s*#ffdede/);
-  assert.match(css, /\.supx-dark \.supx-stat-red \.supx-stat-icon\s*\{\s*color:\s*#ffdede;\s*background:\s*#842b2b/);
-  assert.match(css, /\.supx-dark \.supx-stat-red::after/);
+test('supervisor final-rejection stat uses a softened, theme-aligned red accent in dark mode', () => {
+  assert.match(css, /\.supx-dark \.supx-stat-red\s*\{\s*border-color:\s*var\(--sx-border\);\s*background:\s*var\(--sx-card\)/);
+  assert.match(css, /\.supx-dark \.supx-stat-red > strong, \.supx-dark \.supx-stat-red \.supx-stat-label\s*\{\s*color:\s*var\(--sx-ink\)/);
+  assert.match(css, /\.supx-dark \.supx-stat-red \.supx-stat-icon\s*\{\s*color:\s*#ffdede;\s*background:\s*#874d4d/);
+  assert.match(css, /\.supx-dark \.supx-stat-red i\s*\{\s*background:\s*#874d4d;\s*opacity:\s*\.14/);
+  assert.match(css, /\.supx-dark \.supx-stat-red::after\s*\{[\s\S]*?rgba\(135,77,77,\.12\)[\s\S]*?opacity:\s*\.55/);
   assert.match(dashboard, /theme === 'dark' \? 'supx-dark' : ''/);
 });
