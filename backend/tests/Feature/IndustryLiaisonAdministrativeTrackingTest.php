@@ -131,6 +131,40 @@ class IndustryLiaisonAdministrativeTrackingTest extends TestCase
         $this->assertDatabaseHas('proposal_industry_events', ['id' => $followUpId, 'description' => 'شرح پیگیری مستقل']);
     }
 
+    public function test_liaison_scope_uses_the_proposal_submission_group_not_a_later_student_profile_change(): void
+    {
+        $originalGroup = AcademicGroup::create(['name' => 'Original liaison group', 'is_active' => true]);
+        $newGroup = AcademicGroup::create(['name' => 'Transferred student group', 'is_active' => true]);
+        $originalLiaison = $this->user('frozen.liaison.original@example.test', ['industry_liaison']);
+        $newGroupLiaison = $this->user('frozen.liaison.new@example.test', ['industry_liaison']);
+        $originalLiaison->managedAcademicGroups()->sync([$originalGroup->id]);
+        $newGroupLiaison->managedAcademicGroups()->sync([$newGroup->id]);
+        $student = $this->user('frozen.student@example.test', ['student'], $originalGroup);
+        $profile = StudentProfile::create([
+            'user_id' => $student->id,
+            'academic_group_id' => $originalGroup->id,
+            'student_id' => 'ST-FROZEN',
+        ]);
+        $supervisor = $this->user('frozen.supervisor@example.test', ['supervisor'], $originalGroup);
+        $proposal = $this->createProposal($student, $supervisor, 'approved', true);
+
+        $student->update(['academic_group' => $newGroup->name, 'academic_group_id' => $newGroup->id]);
+        $profile->update(['academic_group' => $newGroup->name, 'academic_group_id' => $newGroup->id]);
+
+        Sanctum::actingAs($originalLiaison);
+        $this->getJson('/api/academic-staff/approved-proposals')
+            ->assertOk()
+            ->assertJsonPath('total', 1)
+            ->assertJsonPath('proposals.0.id', $proposal->id);
+
+        Sanctum::actingAs($newGroupLiaison);
+        $this->getJson('/api/academic-staff/approved-proposals')
+            ->assertOk()
+            ->assertJsonPath('total', 0)
+            ->assertJsonPath('proposals', []);
+        $this->getJson("/api/industry-liaison/proposals/{$proposal->id}/files")->assertNotFound();
+    }
+
     public function test_another_liaison_cannot_read_or_write_unmanaged_or_unreferred_cases(): void
     {
         [$liaison, , $student, $supervisor] = $this->managedFixture('scope');
@@ -212,6 +246,7 @@ class IndustryLiaisonAdministrativeTrackingTest extends TestCase
         $proposal = Proposal::create([
             'student_id' => $student->id,
             'supervisor_id' => $supervisor->id,
+            'academic_group_id' => $student->academic_group_id,
             'title' => 'Industry administration proposal',
             'project_description' => 'Full scientific project description for readonly detail testing.',
             'methodology' => 'A documented methodology.',

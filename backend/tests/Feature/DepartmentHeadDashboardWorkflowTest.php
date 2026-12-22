@@ -122,6 +122,48 @@ class DepartmentHeadDashboardWorkflowTest extends TestCase
         $this->assertDatabaseHas('proposals', ['id' => $proposal->id, 'status' => 'supervisor_approved']);
     }
 
+    public function test_historical_proposal_stays_with_its_submission_group_after_student_profile_changes(): void
+    {
+        $submissionGroup = $this->group('Original submission group');
+        $currentProfileGroup = $this->group('Student current profile group');
+        $originalHead = $this->user('frozen-group.original-head@example.test', ['department_head'], $submissionGroup);
+        $newGroupHead = $this->user('frozen-group.new-head@example.test', ['department_head'], $currentProfileGroup);
+        $student = $this->student('frozen-group.student@example.test', $submissionGroup);
+        $supervisor = $this->user('frozen-group.supervisor@example.test', ['supervisor'], $submissionGroup);
+        $proposal = $this->proposal($student, $supervisor, 'supervisor_approved');
+        $this->approval($proposal, $supervisor, 'supervisor', 'approved', 'Approved in the original group.');
+
+        // A profile transfer must not silently move an already-submitted case.
+        $student->update([
+            'academic_group' => $currentProfileGroup->name,
+            'academic_group_id' => $currentProfileGroup->id,
+        ]);
+        $student->studentProfile()->update([
+            'academic_group' => $currentProfileGroup->name,
+            'academic_group_id' => $currentProfileGroup->id,
+        ]);
+
+        Sanctum::actingAs($originalHead);
+        $this->getJson('/api/department-head/proposals')
+            ->assertOk()
+            ->assertJsonPath('proposals.0.id', $proposal->id);
+        $this->getJson('/api/proposals/'.$proposal->id.'/files')->assertOk();
+
+        Sanctum::actingAs($newGroupHead);
+        $this->getJson('/api/department-head/proposals')
+            ->assertOk()
+            ->assertJsonPath('proposals', []);
+        $this->getJson('/api/proposals/'.$proposal->id.'/files')->assertNotFound();
+        $this->postJson('/api/proposals/'.$proposal->id.'/department-review', [
+            'decision' => 'approved',
+        ])->assertForbidden();
+        $this->assertDatabaseHas('proposals', [
+            'id' => $proposal->id,
+            'academic_group_id' => $submissionGroup->id,
+            'status' => 'supervisor_approved',
+        ]);
+    }
+
     public function test_approval_stores_decision_time_and_comments_then_removes_proposal_from_review_queue(): void
     {
         $group = $this->group();

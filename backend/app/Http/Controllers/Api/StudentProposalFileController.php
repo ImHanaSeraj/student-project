@@ -166,13 +166,23 @@ class StudentProposalFileController extends Controller
                                                 ->whereHas('approvals', fn ($approvalQuery) => $approvalQuery->where('stage', 'department_head'));
                                         });
                                 })
-                                ->whereHas('student', function ($studentQuery) use ($group): void {
-                                    $studentQuery
-                                        ->whereHas('studentProfile', fn ($profileQuery) => $profileQuery->where('academic_group_id', $group->id))
-                                        ->orWhere(function ($fallbackQuery) use ($group): void {
-                                            $fallbackQuery
-                                                ->where('academic_group_id', $group->id)
-                                                ->whereDoesntHave('studentProfile', fn ($profileQuery) => $profileQuery->whereNotNull('academic_group_id'));
+                                ->where(function ($proposalGroup) use ($group): void {
+                                    // Historical group is frozen on the proposal. Fall back to
+                                    // student profile/account only for legacy rows without it.
+                                    $proposalGroup
+                                        ->where('academic_group_id', $group->id)
+                                        ->orWhere(function ($legacyGroup) use ($group): void {
+                                            $legacyGroup
+                                                ->whereNull('academic_group_id')
+                                                ->whereHas('student', function ($studentQuery) use ($group): void {
+                                                    $studentQuery
+                                                        ->whereHas('studentProfile', fn ($profileQuery) => $profileQuery->where('academic_group_id', $group->id))
+                                                        ->orWhere(function ($fallbackQuery) use ($group): void {
+                                                            $fallbackQuery
+                                                                ->where('academic_group_id', $group->id)
+                                                                ->whereDoesntHave('studentProfile', fn ($profileQuery) => $profileQuery->whereNotNull('academic_group_id'));
+                                                        });
+                                                });
                                         });
                                 });
                         });

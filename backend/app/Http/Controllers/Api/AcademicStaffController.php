@@ -27,16 +27,26 @@ class AcademicStaffController extends Controller
      */
     private function whereStudentAcademicGroups($query, $groupIds)
     {
-        return $query->whereHas('student', function ($studentQuery) use ($groupIds) {
-            $studentQuery
-                ->whereHas('studentProfile', function ($profileQuery) use ($groupIds) {
-                    $profileQuery->whereIn('academic_group_id', $groupIds);
-                })
-                ->orWhere(function ($fallbackQuery) use ($groupIds) {
-                    $fallbackQuery
-                        ->whereIn('academic_group_id', $groupIds)
-                        ->whereDoesntHave('studentProfile', function ($profileQuery) {
-                            $profileQuery->whereNotNull('academic_group_id');
+        return $query->where(function ($proposalScope) use ($groupIds) {
+            // The proposal group is frozen when submitted; changing a student's
+            // profile later must not move an existing case to another liaison.
+            $proposalScope
+                ->whereIn('academic_group_id', $groupIds)
+                ->orWhere(function ($legacyScope) use ($groupIds) {
+                    $legacyScope
+                        ->whereNull('academic_group_id')
+                        ->whereHas('student', function ($studentQuery) use ($groupIds) {
+                            $studentQuery
+                                ->whereHas('studentProfile', function ($profileQuery) use ($groupIds) {
+                                    $profileQuery->whereIn('academic_group_id', $groupIds);
+                                })
+                                ->orWhere(function ($fallbackQuery) use ($groupIds) {
+                                    $fallbackQuery
+                                        ->whereIn('academic_group_id', $groupIds)
+                                        ->whereDoesntHave('studentProfile', function ($profileQuery) {
+                                            $profileQuery->whereNotNull('academic_group_id');
+                                        });
+                                });
                         });
                 });
         });

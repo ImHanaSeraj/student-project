@@ -184,16 +184,24 @@ class IndustryLiaisonWorkspaceController extends Controller
             ->where('status', 'approved')
             ->whereNotNull('approved_at')
             ->whereHas('industryEvents', fn ($events) => $events->where('event_type', 'referral'))
-            ->whereHas('student', function ($studentQuery) use ($groupIds) {
-                $studentQuery
-                    ->whereHas('studentProfile', function ($profileQuery) use ($groupIds) {
-                        $profileQuery->whereIn('academic_group_id', $groupIds);
-                    })
-                    ->orWhere(function ($fallbackQuery) use ($groupIds) {
-                        $fallbackQuery
-                            ->whereIn('academic_group_id', $groupIds)
-                            ->whereDoesntHave('studentProfile', function ($profileQuery) {
-                                $profileQuery->whereNotNull('academic_group_id');
+            ->where(function ($proposalScope) use ($groupIds) {
+                $proposalScope
+                    ->whereIn('academic_group_id', $groupIds)
+                    ->orWhere(function ($legacyScope) use ($groupIds) {
+                        $legacyScope
+                            ->whereNull('academic_group_id')
+                            ->whereHas('student', function ($studentQuery) use ($groupIds) {
+                                $studentQuery
+                                    ->whereHas('studentProfile', function ($profileQuery) use ($groupIds) {
+                                        $profileQuery->whereIn('academic_group_id', $groupIds);
+                                    })
+                                    ->orWhere(function ($fallbackQuery) use ($groupIds) {
+                                        $fallbackQuery
+                                            ->whereIn('academic_group_id', $groupIds)
+                                            ->whereDoesntHave('studentProfile', function ($profileQuery) {
+                                                $profileQuery->whereNotNull('academic_group_id');
+                                            });
+                                    });
                             });
                     });
             });

@@ -371,8 +371,8 @@ class ProposalReviewController extends Controller
 
             // Verify the proposal belongs to the student's canonical group.
             $student = $proposal->student;
-            $studentGroupId = $student?->studentProfile?->academic_group_id
-                ?: $student?->academic_group_id;
+            $studentGroupId = $proposal->academic_group_id
+                ?: ($student?->studentProfile?->academic_group_id ?: $student?->academic_group_id);
 
             if (!$studentGroupId || (int) $studentGroupId !== (int) $academicGroupId) {
                 abort(403, 'این پروپوزال متعلق به گروه آموزشی شما نیست.');
@@ -468,16 +468,26 @@ class ProposalReviewController extends Controller
      */
     private function whereStudentAcademicGroup(Builder $query, int $groupId): Builder
     {
-        return $query->whereHas('student', function ($studentQuery) use ($groupId) {
-            $studentQuery
-                ->whereHas('studentProfile', function ($profileQuery) use ($groupId) {
-                    $profileQuery->where('academic_group_id', $groupId);
-                })
-                ->orWhere(function ($fallbackQuery) use ($groupId) {
-                    $fallbackQuery
-                        ->where('academic_group_id', $groupId)
-                        ->whereDoesntHave('studentProfile', function ($profileQuery) {
-                            $profileQuery->whereNotNull('academic_group_id');
+        return $query->where(function (Builder $proposalScope) use ($groupId): void {
+            // Use the group captured on submission for all non-legacy cases.
+            // A later profile change must not move old work between managers.
+            $proposalScope
+                ->where('academic_group_id', $groupId)
+                ->orWhere(function (Builder $legacyScope) use ($groupId): void {
+                    $legacyScope
+                        ->whereNull('academic_group_id')
+                        ->whereHas('student', function ($studentQuery) use ($groupId): void {
+                            $studentQuery
+                                ->whereHas('studentProfile', function ($profileQuery) use ($groupId): void {
+                                    $profileQuery->where('academic_group_id', $groupId);
+                                })
+                                ->orWhere(function ($fallbackQuery) use ($groupId): void {
+                                    $fallbackQuery
+                                        ->where('academic_group_id', $groupId)
+                                        ->whereDoesntHave('studentProfile', function ($profileQuery): void {
+                                            $profileQuery->whereNotNull('academic_group_id');
+                                        });
+                                });
                         });
                 });
         });
