@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\AcademicGroup;
 use App\Models\Proposal;
 use App\Models\ProposalFile;
 use Illuminate\Http\Request;
@@ -134,9 +135,9 @@ class StudentProposalFileController extends Controller
     {
         $user = $request->user();
         abort_unless(
-            $user && ($user->hasRole('student') || $user->hasRole('supervisor')),
+            $user && ($user->hasRole('student') || $user->hasRole('supervisor') || $user->hasRole('department_head')),
             403,
-            'فقط دانشجو یا استاد راهنمای مسئول به فایل‌های پروپوزال دسترسی دارند.'
+            'فقط دانشجو، استاد راهنمای مسئول یا مدیر گروه مرتبط به فایل‌های پروپوزال دسترسی دارند.'
         );
 
         return Proposal::query()
@@ -147,6 +148,35 @@ class StudentProposalFileController extends Controller
                 }
                 if ($user->hasRole('supervisor')) {
                     $query->orWhere('supervisor_id', $user->id);
+                }
+                if ($user->hasRole('department_head')) {
+                    $group = $user->academicGroup
+                        ?: AcademicGroup::query()->where('name', $user->academic_group)->first();
+                    if ($group) {
+                        $query->orWhere(function ($managerScope) use ($group): void {
+                            $managerScope
+                                ->where(function ($workflow) {
+                                    $workflow->whereIn('status', ['supervisor_approved', 'department_review', 'approved'])
+                                        ->orWhere(function ($revision) {
+                                            $revision->where('status', 'revision_requested')
+                                                ->where('revision_stage', 'department_head');
+                                        })
+                                        ->orWhere(function ($rejected) {
+                                            $rejected->where('status', 'rejected')
+                                                ->whereHas('approvals', fn ($approvalQuery) => $approvalQuery->where('stage', 'department_head'));
+                                        });
+                                })
+                                ->whereHas('student', function ($studentQuery) use ($group): void {
+                                    $studentQuery
+                                        ->whereHas('studentProfile', fn ($profileQuery) => $profileQuery->where('academic_group_id', $group->id))
+                                        ->orWhere(function ($fallbackQuery) use ($group): void {
+                                            $fallbackQuery
+                                                ->where('academic_group_id', $group->id)
+                                                ->whereDoesntHave('studentProfile', fn ($profileQuery) => $profileQuery->whereNotNull('academic_group_id'));
+                                        });
+                                });
+                        });
+                    }
                 }
             })
             ->firstOrFail();

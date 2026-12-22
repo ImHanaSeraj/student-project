@@ -26,6 +26,7 @@ import ThemeToggle from './ThemeToggle.jsx';
 import SkeletonCards from './SkeletonCards.jsx';
 import SuccessMark from './SuccessMark.jsx';
 import {
+  downloadDepartmentProposalFile,
   getDepartmentHeadProposals,
   reviewProposalByDepartmentHead,
 } from '../services/api';
@@ -34,6 +35,17 @@ import departmentHeadCrest from '../assets/department-head-crest.jpg';
 import '../styles/department-head-dashboard.css';
 
 const EMPTY_STATS = { total: 0, pending: 0, approved: 0, rejected: 0 };
+
+const decisionLabels = {
+  approved: 'تأیید',
+  revision_requested: 'درخواست اصلاح',
+  rejected: 'رد نهایی',
+};
+
+const stageLabels = {
+  supervisor: 'استاد راهنما',
+  department_head: 'مدیر گروه',
+};
 
 const statusLabels = {
   submitted: 'ثبت پروپوزال',
@@ -73,6 +85,7 @@ export default function DepartmentHeadDashboard({
   const [statistics, setStatistics] = useState(EMPTY_STATS);
   const [statisticsReady, setStatisticsReady] = useState(false);
   const [activity, setActivity] = useState([]);
+  const [reviewHistory, setReviewHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [selectedProposal, setSelectedProposal] = useState(null);
@@ -93,6 +106,7 @@ export default function DepartmentHeadDashboard({
       setStatistics({ ...EMPTY_STATS, ...(response?.statistics || {}) });
       setStatisticsReady(Boolean(response?.statistics));
       setActivity(Array.isArray(response?.activity) ? response.activity : []);
+      setReviewHistory(Array.isArray(response?.reviewHistory) ? response.reviewHistory : []);
     } catch (err) {
       setStatisticsReady(false);
       setError(err.message || 'دریافت اطلاعات گروه ناموفق بود.');
@@ -105,15 +119,31 @@ export default function DepartmentHeadDashboard({
     loadProposals();
   }, []);
 
-  const notes = useMemo(() => proposals.flatMap((proposal) =>
-    (proposal.approvals || [])
-      .filter((approval) => approval.comments?.trim())
-      .map((approval) => ({ ...approval, proposalTitle: proposal.title, proposalId: proposal.id }))
-  ), [proposals]);
+  const notes = useMemo(() => reviewHistory.map((record) => ({
+    ...record,
+    proposalTitle: record.proposal?.title || 'پروپوزال بدون عنوان',
+    proposalId: record.proposal_id,
+  })), [reviewHistory]);
 
   const openSection = (section) => {
     setActiveSection(section);
     setMenuOpen(false);
+  };
+
+  const downloadProposalFile = async (file) => {
+    try {
+      const blob = await downloadDepartmentProposalFile(selectedProposal.id, file.id);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = file.original_name || 'proposal-file';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      setMessage(err.message || 'دریافت فایل پروپوزال ناموفق بود.');
+    }
   };
 
   const startReview = (proposal) => {
@@ -138,7 +168,9 @@ export default function DepartmentHeadDashboard({
         decision,
         comments: comments.trim() || null,
       });
-      setMessage('تصمیم مدیر گروه با موفقیت ثبت شد.');
+      setMessage(decision === 'approved'
+        ? 'پروپوزال تأیید شد و در فهرست مسئول ارتباط با صنعتِ مرتبط با گروه قرار گرفت.'
+        : 'تصمیم مدیر گروه با موفقیت ثبت شد.');
       setSelectedProposal(null);
       setComments('');
       setDecision('approved');
@@ -294,7 +326,7 @@ export default function DepartmentHeadDashboard({
   const renderMessages = () => (
     <section className="dh-section-page">
       <div className="dh-page-heading"><div><h1>پیام‌ها و یادداشت‌ها</h1><p>توضیحات ثبت‌شده در سوابق بررسی پروپوزال‌های ارجاع‌شده.</p></div><MessageSquare size={26} /></div>
-      {notes.length ? <div className="dh-notes-list">{notes.map((note, index) => <article className="dh-note-card" key={`${note.proposalId}-${note.id || index}`}><span className="dh-note-icon"><MessageSquare size={18} /></span><div><strong>{note.proposalTitle}</strong><p>{note.comments}</p><small>{note.reviewer?.name || 'عضو گروه بررسی'} · {formatDate(note.reviewed_at)}</small></div></article>)}</div> : <EmptyState text="برای پروپوزال‌های در صف بررسی، یادداشتی ثبت نشده است." />}
+      {notes.length ? <div className="dh-notes-list">{notes.map((note, index) => <article className="dh-note-card" key={`${note.proposalId}-${note.id || index}`}><span className="dh-note-icon"><MessageSquare size={18} /></span><div><strong>{note.proposalTitle}</strong><p>{stageLabels[note.stage] || note.stage} · {decisionLabels[note.decision] || note.decision}{note.comments ? ` — ${note.comments}` : ' — توضیحی ثبت نشده است.'}</p><small>{note.reviewer?.name || 'عضو گروه بررسی'} · {formatDate(note.reviewed_at)}</small></div></article>)}</div> : <EmptyState text="هنوز سابقهٔ بررسی برای پروپوزال‌های این گروه ثبت نشده است." />}
     </section>
   );
 
@@ -372,11 +404,25 @@ export default function DepartmentHeadDashboard({
           <section className="dh-modal" role="dialog" aria-modal="true" aria-labelledby="dh-review-title" onClick={(event) => event.stopPropagation()}>
             <header><h2 id="dh-review-title">بررسی پروپوزال توسط مدیر گروه</h2><button type="button" disabled={submitting} aria-label="بستن" onClick={() => setSelectedProposal(null)}><X size={20} /></button></header>
             <div className="dh-modal-details">
-              <div><strong>عنوان پروپوزال</strong><p>{selectedProposal.title}</p></div>
-              <div><strong>نام دانشجو</strong><p>{selectedProposal.student?.name || 'نامشخص'}</p></div>
-              <div><strong>استاد راهنما</strong><p>{selectedProposal.supervisor?.name || 'نامشخص'}</p></div>
-              <div><strong>چکیده</strong><p>{selectedProposal.abstract || 'چکیده‌ای ثبت نشده است.'}</p></div>
-              <div><strong>کلیدواژه‌ها</strong><p>{Array.isArray(selectedProposal.keywords) ? selectedProposal.keywords.map((item) => item.keyword || item.name || item).join('، ') : 'کلیدواژه‌ای ثبت نشده است.'}</p></div>
+              <div><strong>عنوان پروپوزال</strong><p>{selectedProposal.title || 'ثبت نشده است'}</p></div>
+              <div><strong>گروه آموزشی</strong><p>{selectedProposal.academic_group?.name || academicGroup || 'ثبت نشده است'}</p></div>
+              <div><strong>دانشجو</strong><p>{selectedProposal.student?.name || 'نامشخص'}{selectedProposal.student?.email ? ` · ${selectedProposal.student.email}` : ''}</p></div>
+              <div><strong>اطلاعات آموزشی دانشجو</strong><p>{[selectedProposal.student?.student_profile?.student_id && `شماره دانشجویی ${selectedProposal.student.student_profile.student_id}`, selectedProposal.student?.student_profile?.field_of_study, selectedProposal.student?.student_profile?.specialization, selectedProposal.student?.student_profile?.degree_level, selectedProposal.student?.student_profile?.education_system, selectedProposal.student?.student_profile?.admission_year && `سال ورود ${selectedProposal.student.student_profile.admission_year}`, selectedProposal.student?.student_profile?.completed_credits != null && `واحد گذرانده ${selectedProposal.student.student_profile.completed_credits}`].filter(Boolean).join(' · ') || 'اطلاعات تکمیلی ثبت نشده است.'}</p></div>
+              <div><strong>اطلاعات تماس و نشانی</strong><p>{[selectedProposal.student?.student_profile?.mobile, selectedProposal.student?.student_profile?.landline, selectedProposal.student?.student_profile?.postal_address].filter(Boolean).join(' · ') || 'ثبت نشده است'}</p></div>
+              <div><strong>وضعیت و زمان ثبت</strong><p>{statusLabels[selectedProposal.status] || selectedProposal.status} · {formatDate(selectedProposal.submitted_at)}</p></div>
+              <div><strong>استاد راهنما</strong><p>{selectedProposal.supervisor?.name || 'نامشخص'}{selectedProposal.supervisor?.email ? ` · ${selectedProposal.supervisor.email}` : ''}</p></div>
+              <div><strong>نیمسال و سال تحصیلی</strong><p>{[selectedProposal.academic_semester && `نیمسال ${Number(selectedProposal.academic_semester).toLocaleString('fa-IR')}`, selectedProposal.academic_year && Number(selectedProposal.academic_year).toLocaleString('fa-IR')].filter(Boolean).join(' · ') || 'ثبت نشده است'}</p></div>
+              <div><strong>شرح کوتاه</strong><p>{selectedProposal.short_description || 'ثبت نشده است'}</p></div>
+              <div><strong>اهداف پروژه</strong><p>{selectedProposal.objectives || 'ثبت نشده است'}</p></div>
+              <div><strong>شرح کامل پروژه</strong><p>{selectedProposal.project_description || 'ثبت نشده است'}</p></div>
+              <div><strong>روش‌شناسی</strong><p>{selectedProposal.methodology || 'ثبت نشده است'}</p></div>
+              <div><strong>کلیدواژه‌ها</strong><p>{Array.isArray(selectedProposal.keywords) && selectedProposal.keywords.length ? selectedProposal.keywords.map((item) => item.keyword || item.name || item).join('، ') : 'کلیدواژه‌ای ثبت نشده است.'}</p></div>
+              <div><strong>زمان‌بندی پروژه</strong><p>{formatDate(selectedProposal.start_date)} تا {formatDate(selectedProposal.expected_end_date)}</p></div>
+              <div><strong>جامعهٔ بهره‌مند</strong><p>{selectedProposal.beneficiary_community || 'ثبت نشده است'}</p></div>
+              <div><strong>امکانات موردنیاز</strong><p>{selectedProposal.required_facilities || 'ثبت نشده است'}</p></div>
+              <div><strong>توضیحات اجرایی تکمیلی</strong><p>{selectedProposal.additional_explanations || 'ثبت نشده است'}</p></div>
+              <div className="dh-detail-full"><strong>پیوست‌ها و مستندات</strong>{selectedProposal.files?.length ? <ul>{selectedProposal.files.map((file) => <li key={file.id}><span>{file.original_name}{file.file_size ? ` (${Math.ceil(file.file_size / 1024).toLocaleString('fa-IR')} کیلوبایت)` : ''}</span><button type="button" onClick={() => downloadProposalFile(file)}>دریافت فایل</button></li>)}</ul> : <p>فایلی برای این پروپوزال بارگذاری نشده است.</p>}</div>
+              <div className="dh-detail-full"><strong>تاریخچهٔ بررسی و تصمیم‌ها</strong>{selectedProposal.approvals?.length ? <ol>{[...selectedProposal.approvals].sort((a, b) => new Date(a.reviewed_at || a.created_at) - new Date(b.reviewed_at || b.created_at)).map((approval) => <li key={approval.id}><b>{stageLabels[approval.stage] || approval.stage} · {decisionLabels[approval.decision] || approval.decision}</b><time>{formatDate(approval.reviewed_at)}</time>{approval.reviewer?.name && <span>ثبت‌کننده: {approval.reviewer.name}</span>}{approval.comments && <p>{approval.comments}</p>}</li>)}</ol> : <p>سابقه‌ای ثبت نشده است.</p>}</div>
             </div>
             <form onSubmit={submitReview}>
               <label htmlFor="department-head-decision">تصمیم نهایی مدیر گروه</label>

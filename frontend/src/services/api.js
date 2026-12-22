@@ -403,6 +403,8 @@ export async function downloadSupervisorProposalFile(proposalId, fileId) {
   return response.blob();
 }
 
+export const downloadDepartmentProposalFile = downloadSupervisorProposalFile;
+
 // ثبت نتیجه بررسی استاد راهنما
 export async function reviewProposalBySupervisor(id, reviewData) {
   if (!id) {

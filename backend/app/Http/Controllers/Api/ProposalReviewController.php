@@ -144,8 +144,11 @@ class ProposalReviewController extends Controller
             Proposal::with([
                 'student:id,name,email',
                 'student.studentProfile',
-                'supervisor:id,name',
+                'student.academicGroup',
+                'academicGroup',
+                'supervisor:id,name,email,academic_group_id',
                 'keywords',
+                'files:id,proposal_id,original_name,mime_type,file_size,file_type,created_at',
                 'approvals.reviewer:id,name,role,roles',
             ])->whereIn('status', [
                 'supervisor_approved',
@@ -153,6 +156,19 @@ class ProposalReviewController extends Controller
             ]),
             $academicGroupId,
         )->latest()->get();
+
+        $reviewHistory = ProposalApproval::with([
+            'reviewer:id,name,role,roles',
+            'proposal:id,title,student_id,status,supervisor_id',
+            'proposal.student:id,name',
+        ])
+            ->whereIn('stage', ['supervisor', 'department_head'])
+            ->whereHas('proposal', function (Builder $query) use ($academicGroupId): void {
+                $this->whereStudentAcademicGroup($query, $academicGroupId);
+            })
+            ->latest('reviewed_at')
+            ->latest('id')
+            ->get();
 
         $groupStatistics = $this->whereStudentAcademicGroup(
             Proposal::query(),
@@ -177,6 +193,7 @@ class ProposalReviewController extends Controller
             'academic_group' => $academicGroup->name,
             'academic_group_id' => $academicGroup->id,
             'proposals' => $proposals,
+            'reviewHistory' => $reviewHistory,
             'statistics' => [
                 'total' => (int) ($groupStatistics->total ?? 0),
                 'pending' => (int) ($groupStatistics->pending ?? 0),
