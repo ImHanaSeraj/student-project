@@ -41,4 +41,10 @@
 - `npm run build` — موفق، Vite 8.3.8 و تبدیل ۲۳۱۷ ماژول.
 - `git diff --check` — موفق.
 - parser نحوی `php-parser` برای ۸ فایل PHP تغییریافته — موفق؛ جایگزین `php -l` یا اجرای Laravel نیست.
-- `php artisan test` — اجرا نشد: محیط `php: command not found` برگرداند و `backend/vendor` هم در checkout موجود نیست. بنابراین Feature tests و migration واقعی هنوز از نظر runtime تأیید نشده‌اند؛ این محدودیت باید در تحویل صریح بماند.
+- `php artisan test` — در این workspace اجراشدنی نیست: `php: command not found` و `backend/vendor` موجود نیست. Feature tests لاراول را باید در محیط PHP اجرا کرد.
+
+## پیگیری ایمنی SQLite
+
+در نسخهٔ اصلاح‌شدهٔ migration، شاخهٔ SQLite به‌جای `Schema::table()` از `ALTER TABLE ... ADD COLUMN` برای هر چهار ستون افزوده استفاده می‌کند و unique index را مستقیم می‌سازد. افزودن FK به شکل `REFERENCES ... ON DELETE SET NULL` با ستون nullable انجام می‌شود؛ هیچ جدول موقتی، کپی جدول یا `DROP TABLE proposals` در مسیر `up()` SQLite وجود ندارد. مسیر سایر موتورهای دیتابیس بدون تغییرِ ساختاری باقی مانده است. backfill فقط ستون‌های تازه را مقدار می‌دهد؛ اگر شناسهٔ گروه حساب و پروفایل تعارض داشته باشد، مقدار جدید NULL می‌ماند و دادهٔ قبلی دست‌نخورده می‌ماند.
+
+تست `backend/tests/Feature/ProposalMigrationPreservationTest.php` migration را روی اتصال SQLite مجزای in-memory اجرا می‌کند، تمام ستون‌ها و مقدارهای پیشین را مقایسه می‌کند، نبودن دستورات بازسازی مخرب را بررسی می‌کند، FK را می‌سنجد و یکتایی کدهای قدیمی/جدید را آزمون می‌کند. در این workspace PHP/Laravel runtime موجود نیست، پس این PHPUnit test و `php artisan migrate --pretend` را نتوانستم اجرا کنم. در عوض، SQL واقعی `ALTER TABLE` و `CREATE UNIQUE INDEX` در SQLite کتابخانهٔ Python اجرا شد: ستون‌ها و مقدارهای قبلی حفظ شدند، FK معتبر بود، unique index کد تکراری را رد کرد و هیچ جدول موقتی ساخته نشد. این smoke test جای اجرای خود migration لاراول یا خروجی واقعی `migrate --pretend` را نمی‌گیرد.

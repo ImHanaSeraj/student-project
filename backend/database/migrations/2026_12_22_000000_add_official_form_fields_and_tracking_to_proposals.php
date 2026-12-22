@@ -10,14 +10,25 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('proposals', function (Blueprint $table) {
-            // The application year/semester belong to a proposal, not to the
-            // student's admission-semester profile field.
-            $table->foreignId('academic_group_id')->nullable()->constrained('academic_groups')->nullOnDelete();
-            $table->unsignedTinyInteger('academic_semester')->nullable();
-            $table->unsignedSmallInteger('academic_year')->nullable();
-            $table->string('tracking_code', 24)->nullable();
-        });
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            // SQLite's Schema::table() rebuilds a table to add a foreign key.
+            // Use native ADD COLUMN instead: it preserves every existing column
+            // and row. An omitted DEFAULT is NULL, as required by SQLite when
+            // adding a REFERENCES column while foreign_keys are enabled.
+            DB::statement('ALTER TABLE "proposals" ADD COLUMN "academic_group_id" INTEGER NULL REFERENCES "academic_groups" ("id") ON DELETE SET NULL');
+            DB::statement('ALTER TABLE "proposals" ADD COLUMN "academic_semester" INTEGER NULL');
+            DB::statement('ALTER TABLE "proposals" ADD COLUMN "academic_year" INTEGER NULL');
+            DB::statement('ALTER TABLE "proposals" ADD COLUMN "tracking_code" VARCHAR(24) NULL');
+        } else {
+            Schema::table('proposals', function (Blueprint $table) {
+                // The application year/semester belong to a proposal, not to
+                // the student's admission-semester profile field.
+                $table->foreignId('academic_group_id')->nullable()->constrained('academic_groups')->nullOnDelete();
+                $table->unsignedTinyInteger('academic_semester')->nullable();
+                $table->unsignedSmallInteger('academic_year')->nullable();
+                $table->string('tracking_code', 24)->nullable();
+            });
+        }
 
         // Preserve a historical group association only when the canonical
         // profile/account group references agree or only one is available.
@@ -45,9 +56,13 @@ return new class extends Migration
             }
         });
 
-        Schema::table('proposals', function (Blueprint $table) {
-            $table->unique('tracking_code');
-        });
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            DB::statement('CREATE UNIQUE INDEX "proposals_tracking_code_unique" ON "proposals" ("tracking_code")');
+        } else {
+            Schema::table('proposals', function (Blueprint $table) {
+                $table->unique('tracking_code');
+            });
+        }
     }
 
     public function down(): void
