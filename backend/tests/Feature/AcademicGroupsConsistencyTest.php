@@ -1,7 +1,5 @@
 <?php
-
 namespace Tests\Feature;
-
 use App\Models\AcademicGroup;
 use App\Models\Proposal;
 use App\Models\StudentProfile;
@@ -168,7 +166,7 @@ class AcademicGroupsConsistencyTest extends TestCase
         $mainGroup = AcademicGroup::query()->findOrFail(1);
         $this->assertSame('مهندسی حرفه ای نرم افزار', $mainGroup->name);
         $graphicsGroup = AcademicGroup::create(['name' => 'گرافیک', 'is_active' => true]);
-        $this->assertSame(2, (int) $graphicsGroup->id);
+        $this->assertSame(2, $graphicsGroup->id);
         $this->assertDatabaseMissing('academic_groups', ['id' => 3]);
 
         config([
@@ -328,14 +326,16 @@ class AcademicGroupsConsistencyTest extends TestCase
         Sanctum::actingAs($admin);
 
         $created = $this->postJson('/api/admin/users', [
-            'name' => 'Multi Role Liaison',
+            'name' => 'Multi Role Supervisor',
             'email' => 'multi.role@example.test',
             'password' => 'test-only-password',
-            'roles' => ['industry_liaison', 'supervisor'],
+            'roles' => ['supervisor', 'department_head'],
             'academic_group' => $groupOne->name,
-        ])->assertCreated();
+        ])->assertCreated()
+            ->assertJsonPath('user.roles', ['supervisor', 'department_head']);
 
         $createdId = $created->json('user.id');
+
         $this->assertDatabaseHas('users', [
             'id' => $createdId,
             'academic_group' => $groupOne->name,
@@ -343,16 +343,42 @@ class AcademicGroupsConsistencyTest extends TestCase
         ]);
 
         $this->putJson('/api/admin/users/'.$createdId, [
-            'name' => 'Multi Role Liaison',
+            'name' => 'Multi Role Supervisor',
             'email' => 'multi.role@example.test',
-            'roles' => ['industry_liaison', 'supervisor'],
+            'roles' => ['supervisor', 'department_head'],
             'academic_group' => $groupTwo->name,
             'is_active' => true,
-        ])->assertOk();
+        ])->assertOk()
+            ->assertJsonPath('user.roles', ['supervisor', 'department_head']);
 
         $updated = User::findOrFail($createdId);
-        $this->assertSame(['industry_liaison', 'supervisor'], $updated->roleNames());
+
+        $this->assertSame(['supervisor', 'department_head'], $updated->roleNames());
         $this->assertSame($groupTwo->id, $updated->academic_group_id);
+    }
+
+    public function test_admin_rejects_industry_liaison_combined_with_either_academic_decision_role(): void
+    {
+        $group = $this->createGroup('گروه امنیت نقش‌ها');
+        $admin = $this->createUser('role.guard.admin@example.test', ['admin'], $group);
+        Sanctum::actingAs($admin);
+
+        foreach (['supervisor', 'department_head'] as $academicRole) {
+            $email = 'invalid.'.$academicRole.'@example.test';
+
+            $this->postJson('/api/admin/users', [
+                'name' => 'Invalid Role Combination',
+                'email' => $email,
+                'password' => 'test-only-password',
+                'roles' => ['industry_liaison', $academicRole],
+                'academic_group' => $group->name,
+            ])->assertUnprocessable()
+                ->assertJsonValidationErrors('roles');
+
+            $this->assertDatabaseMissing('users', [
+                'email' => $email,
+            ]);
+        }
     }
 
     public function test_industry_staff_and_admin_apis_use_the_same_group_records(): void
