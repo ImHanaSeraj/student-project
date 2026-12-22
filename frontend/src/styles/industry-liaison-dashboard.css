@@ -2214,7 +2214,8 @@
   background: var(--il-bg);
 }
 
-.il-tracking-form label {
+.il-tracking-form label,
+.il-tracking-date-field {
   display: grid;
   gap: 6px;
   color: var(--il-muted);

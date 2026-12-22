@@ -1,5 +1,6 @@
 import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { localDateTimeToIso } from '../src/lib/persianDate.js';
 
 const localStore = new Map();
 Object.defineProperty(globalThis, 'localStorage', {
@@ -29,10 +30,11 @@ test('liaison appends an administrative follow-up through its authenticated scop
     action_type: 'meeting',
     title: 'Coordination meeting',
     description: 'Meeting notes',
-    occurred_at: '2026-12-16T09:00',
+    occurred_at: localDateTimeToIso('2026-12-16', '09:00'),
     related_party: 'Partner organization',
     outcome: 'Next meeting scheduled',
   };
+  assert.match(event.occurred_at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
   globalThis.fetch = async (url, options) => {
     assert.equal(url, '/api/industry-liaison/proposals/41/tracking-events');
     assert.equal(options.method, 'POST');
@@ -51,7 +53,7 @@ test('liaison tracking does not invent a local API host or send unrequested acad
   const statusChange = {
     event_type: 'status',
     administrative_status: 'awaiting_response',
-    occurred_at: '2026-12-16T10:30',
+    occurred_at: localDateTimeToIso('2026-12-16', '10:30'),
   };
   globalThis.fetch = async (url, options) => {
     assert.ok(url.startsWith('/api/'));

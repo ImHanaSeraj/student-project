@@ -4,7 +4,9 @@ import industryActivityArt from '../assets/industry-dashboard-reference-activity
 import industryCrest from '../assets/logo.png';
 import SkeletonCards from './SkeletonCards.jsx';
 import SuccessMark from './SuccessMark.jsx';
+import PersianDatePicker from './PersianDatePicker.jsx';
 import { academicGroupName } from '../lib/academicGroupName.js';
+import { formatPersianDateTime, localDateTimeToIso } from '../lib/persianDate.js';
 import { Activity, Sun, Moon, ArrowLeft, Leaf,
   LayoutDashboard,
   Users,
@@ -88,11 +90,7 @@ const formatProposalDate = (value) => {
   return Number.isNaN(date.getTime()) ? 'ثبت نشده' : date.toLocaleDateString('fa-IR');
 };
 
-const formatProposalDateTime = (value) => {
-  if (!value) return 'ثبت نشده';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? 'ثبت نشده' : date.toLocaleString('fa-IR');
-};
+const formatProposalDateTime = formatPersianDateTime;
 
 const administrativeStatusLabels = {
   referred: 'ارجاع‌شده',
@@ -247,11 +245,12 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
   const [proposalFilesError, setProposalFilesError] = useState('');
   const [expandedTrackingId, setExpandedTrackingId] = useState(null);
   const [trackingEventType, setTrackingEventType] = useState('follow_up');
+  const [trackingTime, setTrackingTime] = useState('09:00');
   const [trackingForm, setTrackingForm] = useState({
     action_type: 'meeting',
     title: '',
     description: '',
-    occurred_at: '',
+    event_date: '',
     related_party: '',
     outcome: '',
     administrative_status: 'in_progress',
@@ -386,11 +385,20 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
 
   const handleRecordTrackingEvent = async (event, proposal) => {
     event.preventDefault();
+    const occurredAt = localDateTimeToIso(trackingForm.event_date, trackingTime);
+    if (!occurredAt) {
+      setError('تاریخ شمسی و زمان رویداد را انتخاب کنید.');
+      return;
+    }
     setSaving(true);
     setError('');
     setSuccess('');
+    const formValues = Object.fromEntries(
+      Object.entries(trackingForm).filter(([key]) => key !== 'event_date'),
+    );
     const payload = {
-      ...trackingForm,
+      ...formValues,
+      occurred_at: occurredAt,
       event_type: trackingEventType,
       action_type: trackingEventType === 'follow_up' ? trackingForm.action_type : undefined,
       title: trackingEventType === 'follow_up' ? trackingForm.title : undefined,
@@ -412,7 +420,7 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
         ...previous,
         title: '',
         description: '',
-        occurred_at: '',
+        event_date: '',
         related_party: '',
         outcome: '',
       }));
@@ -1430,7 +1438,8 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
                               setExpandedTrackingId(null);
                               return;
                             }
-                            setTrackingForm({ action_type: 'meeting', title: '', description: '', occurred_at: '', related_party: '', outcome: '', administrative_status: 'in_progress', result_status: 'successful' });
+                            setTrackingForm({ action_type: 'meeting', title: '', description: '', event_date: '', related_party: '', outcome: '', administrative_status: 'in_progress', result_status: 'successful' });
+                            setTrackingTime('09:00');
                             setTrackingEventType('follow_up');
                             setExpandedTrackingId(proposal.id);
                           }}
@@ -1518,7 +1527,16 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
                         <label>شخص / سازمان مرتبط<input maxLength="255" value={trackingForm.related_party} onChange={(event) => setTrackingForm((previous) => ({ ...previous, related_party: event.target.value }))} /></label>
                       </>
                     )}
-                    <label>تاریخ رویداد<input type="datetime-local" required value={trackingForm.occurred_at} onChange={(event) => setTrackingForm((previous) => ({ ...previous, occurred_at: event.target.value }))} /></label>
+                    <div className="il-tracking-date-field">
+                      <label htmlFor={`tracking-event-date-${proposal.id}`}>تاریخ رویداد (شمسی)</label>
+                      <PersianDatePicker
+                        id={`tracking-event-date-${proposal.id}`}
+                        name={`tracking-event-date-${proposal.id}`}
+                        value={trackingForm.event_date}
+                        onChange={(value) => setTrackingForm((previous) => ({ ...previous, event_date: value }))}
+                      />
+                    </div>
+                    <label>زمان رویداد<input type="time" required value={trackingTime} onChange={(event) => setTrackingTime(event.target.value)} /></label>
                     <button type="submit" className="il-submit-button" disabled={saving}>{saving ? 'در حال ثبت...' : 'ثبت در تاریخچه دائمی'}</button>
                     <p className="il-tracking-append-note">رویداد ثبت‌شده قابل ویرایش یا حذف نیست؛ برای اصلاح، یک رویداد جدید ثبت کنید.</p>
                   </form>
