@@ -10,11 +10,22 @@
 }
 
 .my-proposal-revision-notice p { margin: 0; white-space: pre-wrap; }
+.my-proposal-modal-status.rejected { color: #842b2b; background: #fff1f1; }
+.my-proposal-final-rejection {
+  margin: 12px 0;
+  padding: 12px 16px;
+  border: 1px solid #cf7d7d;
+  border-radius: 10px;
+  background: #fff1f1;
+  color: #842b2b;
+}
 .my-proposal-detail[aria-labelledby='proposal-files-heading'] { display: grid; gap: 10px; }
 .my-proposal-detail[aria-labelledby='proposal-files-heading'] ul { margin: 0; padding-inline-start: 24px; }
 .my-proposal-detail[aria-labelledby='proposal-files-heading'] li { margin: 8px 0; overflow-wrap: anywhere; }
 .my-proposal-detail[aria-labelledby='proposal-files-heading'] button { margin-inline-start: 8px; }
 
+:root[data-theme='dark'] .my-proposal-modal-status.rejected { color: #ffdede; background: #482b2b; }
+:root[data-theme='dark'] .my-proposal-final-rejection { color: #ffdede; border-color: #874d4d; background: #482b2b; }
 :root[data-theme='dark'] .my-proposal-revision-notice {
   border-color: #8e7138;
   background: #3b321f;

@@ -42,7 +42,7 @@ const statusLabels = {
   department_review: 'در انتظار بررسی مدیر گروه',
   approved: 'تأییدشده',
   revision_requested: 'درخواست اصلاح',
-  rejected: 'ردشده',
+  rejected: 'رد نهایی',
 };
 
 const sectionItems = [
@@ -151,7 +151,7 @@ export default function DepartmentHeadDashboard({
   };
 
   const pendingCards = [
-    { key: 'rejected', title: 'پروپوزال رد شده', value: statistics.rejected, icon: XCircle, tone: 'red' },
+    { key: 'rejected', title: 'پروپوزال با رد نهایی', value: statistics.rejected, icon: XCircle, tone: 'red' },
     { key: 'approved', title: 'پروپوزال تأیید شده', value: statistics.approved, icon: CheckCircle2, tone: 'green' },
     { key: 'total', title: 'کل پروپوزال‌های گروه', value: statistics.total, icon: ClipboardList, tone: 'blue' },
     { key: 'pending', title: 'پروپوزال در انتظار بررسی', value: statistics.pending, icon: Clock3, tone: 'purple' },
@@ -164,7 +164,7 @@ export default function DepartmentHeadDashboard({
     department_review: 'پروپوزال در انتظار بررسی گروه است',
     approved: 'پروپوزال تأیید شد',
     revision_requested: 'درخواست اصلاح پروپوزال ثبت شد',
-    rejected: 'پروپوزال رد شد',
+    rejected: 'رد نهایی پروپوزال ثبت شد',
   }[status] || 'پروپوزال به‌روزرسانی شد');
 
   const renderStats = () => (
@@ -234,7 +234,7 @@ export default function DepartmentHeadDashboard({
               <div className="dh-status-breakdown">
                 <div><span className="dh-status-key dh-key-approved" /><strong>{statisticsReady ? statistics.approved : '—'}</strong><span>تأیید شده</span></div>
                 <div><span className="dh-status-key dh-key-pending" /><strong>{statisticsReady ? statistics.pending : '—'}</strong><span>در انتظار بررسی</span></div>
-                <div><span className="dh-status-key dh-key-rejected" /><strong>{statisticsReady ? statistics.rejected : '—'}</strong><span>رد شده</span></div>
+                <div><span className="dh-status-key dh-key-rejected" /><strong>{statisticsReady ? statistics.rejected : '—'}</strong><span>رد نهایی</span></div>
               </div>
               <div className="dh-donut-wrap">
                 <div className="dh-donut" style={{ '--dh-rate': `${approvalRate ?? 0}%` }}>
@@ -381,8 +381,9 @@ export default function DepartmentHeadDashboard({
             <form onSubmit={submitReview}>
               <label htmlFor="department-head-decision">تصمیم نهایی مدیر گروه</label>
               <select id="department-head-decision" value={decision} onChange={(event) => setDecision(event.target.value)} disabled={submitting}>
-                <option value="approved">تأیید پروپوزال</option><option value="revision_requested">درخواست اصلاح</option><option value="rejected">رد پروپوزال</option>
+                <option value="approved">تأیید پروپوزال</option><option value="revision_requested">درخواست اصلاح</option><option value="rejected">رد نهایی پروپوزال</option>
               </select>
+              {decision === 'rejected' && <p className="workflow-final-rejection-note">رد نهایی است؛ دانشجو فقط با ثبت یک پروپوزال جدید می‌تواند دوباره درخواست بدهد.</p>}
               <label htmlFor="department-head-comments">توضیحات و نظر مدیر گروه</label>
               <textarea id="department-head-comments" value={comments} onChange={(event) => setComments(event.target.value)} placeholder="توضیحات خود را بنویسید..." rows={5} required={decision !== 'approved'} disabled={submitting} />
               {message && <div className="dh-alert dh-alert-error">{message}</div>}

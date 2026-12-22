@@ -535,7 +535,7 @@ export async function getAdminOverview() {
 export async function resetAdminProposals() {
   return request('/admin/reset/proposals', {
     method: 'POST',
-    body: JSON.stringify({ confirmation: 'DELETE ALL PROPOSALS' }),
+    body: JSON.stringify({ confirmation: 'RESET NON-REJECTED PROPOSALS' }),
   });
 }
 

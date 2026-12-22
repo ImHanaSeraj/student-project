@@ -45,6 +45,21 @@ test('student profile get and update use the authenticated API and preserve ever
   assert.deepEqual(JSON.parse(calls[1].options.body), profile);
 });
 
+test('revision submission updates the same proposal through its owner-authenticated PUT endpoint', async () => {
+  const proposalData = { title: 'Corrected title', keywords: ['one', 'two', 'three'] };
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url, '/api/proposals/17');
+    assert.equal(options.method, 'PUT');
+    assert.equal(options.headers.Authorization, 'Bearer student-session');
+    assert.deepEqual(JSON.parse(options.body), proposalData);
+    return Response.json({ success: true, proposal: { id: 17, status: 'supervisor_review' } });
+  };
+
+  const response = await api.updateProposal(17, proposalData);
+  assert.equal(response.proposal.id, 17);
+  assert.equal(response.proposal.status, 'supervisor_review');
+});
+
 test('proposal file upload sends multipart data with authorization and no forced JSON content type', async () => {
   const uploaded = new File(['pdf-bytes'], 'proposal.pdf', { type: 'application/pdf' });
   globalThis.fetch = async (url, options) => {

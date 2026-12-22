@@ -25,7 +25,7 @@ class AdminProposalResetTest extends TestCase
         $student = $this->createUser('proposal.reset.student@example.test', 'student', $group);
         $supervisor = $this->createUser('proposal.reset.supervisor@example.test', 'supervisor', $group);
         $departmentHead = $this->createUser('proposal.reset.head@example.test', 'department_head', $group);
-        $proposal = $this->createProposal($student, $supervisor, 'rejected');
+        $proposal = $this->createProposal($student, $supervisor, 'approved');
         $keyword = $proposal->keywords()->create(['keyword' => 'reset keyword']);
         $supervisorApproval = $proposal->approvals()->create([
             'reviewer_id' => $supervisor->id,
@@ -36,7 +36,7 @@ class AdminProposalResetTest extends TestCase
         $headApproval = $proposal->approvals()->create([
             'reviewer_id' => $departmentHead->id,
             'stage' => 'department_head',
-            'decision' => 'rejected',
+            'decision' => 'approved',
             'comments' => 'Review record for reset test',
             'reviewed_at' => now(),
         ]);
@@ -52,8 +52,8 @@ class AdminProposalResetTest extends TestCase
         ]);
         $historicalLog = ActivityLog::create([
             'actor_id' => $supervisor->id,
-            'action' => 'proposal.rejected',
-            'description' => 'Historical rejection audit event',
+            'action' => 'proposal.approved',
+            'description' => 'Historical approval audit event',
             'target_type' => 'proposal',
             'target_id' => $proposal->id,
             'target_label' => $proposal->title,
@@ -61,7 +61,7 @@ class AdminProposalResetTest extends TestCase
 
         Sanctum::actingAs($admin);
         $this->postJson('/api/admin/reset/proposals', [
-            'confirmation' => 'DELETE ALL PROPOSALS',
+            'confirmation' => 'RESET NON-REJECTED PROPOSALS',
         ])->assertOk()
             ->assertJsonPath('deleted.proposals', 1)
             ->assertJsonPath('deleted.approvals', 2)
@@ -86,6 +86,60 @@ class AdminProposalResetTest extends TestCase
         ]);
     }
 
+    public function test_admin_reset_preserves_final_rejected_proposal_and_its_entire_review_history_and_files(): void
+    {
+        Storage::fake('local');
+        $group = AcademicGroup::create(['name' => 'Admin reset final rejection group', 'is_active' => true]);
+        $admin = $this->createUser('proposal.reset.final-admin@example.test', 'admin');
+        $student = $this->createUser('proposal.reset.final-student@example.test', 'student', $group);
+        $supervisor = $this->createUser('proposal.reset.final-supervisor@example.test', 'supervisor', $group);
+        $proposal = $this->createProposal($student, $supervisor, 'rejected');
+        $review = $proposal->approvals()->create([
+            'reviewer_id' => $supervisor->id,
+            'stage' => 'supervisor',
+            'decision' => 'rejected',
+            'comments' => 'Final decision: do not erase this history.',
+            'reviewed_at' => now(),
+        ]);
+        Storage::disk('local')->put('proposals/final-rejection.pdf', 'preserved evidence');
+        $file = $proposal->files()->create([
+            'uploaded_by' => $student->id,
+            'original_name' => 'final-rejection.pdf',
+            'stored_name' => 'final-rejection.pdf',
+            'file_path' => 'proposals/final-rejection.pdf',
+            'mime_type' => 'application/pdf',
+            'file_size' => 18,
+            'file_type' => 'attachment',
+        ]);
+        $audit = ActivityLog::create([
+            'actor_id' => $supervisor->id,
+            'action' => 'proposal.reviewed.supervisor',
+            'description' => 'Final rejection event',
+            'target_type' => 'proposal',
+            'target_id' => $proposal->id,
+            'target_label' => $proposal->title,
+        ]);
+
+        Sanctum::actingAs($admin);
+        $this->postJson('/api/admin/reset/proposals', [
+            'confirmation' => 'RESET NON-REJECTED PROPOSALS',
+        ])->assertOk()
+            ->assertJsonPath('deleted.proposals', 0)
+            ->assertJsonPath('deleted.preserved_final_rejections', 1)
+            ->assertJsonPath('deleted.approvals', 0)
+            ->assertJsonPath('deleted.files', 0);
+
+        $this->assertDatabaseHas('proposals', ['id' => $proposal->id, 'status' => 'rejected']);
+        $this->assertDatabaseHas('proposal_approvals', [
+            'id' => $review->id,
+            'decision' => 'rejected',
+            'comments' => 'Final decision: do not erase this history.',
+        ]);
+        $this->assertDatabaseHas('proposal_files', ['id' => $file->id, 'proposal_id' => $proposal->id]);
+        $this->assertDatabaseHas('activity_logs', ['id' => $audit->id, 'target_id' => $proposal->id]);
+        Storage::disk('local')->assertExists('proposals/final-rejection.pdf');
+    }
+
     public function test_only_admin_with_exact_confirmation_can_reset_proposals(): void
     {
         $group = AcademicGroup::create(['name' => 'Admin reset authorization group', 'is_active' => true]);
@@ -101,7 +155,7 @@ class AdminProposalResetTest extends TestCase
 
         Sanctum::actingAs($student);
         $this->postJson('/api/admin/reset/proposals', [
-            'confirmation' => 'DELETE ALL PROPOSALS',
+            'confirmation' => 'RESET NON-REJECTED PROPOSALS',
         ])->assertForbidden();
         $this->assertDatabaseHas('proposals', ['id' => $proposal->id]);
     }
@@ -138,7 +192,7 @@ class AdminProposalResetTest extends TestCase
         $failure = null;
         try {
             $this->postJson('/api/admin/reset/proposals', [
-                'confirmation' => 'DELETE ALL PROPOSALS',
+                'confirmation' => 'RESET NON-REJECTED PROPOSALS',
             ]);
         } catch (\Throwable $exception) {
             $failure = $exception;

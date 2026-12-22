@@ -20,7 +20,7 @@ class AdminDashboardController extends Controller
     private const ROLES = User::ROLES;
     private const CANONICAL_ACADEMIC_GROUP_ID = 1;
     private const DUPLICATE_ACADEMIC_GROUP_ID = 3;
-    private const PROPOSAL_RESET_CONFIRMATION = 'DELETE ALL PROPOSALS';
+    private const PROPOSAL_RESET_CONFIRMATION = 'RESET NON-REJECTED PROPOSALS';
 
     public function overview()
     {
@@ -91,8 +91,8 @@ class AdminDashboardController extends Controller
     }
 
     /**
-     * Permanently remove all proposal records and their dependent review data.
-     * User accounts, academic groups, profiles and roles are kept; unrelated audit logs remain.
+     * Permanently remove non-rejected proposal records and their dependent data.
+     * Final rejected cases and their complete evidence/history are immutable.
      */
     public function resetProposals(Request $request)
     {
@@ -103,7 +103,15 @@ class AdminDashboardController extends Controller
         ]);
 
         $summary = DB::transaction(function () use ($request) {
-            $proposalIds = Proposal::query()->lockForUpdate()->pluck('id');
+            // Rejected is an immutable final decision; a general reset must
+            // never erase its proposal, evidence, or review/audit history.
+            $lockedProposals = Proposal::query()
+                ->lockForUpdate()
+                ->get(['id', 'status']);
+            $proposalIds = $lockedProposals
+                ->reject(fn (Proposal $proposal) => $proposal->status === 'rejected')
+                ->pluck('id')
+                ->values();
             $filePaths = DB::table('proposal_files')
                 ->whereIn('proposal_id', $proposalIds)
                 ->pluck('file_path')
@@ -111,23 +119,26 @@ class AdminDashboardController extends Controller
 
             $counts = [
                 'proposals' => $proposalIds->count(),
+                'preserved_final_rejections' => $lockedProposals->where('status', 'rejected')->count(),
                 'approvals' => DB::table('proposal_approvals')->whereIn('proposal_id', $proposalIds)->count(),
                 'keywords' => DB::table('proposal_keywords')->whereIn('proposal_id', $proposalIds)->count(),
                 'files' => count($filePaths),
                 'proposal_activity_logs' => ActivityLog::query()
                     ->where('target_type', 'proposal')
+                    ->whereIn('target_id', $proposalIds)
                     ->count(),
             ];
 
             ActivityLog::query()
                 ->where('target_type', 'proposal')
+                ->whereIn('target_id', $proposalIds)
                 ->delete();
             Proposal::query()->whereIn('id', $proposalIds)->delete();
 
             ActivityLogger::record(
                 $request->user(),
                 'admin.proposals.reset',
-                'مدیر سامانه تمام پروپوزال‌ها و داده‌های وابسته به آن‌ها را بازنشانی کرد.',
+                'مدیر سامانه پروپوزال‌های غیرردنهایی را بازنشانی کرد؛ ردهای نهایی و سوابق وابسته حفظ شدند.',
                 'proposal_reset',
                 null,
                 null,
@@ -157,7 +168,7 @@ class AdminDashboardController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => 'تمام پروپوزال‌ها، سوابق تأیید/رد مرتبط، کلیدواژه‌ها و فایل‌های متصل حذف شدند. حساب‌ها، نقش‌ها، پروفایل‌ها، گروه‌ها و گزارش‌های حسابرسی نامرتبط حفظ شدند.',
+            'message' => 'پروپوزال‌های غیرردنهایی و داده‌های وابسته حذف شدند؛ پروپوزال‌های ردشده نهایی، سوابق بررسی، توضیحات و فایل‌های آن‌ها حفظ شدند. حساب‌ها، نقش‌ها، پروفایل‌ها، گروه‌ها و گزارش‌های حسابرسی نامرتبط نیز حفظ شدند.',
             'deleted' => $summary,
             'file_cleanup_pending' => $fileCleanupPending,
         ]);

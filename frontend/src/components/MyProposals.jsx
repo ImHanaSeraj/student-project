@@ -43,7 +43,7 @@ const statusLabels = {
   supervisor_approved: 'تأیید استاد راهنما',
   department_review: 'در انتظار بررسی مدیر گروه',
   approved: 'تأیید نهایی',
-  rejected: 'رد شده',
+  rejected: 'رد نهایی',
 };
 
 const stageLabels = {
@@ -55,7 +55,7 @@ const decisionLabels = {
   pending: 'در انتظار بررسی',
   approved: 'تأیید شده',
   revision_requested: 'درخواست اصلاح',
-  rejected: 'رد شده',
+  rejected: 'رد نهایی',
 };
 
 const decisionIcons = {
@@ -65,7 +65,7 @@ const decisionIcons = {
   rejected: Ban,
 };
 
-export default function MyProposals({ onCreateNew }) {
+export default function MyProposals({ onCreateNew, onEditProposal }) {
   const [proposals, setProposals] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -600,6 +600,16 @@ export default function MyProposals({ onCreateNew }) {
                   مشاهده جزئیات
                   <ChevronLeft size={15} />
                 </button>
+                {proposal.status === 'revision_requested' && (
+                  <button
+                    type="button"
+                    className="my-proposal-view my-proposal-edit"
+                    onClick={() => onEditProposal?.(proposal)}
+                  >
+                    <RotateCcw size={16} />
+                    اصلاح و ارسال مجدد
+                  </button>
+                )}
                 {proposal.status === 'draft' && !proposal.supervisor_id && !proposal.submitted_at && (
                   <button
                     type="button"
@@ -681,10 +691,15 @@ export default function MyProposals({ onCreateNew }) {
               </button>
             </header>
 
-            <div className="my-proposal-modal-status">
-              <CheckCircle2 size={19} />
+            <div className={`my-proposal-modal-status ${selectedProposal.status === 'rejected' ? 'rejected' : ''}`}>
+              {selectedProposal.status === 'rejected' ? <Ban size={19} /> : <CheckCircle2 size={19} />}
               {getStatusLabel(selectedProposal.status)}
             </div>
+            {selectedProposal.status === 'rejected' && (
+              <p className="my-proposal-final-rejection" role="note">
+                تصمیم رد نهایی است و این پرونده قابل ویرایش یا ارسال مجدد نیست. برای درخواست دوباره، پروپوزال جدید ثبت کنید.
+              </p>
+            )}
 
             <h3>{selectedProposal.title}</h3>
 
@@ -771,15 +786,17 @@ export default function MyProposals({ onCreateNew }) {
             <section className="my-proposal-detail" aria-labelledby="proposal-files-heading">
               <strong id="proposal-files-heading">فایل‌های پروپوزال</strong>
               <p>فایل‌های PDF، Word، ODT، RTF یا تصویر؛ حداکثر ۲۰ مگابایت برای هر فایل.</p>
-              <label>
-                افزودن فایل
-                <input
-                  type="file"
-                  accept=".pdf,.doc,.docx,.odt,.rtf,.jpg,.jpeg,.png"
-                  disabled={fileBusy}
-                  onChange={uploadProposalAttachment}
-                />
-              </label>
+              {selectedProposal.status !== 'rejected' ? (
+                <label>
+                  افزودن فایل
+                  <input
+                    type="file"
+                    accept=".pdf,.doc,.docx,.odt,.rtf,.jpg,.jpeg,.png"
+                    disabled={fileBusy}
+                    onChange={uploadProposalAttachment}
+                  />
+                </label>
+              ) : <p>با توجه به رد نهایی، امکان افزودن یا تغییر فایل‌های این پرونده وجود ندارد.</p>}
               {fileBusy && <p role="status">در حال بارگذاری فایل...</p>}
               {fileError && <p role="alert">{fileError}</p>}
               {selectedProposal.files?.length ? (

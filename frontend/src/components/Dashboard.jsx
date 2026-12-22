@@ -253,6 +253,7 @@ function StudentDashboard({
   const [noticeOpen, setNoticeOpen] = useState(false);
   const [proposalSuccess, setProposalSuccess] = useState(false);
   const [proposalSuccessMessage, setProposalSuccessMessage] = useState('پروپوزال با موفقیت ارسال شد.');
+  const [proposalToEdit, setProposalToEdit] = useState(null);
 
   useEffect(() => {
     if (!proposalSuccess) return undefined;
@@ -281,11 +282,24 @@ function StudentDashboard({
 
   const openProfile = () => navigateTo('پروفایل');
   const openProposals = () => navigateTo('پروپوزال‌های من');
-  const openNewProposal = () => navigateTo('ثبت پروپوزال');
+  const openNewProposal = () => {
+    setProposalToEdit(null);
+    navigateTo('ثبت پروپوزال');
+  };
+  const openProposalForEdit = (proposal) => {
+    setProposalToEdit(proposal);
+    navigateTo('ثبت پروپوزال');
+  };
+  const backFromProposalForm = () => {
+    setProposalToEdit(null);
+    openProposals();
+  };
   const handleProposalSuccess = (_proposal, attachmentWarning = '') => {
+    const wasResubmission = Boolean(proposalToEdit);
+    setProposalToEdit(null);
     setProposalSuccessMessage(attachmentWarning
       ? `${attachmentWarning} فایل را می‌توانید از جزئیات پروپوزال دوباره بارگذاری کنید.`
-      : 'پروپوزال با موفقیت ارسال شد.');
+      : wasResubmission ? 'اصلاحات ثبت شد و همان پروپوزال دوباره به جریان بررسی بازگشت.' : 'پروپوزال با موفقیت ارسال شد.');
     setProposalSuccess(true);
     openProposals();
   };
@@ -556,14 +570,15 @@ function StudentDashboard({
           {active === 'پروفایل' && <StudentProfile />}
 
           {active === 'پروپوزال‌های من' && (
-            <MyProposals onCreateNew={openNewProposal} />
+            <MyProposals onCreateNew={openNewProposal} onEditProposal={openProposalForEdit} />
           )}
 
           {active === 'ثبت پروپوزال' && (
             <section className="new-proposal-page">
               <ProposalForm
-                onBack={openProposals}
+                onBack={backFromProposalForm}
                 onSuccess={handleProposalSuccess}
+                proposalToEdit={proposalToEdit}
               />
             </section>
           )}

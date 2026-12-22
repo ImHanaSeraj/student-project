@@ -45,8 +45,9 @@ class ProposalReviewController extends Controller
                 'COUNT(*) as total, '
                 . 'SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as in_review, '
                 . 'SUM(CASE WHEN status IN (?, ?) THEN 1 ELSE 0 END) as approved, '
-                . 'SUM(CASE WHEN status = ? AND revision_stage = ? THEN 1 ELSE 0 END) as revision_requests',
-                ['supervisor_review', 'supervisor_approved', 'approved', 'revision_requested', 'supervisor']
+                . 'SUM(CASE WHEN status = ? AND revision_stage = ? THEN 1 ELSE 0 END) as revision_requests, '
+                . 'SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as rejected',
+                ['supervisor_review', 'supervisor_approved', 'approved', 'revision_requested', 'supervisor', 'rejected']
             )
             ->first();
 
@@ -82,6 +83,7 @@ class ProposalReviewController extends Controller
                 'inReview' => (int) ($proposalStatistics->in_review ?? 0),
                 'approved' => (int) ($proposalStatistics->approved ?? 0),
                 'revisionRequests' => (int) ($proposalStatistics->revision_requests ?? 0),
+                'rejected' => (int) ($proposalStatistics->rejected ?? 0),
                 'activeStudents' => $students->count(),
             ],
             'students' => $students,
@@ -208,6 +210,10 @@ class ProposalReviewController extends Controller
                 abort(403, 'این پروپوزال به شما اختصاص داده نشده است.');
             }
 
+            if ($proposal->status === 'rejected') {
+                abort(409, 'رد نهایی ثبت شده و تصمیم این پروپوزال قابل تغییر یا بازگشایی نیست.');
+            }
+
             // Only proposals in supervisor review can be reviewed.
             if (!in_array($proposal->status, [
                 'submitted',
@@ -331,6 +337,10 @@ class ProposalReviewController extends Controller
 
             if (!$studentGroupId || (int) $studentGroupId !== (int) $academicGroupId) {
                 abort(403, 'این پروپوزال متعلق به گروه آموزشی شما نیست.');
+            }
+
+            if ($proposal->status === 'rejected') {
+                abort(409, 'رد نهایی ثبت شده و تصمیم این پروپوزال قابل تغییر یا بازگشایی نیست.');
             }
 
             // Only supervisor-approved or department-resubmitted proposals

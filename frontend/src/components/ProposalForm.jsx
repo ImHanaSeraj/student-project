@@ -26,6 +26,7 @@ import {
 
 import {
   createProposal,
+  updateProposal,
   getAvailableSupervisors,
   uploadStudentProposalFile,
 } from '../services/api.js';
@@ -56,7 +57,7 @@ const steps = [
   { title: 'تأیید نهایی', icon: CheckCircle2 },
 ];
 
-function ProposalForm({ onSuccess, onBack }) {
+function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
   const [form, setForm] = useState(initialForm);
   const [academicField, setAcademicField] = useState('');
   const [keywords, setKeywords] = useState(['', '', '']);
@@ -76,6 +77,25 @@ function ProposalForm({ onSuccess, onBack }) {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [activeStep, setActiveStep] = useState(0);
+
+  useEffect(() => {
+    if (!proposalToEdit) return;
+
+    setForm(Object.fromEntries(
+      Object.keys(initialForm).map((key) => {
+        const value = proposalToEdit[key] ?? '';
+        return [key, ['start_date', 'expected_end_date'].includes(key) && value
+          ? String(value).slice(0, 10)
+          : value];
+      })
+    ));
+    const savedKeywords = (proposalToEdit.keywords || []).map((item) => item.keyword || item).slice(0, 8);
+    setKeywords(savedKeywords.length >= 3
+      ? savedKeywords
+      : [...savedKeywords, ...Array(3 - savedKeywords.length).fill('')]);
+    setSupervisorId(proposalToEdit.supervisor_id ? String(proposalToEdit.supervisor_id) : '');
+    setActiveStep(0);
+  }, [proposalToEdit]);
 
   // دریافت استادان راهنمای مجاز
   useEffect(() => {
@@ -155,7 +175,7 @@ function ProposalForm({ onSuccess, onBack }) {
 
   const selectedSupervisor = supervisors.find(
     (supervisor) => String(supervisor.id) === String(supervisorId)
-  );
+  ) || proposalToEdit?.supervisor || null;
 
   const filteredSupervisors = supervisors.filter((supervisor) =>
     supervisor.name
@@ -224,7 +244,7 @@ function ProposalForm({ onSuccess, onBack }) {
       return 'لطفاً روش اجرای پروژه را وارد کنید.';
     }
 
-    if (!supervisorId) {
+    if (!proposalToEdit && !supervisorId) {
       return 'لطفاً استاد راهنمای خود را انتخاب کنید.';
     }
 
@@ -268,11 +288,14 @@ function ProposalForm({ onSuccess, onBack }) {
     setLoading(true);
 
     try {
-      const result = await createProposal({
+      const proposalData = {
         ...form,
-        supervisor_id: Number(supervisorId),
+        ...(supervisorId ? { supervisor_id: Number(supervisorId) } : {}),
         keywords: cleanKeywords,
-      });
+      };
+      const result = proposalToEdit
+        ? await updateProposal(proposalToEdit.id, proposalData)
+        : await createProposal(proposalData);
 
       let attachmentWarning = '';
       for (const file of attachments) {
@@ -333,8 +356,8 @@ function ProposalForm({ onSuccess, onBack }) {
       <section className="proposal-hero">
         <img className="proposal-hero-reference-image" src={proposalWideBanner} alt="تصویرسازی برگ‌های سبز در کنار کتاب‌ها و کلاه فارغ‌التحصیلی" />
         <div className="proposal-hero-content">
-          <h1>ثبت پروپوزال پایان‌نامه</h1>
-          <p>لطفاً اطلاعات مربوط به پروپوزال خود را با دقت تکمیل کنید.</p>
+          <h1>{proposalToEdit ? 'اصلاح پروپوزال و ارسال مجدد' : 'ثبت پروپوزال پایان‌نامه'}</h1>
+          <p>{proposalToEdit ? 'اصلاحات درخواستی را اعمال کنید تا همین پرونده به مرحله بررسی بازگردد.' : 'لطفاً اطلاعات مربوط به پروپوزال خود را با دقت تکمیل کنید.'}</p>
         </div>
       </section>
 
@@ -935,7 +958,7 @@ function ProposalForm({ onSuccess, onBack }) {
             disabled={
               loading ||
               supervisorsLoading ||
-              supervisors.length === 0
+              (!proposalToEdit && supervisors.length === 0)
             }
           >
             {loading ? (
@@ -944,12 +967,12 @@ function ProposalForm({ onSuccess, onBack }) {
                   className="proposal-loading-icon"
                   size={20}
                 />
-                در حال ثبت پروپوزال...
+                {proposalToEdit ? 'در حال ارسال مجدد...' : 'در حال ثبت پروپوزال...'}
               </>
             ) : (
               <>
                 <Send size={20} />
-                ثبت و ارسال پروپوزال
+                {proposalToEdit ? 'ثبت اصلاحات و ارسال مجدد' : 'ثبت و ارسال پروپوزال'}
               </>
             )}
           </button>

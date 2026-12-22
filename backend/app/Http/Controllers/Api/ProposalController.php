@@ -353,13 +353,18 @@ class ProposalController extends Controller
     public function update(Request $request, $id)
     {
         $this->ensureStudent($request);
-
         $student = $request->user();
 
+        // Scope ownership before any mutation. A final rejection is immutable,
+        // even if the caller submits a status field intended to reopen it.
         $proposal = Proposal::query()
             ->where('student_id', $student->id)
-            ->where('id', $id)
+            ->whereKey($id)
             ->firstOrFail();
+
+        if ($proposal->status === 'rejected') {
+            abort(409, 'این پروپوزال به‌صورت نهایی رد شده است؛ برای درخواست دوباره یک پروپوزال جدید ثبت کنید.');
+        }
 
         if ($proposal->status !== 'revision_requested') {
             throw ValidationException::withMessages([
@@ -369,59 +374,60 @@ class ProposalController extends Controller
             ]);
         }
 
-        $revisionStage = $proposal->revision_stage;
-
-        if (!in_array($revisionStage, ['supervisor', 'department_head'], true)) {
-            throw ValidationException::withMessages([
-                'revision_stage' => [
-                    'مرحله درخواست اصلاح پروپوزال معتبر نیست.',
-                ],
-            ]);
-        }
-
         $validated = $this->validateProposal($request);
 
-        DB::transaction(function () use (
-            $proposal,
-            $validated,
-            $revisionStage
-        ) {
+        $proposal = DB::transaction(function () use ($student, $id, $validated) {
+            // Re-read and lock inside the mutation transaction so a concurrent
+            // final review cannot race a student resubmission.
+            $proposal = Proposal::query()
+                ->where('student_id', $student->id)
+                ->whereKey($id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($proposal->status === 'rejected') {
+                abort(409, 'این پروپوزال به‌صورت نهایی رد شده است؛ برای درخواست دوباره یک پروپوزال جدید ثبت کنید.');
+            }
+
+            if ($proposal->status !== 'revision_requested') {
+                throw ValidationException::withMessages([
+                    'proposal' => ['این پروپوزال دیگر در وضعیت نیازمند اصلاح نیست.'],
+                ]);
+            }
+
+            $revisionStage = $proposal->revision_stage;
+            if (!in_array($revisionStage, ['supervisor', 'department_head'], true)) {
+                throw ValidationException::withMessages([
+                    'revision_stage' => ['مرحله درخواست اصلاح پروپوزال معتبر نیست.'],
+                ]);
+            }
+
             $proposal->update([
                 'title' => $validated['title'],
                 'short_description' => $validated['short_description'] ?? null,
                 'objectives' => $validated['objectives'] ?? null,
                 'project_description' => $validated['project_description'],
                 'methodology' => $validated['methodology'],
-
                 'start_date' => $validated['start_date'] ?? null,
                 'expected_end_date' => $validated['expected_end_date'] ?? null,
-
                 'beneficiary_community' => $validated['beneficiary_community'] ?? null,
                 'required_facilities' => $validated['required_facilities'] ?? null,
                 'additional_explanations' => $validated['additional_explanations'] ?? null,
-
-                // بازگشت به مرحله‌ای که درخواست اصلاح داده بود
+                // Re-enter at the stage that requested the changes.
                 'status' => $revisionStage === 'supervisor'
                     ? 'supervisor_review'
                     : 'department_review',
-
-                // درخواست اصلاح قبلی پس از ارسال مجدد بسته می‌شود
                 'revision_stage' => null,
-
                 'submitted_at' => now(),
             ]);
 
-            // سوابق بررسی قبلی حذف نمی‌شوند
+            // Review decisions and comments are append-only; retain all prior rows.
             $this->saveKeywords($proposal, $validated['keywords']);
+
+            return $proposal->refresh();
         });
 
-        $proposal->refresh();
-
-        $proposal->load([
-            'keywords',
-            'supervisor:id,name',
-        ]);
-
+        $proposal->load(['keywords', 'supervisor:id,name']);
         ActivityLogger::record(
             $student,
             'proposal.resubmitted',
@@ -434,10 +440,11 @@ class ProposalController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => $revisionStage === 'supervisor'
+            'message' => $proposal->status === 'supervisor_review'
                 ? 'پروپوزال اصلاح و مجدداً برای استاد راهنما ارسال شد.'
                 : 'پروپوزال اصلاح و مجدداً برای مدیر گروه ارسال شد.',
             'proposal' => $proposal,
         ]);
     }
+
 }

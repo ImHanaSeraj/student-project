@@ -432,3 +432,6 @@
   .dh-modal-details { grid-template-columns: 1fr; }
   .dh-modal-details > div:nth-last-child(-n+2) { grid-column: auto; }
 }
+
+.workflow-final-rejection-note { margin: 0; padding: 10px 12px; border: 1px solid #db9a9a; border-radius: 9px; color: #7a2929; background: #fff2f2; font-size: 11px; line-height: 1.8; }
+.dh-dark .workflow-final-rejection-note { color: #ffdede; border-color: #874d4d; background: #482b2b; }

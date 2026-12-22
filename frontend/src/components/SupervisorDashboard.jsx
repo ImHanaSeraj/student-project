@@ -40,6 +40,7 @@ const EMPTY_STATS = {
   inReview: 0,
   approved: 0,
   revisionRequests: 0,
+  rejected: 0,
   activeStudents: 0,
 };
 
@@ -49,7 +50,7 @@ const statusLabels = {
   supervisor_approved: 'تأیید شده',
   approved: 'تأیید شده',
   revision_requested: 'نیاز به اصلاح',
-  rejected: 'رد شده',
+  rejected: 'رد نهایی',
   department_review: 'ارسال‌شده به مدیر گروه',
   draft: 'پیش‌نویس',
 };
@@ -90,7 +91,7 @@ function statusMessage(status) {
     supervisor_approved: 'پروپوزال توسط استاد راهنما تأیید شد',
     approved: 'پروپوزال تأیید نهایی شد',
     revision_requested: 'برای پروپوزال درخواست اصلاح ثبت شد',
-    rejected: 'وضعیت پروپوزال به ردشده تغییر کرد',
+    rejected: 'رد نهایی پروپوزال ثبت شد',
     department_review: 'پروپوزال به مدیر گروه ارجاع شد',
     draft: 'پیش‌نویس پروپوزال به‌روزرسانی شد',
   }[status] || 'پروپوزال به‌روزرسانی شد');
@@ -260,6 +261,7 @@ export default function SupervisorDashboard({
     { key: 'activeStudents', value: computedStats.activeStudents, label: 'دانشجویان فعال', icon: Users, tone: 'aqua' },
     { key: 'revisionRequests', value: computedStats.revisionRequests, label: 'درخواست اصلاح', icon: RotateCcw, tone: 'mint' },
     { key: 'approved', value: computedStats.approved, label: 'پروپوزال تأیید شده', icon: CheckCircle2, tone: 'green' },
+    { key: 'rejected', value: computedStats.rejected, label: 'رد نهایی', icon: XCircle, tone: 'red' },
     { key: 'inReview', value: computedStats.inReview, label: 'پروپوزال در دست بررسی', icon: FileText, tone: 'blue' },
   ];
 
@@ -489,7 +491,8 @@ export default function SupervisorDashboard({
               <Detail title="کلیدواژه‌ها">{Array.isArray(selectedProposal.keywords) ? selectedProposal.keywords.map((item) => item.keyword || item.name || item).join('، ') : 'کلیدواژه‌ای ثبت نشده است.'}</Detail>
               <form onSubmit={submitReview}>
                 <label htmlFor="supervisor-decision">تصمیم نهایی</label>
-                <select id="supervisor-decision" value={decision} onChange={(event) => setDecision(event.target.value)} disabled={submitting}><option value="approved">تأیید پروپوزال</option><option value="revision_requested">درخواست اصلاح</option><option value="rejected">رد پروپوزال</option></select>
+                <select id="supervisor-decision" value={decision} onChange={(event) => setDecision(event.target.value)} disabled={submitting}><option value="approved">تأیید پروپوزال</option><option value="revision_requested">درخواست اصلاح</option><option value="rejected">رد نهایی پروپوزال</option></select>
+                {decision === 'rejected' && <p className="workflow-final-rejection-note">رد نهایی است؛ دانشجو فقط با ثبت یک پروپوزال جدید می‌تواند دوباره درخواست بدهد.</p>}
                 <label htmlFor="supervisor-comments">توضیحات و نظر استاد</label>
                 <textarea id="supervisor-comments" value={comments} onChange={(event) => setComments(event.target.value)} placeholder="توضیحات خود را بنویسید..." rows={5} required={decision !== 'approved'} disabled={submitting} />
                 {message && <div className="supx-modal-message">{message}</div>}

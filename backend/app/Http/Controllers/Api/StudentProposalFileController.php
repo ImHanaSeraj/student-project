@@ -21,6 +21,7 @@ class StudentProposalFileController extends Controller
             ->where('student_id', $student->id)
             ->whereKey($proposalId)
             ->firstOrFail();
+        abort_if($proposal->status === 'rejected', 409, 'پروپوزال رد نهایی شده و دیگر قابل تغییر نیست.');
 
         $validated = $request->validate([
             'file' => ['required', 'file', 'mimes:pdf,doc,docx,odt,rtf,jpg,jpeg,png', 'max:20480'],
@@ -37,25 +38,35 @@ class StudentProposalFileController extends Controller
         abort_if($diskName === 'public' || $diskVisibility === 'public', 500, 'فضای ذخیره‌سازی فایل‌های پروپوزال باید خصوصی باشد.');
         $directory = 'proposals/'.$proposal->id;
         $storedName = Str::uuid()->toString().'.'.$uploaded->extension();
-        $path = $uploaded->storeAs($directory, $storedName, $diskName);
-        if (!$path) {
-            abort(500, 'ذخیره فایل در فضای خصوصی سرور انجام نشد.');
-        }
 
-        try {
-            $file = DB::transaction(fn () => $proposal->files()->create([
-                'uploaded_by' => $student->id,
-                'original_name' => $this->cleanOriginalName($uploaded->getClientOriginalName()),
-                'stored_name' => $storedName,
-                'file_path' => $path,
-                'mime_type' => $uploaded->getMimeType(),
-                'file_size' => $uploaded->getSize(),
-                'file_type' => $validated['file_type'] ?? 'attachment',
-            ]));
-        } catch (\Throwable $exception) {
-            Storage::disk($diskName)->delete($path);
-            throw $exception;
-        }
+        $file = DB::transaction(function () use ($student, $proposalId, $diskName, $directory, $storedName, $uploaded, $validated) {
+            $lockedProposal = Proposal::query()
+                ->where('student_id', $student->id)
+                ->whereKey($proposalId)
+                ->lockForUpdate()
+                ->firstOrFail();
+            abort_if($lockedProposal->status === 'rejected', 409, 'پروپوزال رد نهایی شده و دیگر قابل تغییر نیست.');
+
+            $path = $uploaded->storeAs($directory, $storedName, $diskName);
+            if (!$path) {
+                abort(500, 'ذخیره فایل در فضای خصوصی سرور انجام نشد.');
+            }
+
+            try {
+                return $lockedProposal->files()->create([
+                    'uploaded_by' => $student->id,
+                    'original_name' => $this->cleanOriginalName($uploaded->getClientOriginalName()),
+                    'stored_name' => $storedName,
+                    'file_path' => $path,
+                    'mime_type' => $uploaded->getMimeType(),
+                    'file_size' => $uploaded->getSize(),
+                    'file_type' => $validated['file_type'] ?? 'attachment',
+                ]);
+            } catch (\Throwable $exception) {
+                Storage::disk($diskName)->delete($path);
+                throw $exception;
+            }
+        });
 
         return response()->json([
             'success' => true,

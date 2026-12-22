@@ -67,7 +67,7 @@ const approvalDecisionLabels = {
   pending: 'در انتظار بررسی',
   approved: 'تأیید شده',
   revision_requested: 'نیازمند اصلاح',
-  rejected: 'رد شده',
+  rejected: 'رد نهایی',
 };
 
 const proposalStatusPrintLabels = {
@@ -78,7 +78,7 @@ const proposalStatusPrintLabels = {
   supervisor_approved: 'تأیید استاد راهنما',
   department_review: 'در انتظار بررسی مدیر گروه',
   approved: 'تأیید نهایی',
-  rejected: 'ردشده',
+  rejected: 'رد نهایی',
 };
 
 const formatProposalDate = (value) => {

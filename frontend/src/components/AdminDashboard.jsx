@@ -68,7 +68,7 @@ const STATUS_INFO = {
   department_review: { label: 'بررسی مدیر گروه', color: '#70c8ff' },
   revision_requested: { label: 'نیازمند اصلاح', color: '#efba4f' },
   approved: { label: 'تأییدشده', color: '#22d49b' },
-  rejected: { label: 'ردشده', color: '#ed6572' },
+  rejected: { label: 'رد نهایی', color: '#ed6572' },
   draft: { label: 'پیش‌نویس', color: '#9caea5' },
 };
 const faNumber = (value) => Number(value || 0).toLocaleString('fa-IR');
@@ -273,10 +273,10 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
 
   const handleResetProposals = async (event) => {
     event.preventDefault();
-    if (resetConfirmation !== 'DELETE ALL PROPOSALS') return;
+    if (resetConfirmation !== 'RESET NON-REJECTED PROPOSALS') return;
 
     const confirmed = window.confirm(
-      'تأیید نهایی: تمام پروپوزال‌ها در همه وضعیت‌ها، سوابق تأیید/رد، کلیدواژه‌ها، فایل‌ها و رویدادهای فعالیت مرتبط حذف می‌شوند. حساب‌ها، نقش‌ها، گروه‌ها، پروفایل‌ها و گزارش‌های نامرتبط باقی می‌مانند. این کار برگشت‌پذیر نیست. ادامه می‌دهید؟',
+      'تأیید نهایی: پروپوزال‌های غیرردنهایی به‌همراه سوابق و فایل‌های وابسته حذف می‌شوند. پروپوزال‌های رد نهایی و تمام تاریخچه و فایل‌های آن‌ها حفظ خواهند شد. این کار برای داده‌های حذف‌شونده برگشت‌پذیر نیست. ادامه می‌دهید؟',
     );
     if (!confirmed) return;
 
@@ -292,7 +292,7 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
         ? ` پاک‌سازی ${faNumber(result.file_cleanup_pending)} فایل در فضای ذخیره‌سازی نیازمند پیگیری است.`
         : '';
       setNotice(
-        `${faNumber(deleted.proposals)} پروپوزال، ${faNumber(deleted.approvals)} سابقه بررسی، ${faNumber(deleted.keywords)} کلیدواژه، ${faNumber(deleted.proposal_activity_logs)} رویداد مرتبط و ${faNumber(deleted.files)} فایل حذف شد.${cleanupNote}`,
+        `${faNumber(deleted.proposals)} پروپوزال غیرردنهایی، ${faNumber(deleted.approvals)} سابقه بررسی، ${faNumber(deleted.keywords)} کلیدواژه، ${faNumber(deleted.proposal_activity_logs)} رویداد مرتبط و ${faNumber(deleted.files)} فایل حذف شد؛ ${faNumber(deleted.preserved_final_rejections)} پروپوزال رد نهایی حفظ شد.${cleanupNote}`,
       );
     } catch (requestError) {
       setError(requestError.message || 'ریست پروپوزال‌ها انجام نشد.');
@@ -301,25 +301,30 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
     }
   };
 
-  const renderProposalReset = () => (
+  const renderProposalReset = () => {
+    const totalProposals = Number(stats.proposals || 0);
+    const finalRejected = Number(stats.rejected_proposals || 0);
+    const resettableProposals = Math.max(0, totalProposals - finalRejected);
+
+    return (
     <section className="admin-panel admin-proposal-reset-panel">
       <PanelTitle icon={Trash2} title="ریست پروپوزال‌ها" caption="پاک‌کردن اطلاعات پروپوزال و سوابق بررسی، بدون حذف حساب‌ها یا گروه‌ها" />
       <div className="admin-reset-warning" role="note">
         <AlertTriangle size={23} />
         <div>
           <strong>عملیات دائمی و غیرقابل‌بازگشت</strong>
-          <p>تمام پروپوزال‌ها، فارغ از وضعیت (پیش‌نویس، در حال بررسی، اصلاح، تأییدشده یا ردشده)، به‌همراه سوابق تأیید/رد، کلیدواژه‌ها، فایل‌های متصل و رویدادهای فعالیت مربوط به آن پروپوزال‌ها حذف می‌شوند. حساب‌های کاربری، نقش‌ها، گروه‌های آموزشی، پروفایل دانشجویان و گزارش‌های نامرتبط باقی می‌مانند؛ یک رویداد جدید برای ثبت خود عملیات ریست ایجاد خواهد شد. گردش‌کار تأیید برای داده‌های جدید تغییر نمی‌کند.</p>
-          <p>تعداد پروپوزال‌های فعلی: <b>{faNumber(stats.proposals || 0)}</b></p>
+          <p>پروپوزال‌های غیرردنهایی و سوابق، کلیدواژه‌ها، فایل‌ها و رویدادهای وابسته حذف می‌شوند. پروپوزال‌های رد نهایی، تصمیم‌ها، توضیحات، فایل‌ها و رویدادهای آن‌ها حذف یا بازنویسی نمی‌شوند. حساب‌ها، نقش‌ها، گروه‌ها، پروفایل دانشجویان و رویدادهای نامرتبط حفظ خواهند شد.</p>
+          <p>کل پروپوزال‌ها: <b>{faNumber(totalProposals)}</b> — رد نهاییِ محفوظ: <b>{faNumber(finalRejected)}</b> — قابل ریست: <b>{faNumber(resettableProposals)}</b></p>
         </div>
       </div>
       <form className="admin-reset-form" onSubmit={handleResetProposals}>
-        <label htmlFor="admin-proposal-reset-confirmation">برای ادامه عبارت زیر را دقیقاً وارد کنید: <bdi>DELETE ALL PROPOSALS</bdi></label>
+        <label htmlFor="admin-proposal-reset-confirmation">برای ادامه عبارت زیر را دقیقاً وارد کنید: <bdi>RESET NON-REJECTED PROPOSALS</bdi></label>
         <input
           id="admin-proposal-reset-confirmation"
           type="text"
           value={resetConfirmation}
           onChange={(event) => setResetConfirmation(event.target.value)}
-          placeholder="DELETE ALL PROPOSALS"
+          placeholder="RESET NON-REJECTED PROPOSALS"
           autoComplete="off"
           spellCheck="false"
           dir="ltr"
@@ -327,14 +332,15 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
         <button
           className="admin-reset-button"
           type="submit"
-          disabled={resettingProposals || Number(stats.proposals || 0) === 0 || resetConfirmation !== 'DELETE ALL PROPOSALS'}
+          disabled={resettingProposals || resettableProposals === 0 || resetConfirmation !== 'RESET NON-REJECTED PROPOSALS'}
         >
           {resettingProposals ? <RefreshCw className="admin-spin" size={17} /> : <Trash2 size={17} />}
-          {resettingProposals ? 'در حال حذف...' : 'حذف همه پروپوزال‌ها و سوابق بررسی'}
+          {resettingProposals ? 'در حال حذف...' : 'حذف پروپوزال‌های غیرردنهایی'}
         </button>
       </form>
     </section>
-  );
+    );
+  };
 
   const renderStatCards = () => (
     <div className="admin-stat-grid">
