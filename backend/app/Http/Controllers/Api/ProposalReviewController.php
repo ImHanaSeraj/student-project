@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\AcademicGroup;
 use App\Models\Proposal;
+use App\Models\ProposalApproval;
 use App\Models\User;
 use App\Support\ActivityLogger;
 use Illuminate\Database\Eloquent\Builder;
@@ -28,7 +29,10 @@ class ProposalReviewController extends Controller
 
         $proposals = Proposal::with([
             'student:id,name,email',
+            'student.studentProfile',
+            'academicGroup',
             'keywords',
+            'files:id,proposal_id,original_name,mime_type,file_size,file_type,created_at',
             'approvals.reviewer:id,name,role,roles',
         ])
             ->where('supervisor_id', $supervisor->id)
@@ -68,7 +72,24 @@ class ProposalReviewController extends Controller
             ->limit(5)
             ->get(['id', 'student_id', 'title', 'status', 'revision_stage', 'submitted_at', 'updated_at']);
 
-        $revisionRequests = Proposal::with(['student:id,name', 'keywords'])
+        $reviewHistory = ProposalApproval::with([
+            'proposal:id,title,student_id,status',
+            'proposal.student:id,name',
+        ])
+            ->where('reviewer_id', $supervisor->id)
+            ->where('stage', 'supervisor')
+            ->latest('reviewed_at')
+            ->latest('id')
+            ->get();
+
+        $revisionRequests = Proposal::with([
+            'student:id,name,email',
+            'student.studentProfile',
+            'academicGroup',
+            'keywords',
+            'files:id,proposal_id,original_name,mime_type,file_size,file_type,created_at',
+            'approvals.reviewer:id,name,role,roles',
+        ])
             ->where('supervisor_id', $supervisor->id)
             ->where('status', 'revision_requested')
             ->where('revision_stage', 'supervisor')
@@ -88,6 +109,7 @@ class ProposalReviewController extends Controller
             ],
             'students' => $students,
             'activity' => $recentActivity,
+            'reviewHistory' => $reviewHistory,
             'revisionRequests' => $revisionRequests,
         ]);
     }

@@ -384,6 +384,25 @@ export async function getSupervisorProposals() {
   });
 }
 
+export async function downloadSupervisorProposalFile(proposalId, fileId) {
+  const token = localStorage.getItem('student_project_token');
+  const response = await fetch(`${API_BASE_URL}/proposals/${encodeURIComponent(proposalId)}/files/${encodeURIComponent(fileId)}/download`, {
+    headers: {
+      Accept: 'application/octet-stream',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+
+  if (!response.ok) {
+    let data = {};
+    try { data = await response.json(); } catch { /* non-JSON error response */ }
+    if (response.status === 401 || data.code === 'account_inactive') clearStoredAuth();
+    throw new Error(data.message || 'دریافت فایل پروپوزال ناموفق بود.');
+  }
+
+  return response.blob();
+}
+
 // ثبت نتیجه بررسی استاد راهنما
 export async function reviewProposalBySupervisor(id, reviewData) {
   if (!id) {

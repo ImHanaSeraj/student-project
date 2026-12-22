@@ -87,11 +87,7 @@ class StudentProposalFileController extends Controller
 
     private function serveFile(Request $request, int $proposalId, int $fileId, bool $inline)
     {
-        $this->ensureStudent($request);
-        $proposal = Proposal::query()
-            ->where('student_id', $request->user()->id)
-            ->whereKey($proposalId)
-            ->firstOrFail();
+        $proposal = $this->findAccessibleProposal($request, $proposalId);
         $file = $proposal->files()->whereKey($fileId)->firstOrFail();
         $disk = Storage::disk(config('filesystems.default'));
 
@@ -119,11 +115,7 @@ class StudentProposalFileController extends Controller
 
     public function metadata(Request $request, int $proposalId)
     {
-        $this->ensureStudent($request);
-        $proposal = Proposal::query()
-            ->where('student_id', $request->user()->id)
-            ->whereKey($proposalId)
-            ->firstOrFail();
+        $proposal = $this->findAccessibleProposal($request, $proposalId);
 
         return response()->json([
             'success' => true,
@@ -135,7 +127,29 @@ class StudentProposalFileController extends Controller
 
     private function ensureStudent(Request $request): void
     {
-        abort_unless($request->user()?->hasRole('student'), 403, 'فقط دانشجویان به فایل‌های پروپوزال دسترسی دارند.');
+        abort_unless($request->user()?->hasRole('student'), 403, 'فقط دانشجویان به این بخش دسترسی دارند.');
+    }
+
+    private function findAccessibleProposal(Request $request, int $proposalId): Proposal
+    {
+        $user = $request->user();
+        abort_unless(
+            $user && ($user->hasRole('student') || $user->hasRole('supervisor')),
+            403,
+            'فقط دانشجو یا استاد راهنمای مسئول به فایل‌های پروپوزال دسترسی دارند.'
+        );
+
+        return Proposal::query()
+            ->whereKey($proposalId)
+            ->where(function ($query) use ($user): void {
+                if ($user->hasRole('student')) {
+                    $query->orWhere('student_id', $user->id);
+                }
+                if ($user->hasRole('supervisor')) {
+                    $query->orWhere('supervisor_id', $user->id);
+                }
+            })
+            ->firstOrFail();
     }
 
     private function fileMetadata(ProposalFile $file): array

@@ -328,7 +328,22 @@
 .supx-modal form label { margin-top: 4px; font-size: 10px; font-weight: 750; }
 .supx-modal form select, .supx-modal form textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--sx-border); border-radius: 9px; outline: none; color: var(--sx-ink); background: var(--sx-page); font-size: 10px; }
 .supx-modal form textarea { resize: vertical; line-height: 1.8; }
+.supx-detail-full { grid-column: 1 / -1; }
+.supx-detail-full > ul, .supx-detail-full > ol { display: grid; gap: 9px; margin: 9px 0 0; padding-inline-start: 20px; }
+.supx-detail-full li { padding-inline-start: 3px; color: var(--sx-muted); font-size: 10px; line-height: 1.8; }
+.supx-detail-full li > button { margin-inline-start: 10px; padding: 5px 9px; border: 0; border-radius: 7px; color: #087957; background: #e3f4eb; font: inherit; font-weight: 750; }
+.supx-detail-full ol li b, .supx-detail-full ol li span { display: block; }
+.supx-detail-full ol li time { margin-inline-start: 9px; }
+.supx-detail-full ol li p { margin: 3px 0 0; white-space: pre-wrap; }
+.supx-review-history { display: grid; gap: 10px; }
+.supx-review-history-item { display: flex; align-items: flex-start; gap: 12px; padding: 14px; border: 1px solid var(--sx-border); border-radius: 11px; background: var(--sx-card); }
+.supx-review-history-item > div { display: grid; min-width: 0; flex: 1; gap: 5px; }
+.supx-review-history-item strong { color: var(--sx-ink); font-size: 11px; }
+.supx-review-history-item span, .supx-review-history-item time { color: var(--sx-muted); font-size: 9px; }
+.supx-review-history-item p { margin: 2px 0 0; color: var(--sx-muted); font-size: 10px; line-height: 1.8; white-space: pre-wrap; }
+.supx-subsection-title { margin: 22px 0 11px; color: var(--sx-ink); font-size: 13px; }
 .supx-modal-message { padding: 9px 11px; border-radius: 8px; color: #9c3838; background: #fff0ef; font-size: 10px; }
+.supx-modal-body > .supx-modal-message { grid-column: 1 / -1; }
 .supx-submit { min-height: 43px; margin-top: 5px; border: 0; border-radius: 9px; color: #fff; background: #087b58; font-size: 11px; font-weight: 800; }
 .supx-submit:disabled { opacity: .6; cursor: wait; }
 

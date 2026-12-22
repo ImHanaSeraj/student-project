@@ -24,6 +24,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import {
+  downloadSupervisorProposalFile,
   getSupervisorProposals,
   reviewProposalBySupervisor,
 } from '../services/api';
@@ -53,6 +54,12 @@ const statusLabels = {
   rejected: 'رد نهایی',
   department_review: 'ارسال‌شده به مدیر گروه',
   draft: 'پیش‌نویس',
+};
+
+const decisionLabels = {
+  approved: 'تأیید استاد راهنما',
+  revision_requested: 'درخواست اصلاح',
+  rejected: 'رد نهایی',
 };
 
 const statusTones = {
@@ -112,6 +119,7 @@ export default function SupervisorDashboard({
   const [proposals, setProposals] = useState([]);
   const [students, setStudents] = useState([]);
   const [activity, setActivity] = useState([]);
+  const [reviewHistory, setReviewHistory] = useState([]);
   const [revisionRequests, setRevisionRequests] = useState([]);
   const [statistics, setStatistics] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -156,6 +164,7 @@ export default function SupervisorDashboard({
       setProposals(Array.isArray(response?.proposals) ? response.proposals : []);
       setStudents(Array.isArray(response?.students) ? response.students : []);
       setActivity(Array.isArray(response?.activity) ? response.activity : (Array.isArray(response?.proposals) ? response.proposals : []));
+      setReviewHistory(Array.isArray(response?.reviewHistory) ? response.reviewHistory : []);
       setRevisionRequests(Array.isArray(response?.revisionRequests) ? response.revisionRequests : []);
       setStatistics(response?.statistics || null);
     } catch (err) {
@@ -233,6 +242,22 @@ export default function SupervisorDashboard({
       setMessage(err.message || 'ثبت تصمیم ناموفق بود.');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const downloadProposalFile = async (file) => {
+    try {
+      const blob = await downloadSupervisorProposalFile(selectedProposal.id, file.id);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = file.original_name || 'proposal-file';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      setMessage(err.message || 'دریافت فایل پروپوزال ناموفق بود.');
     }
   };
 
@@ -381,10 +406,29 @@ export default function SupervisorDashboard({
     </section>
   );
 
+  const renderReviewHistory = () => (
+    <div className="supx-review-history" aria-label="سوابق بررسی استاد راهنما">
+      {reviewHistory.length ? reviewHistory.map((record) => (
+        <article className="supx-review-history-item" key={record.id}>
+          <span className={`supx-announcement-dot supx-dot-${statusTones[record.decision] || 'muted'}`} />
+          <div>
+            <strong>{record.proposal?.title || 'پروپوزال بدون عنوان'} · {decisionLabels[record.decision] || record.decision}</strong>
+            <span>دانشجو: {record.proposal?.student?.name || 'نامشخص'}</span>
+            {record.comments && <p>{record.comments}</p>}
+          </div>
+          <time>{formatDate(record.reviewed_at)}</time>
+        </article>
+      )) : <div className="supx-empty-state">هنوز تصمیمی از سوی شما ثبت نشده است.</div>}
+    </div>
+  );
+
   const renderAnnouncementsPage = () => (
     <section className="supx-section-page">
-      <PageHeading title="اطلاعیه‌ها و رویدادها" description="آخرین رویدادهای ثبت‌شده برای پروپوزال‌های شما." onRefresh={loadProposals} loading={loading} />
+      <PageHeading title="اطلاعیه‌ها و سوابق بررسی" description="رویدادهای پروپوزال‌ها و تاریخچهٔ ثبت‌شدهٔ تصمیم‌های شما." onRefresh={loadProposals} loading={loading} />
+      <h2 className="supx-subsection-title">آخرین به‌روزرسانی‌ها</h2>
       {renderActivity(activity)}
+      <h2 className="supx-subsection-title">سوابق کامل بررسی</h2>
+      {renderReviewHistory()}
     </section>
   );
 
@@ -485,19 +529,32 @@ export default function SupervisorDashboard({
           <section className="supx-modal" role="dialog" aria-modal="true" aria-labelledby="supx-review-title" onClick={(event) => event.stopPropagation()}>
             <header><div><span>ارزیابی علمی</span><h2 id="supx-review-title">بررسی پروپوزال</h2></div><button type="button" disabled={submitting} onClick={closeProposal} aria-label="بستن"><X size={21} /></button></header>
             <div className="supx-modal-body">
-              <Detail title="عنوان پروپوزال">{selectedProposal.title}</Detail>
-              <Detail title="نام دانشجو">{selectedProposal.student?.name || 'نامشخص'}</Detail>
-              <Detail title="چکیده">{selectedProposal.abstract || 'چکیده‌ای ثبت نشده است.'}</Detail>
-              <Detail title="کلیدواژه‌ها">{Array.isArray(selectedProposal.keywords) ? selectedProposal.keywords.map((item) => item.keyword || item.name || item).join('، ') : 'کلیدواژه‌ای ثبت نشده است.'}</Detail>
-              <form onSubmit={submitReview}>
+              <Detail title="عنوان پروپوزال">{selectedProposal.title || 'ثبت نشده است'}</Detail>
+              <Detail title="دانشجو">{selectedProposal.student?.name || 'نامشخص'}{selectedProposal.student?.email ? ` · ${selectedProposal.student.email}` : ''}</Detail>
+              <Detail title="گروه آموزشی">{selectedProposal.academic_group?.name || selectedProposal.student?.student_profile?.academic_group || 'ثبت نشده است'}</Detail>
+              <Detail title="شماره دانشجویی">{selectedProposal.student?.student_profile?.student_id || 'ثبت نشده است'}</Detail>
+              <Detail title="رشته و گرایش">{[selectedProposal.student?.student_profile?.field_of_study, selectedProposal.student?.student_profile?.specialization].filter(Boolean).join(' · ') || 'ثبت نشده است'}</Detail>
+              <Detail title="نیمسال و سال تحصیلی">{[selectedProposal.academic_semester && `نیمسال ${faNumber(selectedProposal.academic_semester)}`, selectedProposal.academic_year && faNumber(selectedProposal.academic_year)].filter(Boolean).join(' · ') || 'ثبت نشده است'}</Detail>
+              <Detail title="شرح کوتاه">{selectedProposal.short_description || 'ثبت نشده است'}</Detail>
+              <Detail title="اهداف پروژه">{selectedProposal.objectives || 'ثبت نشده است'}</Detail>
+              <Detail title="شرح کامل پروژه">{selectedProposal.project_description || 'ثبت نشده است'}</Detail>
+              <Detail title="روش‌شناسی">{selectedProposal.methodology || 'ثبت نشده است'}</Detail>
+              <Detail title="کلیدواژه‌ها">{Array.isArray(selectedProposal.keywords) && selectedProposal.keywords.length ? selectedProposal.keywords.map((item) => item.keyword || item.name || item).join('، ') : 'کلیدواژه‌ای ثبت نشده است.'}</Detail>
+              <Detail title="بازهٔ زمانی پروژه">{`${formatDate(selectedProposal.start_date)} تا ${formatDate(selectedProposal.expected_end_date)}`}</Detail>
+              <Detail title="جامعهٔ بهره‌مند">{selectedProposal.beneficiary_community || 'ثبت نشده است'}</Detail>
+              <Detail title="امکانات موردنیاز">{selectedProposal.required_facilities || 'ثبت نشده است'}</Detail>
+              <Detail title="توضیحات تکمیلی">{selectedProposal.additional_explanations || 'ثبت نشده است'}</Detail>
+              <div className="supx-detail supx-detail-full"><strong>پیوست‌ها و مستندات</strong>{selectedProposal.files?.length ? <ul>{selectedProposal.files.map((file) => <li key={file.id}><span>{file.original_name} {file.file_size ? `(${faNumber(Math.ceil(file.file_size / 1024))} کیلوبایت)` : ''}</span><button type="button" onClick={() => downloadProposalFile(file)}>دریافت فایل</button></li>)}</ul> : <p>فایلی بارگذاری نشده است.</p>}</div>
+              <div className="supx-detail supx-detail-full"><strong>سوابق کامل تصمیم‌ها</strong>{selectedProposal.approvals?.length ? <ol>{[...selectedProposal.approvals].sort((a, b) => new Date(a.reviewed_at || a.created_at) - new Date(b.reviewed_at || b.created_at)).map((record) => <li key={record.id}><b>{record.stage === 'supervisor' ? 'استاد راهنما' : 'مدیر گروه'} · {decisionLabels[record.decision] || record.decision}</b><time>{formatDate(record.reviewed_at)}</time>{record.reviewer?.name && <span>ثبت‌کننده: {record.reviewer.name}</span>}{record.comments && <p>{record.comments}</p>}</li>)}</ol> : <p>هنوز سابقهٔ تصمیمی ثبت نشده است.</p>}</div>
+              {message && <div className="supx-modal-message">{message}</div>}
+              {isReviewable(selectedProposal) && <form onSubmit={submitReview}>
                 <label htmlFor="supervisor-decision">تصمیم نهایی</label>
                 <select id="supervisor-decision" value={decision} onChange={(event) => setDecision(event.target.value)} disabled={submitting}><option value="approved">تأیید پروپوزال</option><option value="revision_requested">درخواست اصلاح</option><option value="rejected">رد نهایی پروپوزال</option></select>
                 {decision === 'rejected' && <p className="workflow-final-rejection-note">رد نهایی است؛ دانشجو فقط با ثبت یک پروپوزال جدید می‌تواند دوباره درخواست بدهد.</p>}
                 <label htmlFor="supervisor-comments">توضیحات و نظر استاد</label>
                 <textarea id="supervisor-comments" value={comments} onChange={(event) => setComments(event.target.value)} placeholder="توضیحات خود را بنویسید..." rows={5} required={decision !== 'approved'} disabled={submitting} />
-                {message && <div className="supx-modal-message">{message}</div>}
                 <button type="submit" disabled={submitting} className="supx-submit">{submitting ? 'در حال ثبت...' : 'ثبت تصمیم'}</button>
-              </form>
+              </form>}
             </div>
           </section>
         </div>
@@ -515,7 +572,7 @@ function PageHeading({ title, description, onRefresh, loading }) {
 }
 
 function ProposalCard({ proposal, onReview, showReview }) {
-  return <article className="supx-proposal-card"><div><span className={`supx-status supx-status-${statusTones[proposal.status] || 'muted'}`}>{statusLabels[proposal.status] || proposal.status}</span><h2>{proposal.title || 'بدون عنوان'}</h2><p>دانشجو: {proposal.student?.name || 'نامشخص'}</p></div>{showReview && <button type="button" onClick={onReview}>بررسی پروپوزال <ChevronLeft size={17} /></button>}</article>;
+  return <article className="supx-proposal-card"><div><span className={`supx-status supx-status-${statusTones[proposal.status] || 'muted'}`}>{statusLabels[proposal.status] || proposal.status}</span><h2>{proposal.title || 'بدون عنوان'}</h2><p>دانشجو: {proposal.student?.name || 'نامشخص'}</p></div><button type="button" onClick={onReview}>{showReview ? 'بررسی پروپوزال' : 'مشاهده جزئیات و سوابق'} <ChevronLeft size={17} /></button></article>;
 }
 
 function EmptyState({ text }) {
