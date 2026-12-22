@@ -10,6 +10,7 @@ import {
   ChevronRight,
   Clock3,
   Edit3,
+  Download,
   FileText,
   Filter,
   GraduationCap,
@@ -20,6 +21,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Settings,
   Shield,
   ShieldCheck,
   Trash2,
@@ -30,11 +32,13 @@ import {
 import {
   createAdminGroup,
   createAdminUser,
+  exportAdminReport,
   deleteAdminGroup,
   deleteAdminUser,
   getAdminActivity,
   getAdminGroups,
   getAdminOverview,
+  getAdminReport,
   getAdminUsers,
   resetAdminProposals,
   updateAdminGroup,
@@ -46,6 +50,8 @@ import ThemeToggle from './ThemeToggle.jsx';
 import SkeletonCards from './SkeletonCards.jsx';
 import SuccessMark from './SuccessMark.jsx';
 import { buildAdminUserPayload, toggleUserRole } from '../lib/adminUserManagement.js';
+import AdminProposalWorkspace from './AdminProposalWorkspace.jsx';
+import AdminSettingsPanel from './AdminSettingsPanel.jsx';
 
 const ROLE_INFO = {
   student: { label: 'دانشجو', icon: GraduationCap, tone: 'mint', description: 'ثبت و پیگیری پروپوزال‌ها' },
@@ -60,8 +66,10 @@ const MENU = [
   { id: 'users', label: 'مدیریت کاربران', icon: Users },
   { id: 'roles', label: 'نقش‌ها و دسترسی‌ها', icon: ShieldCheck },
   { id: 'groups', label: 'گروه‌های آموزشی', icon: Building2 },
+  { id: 'proposals', label: 'پروپوزال‌ها', icon: FileText },
   { id: 'reports', label: 'آمار و گزارش‌ها', icon: BarChart3 },
   { id: 'activity', label: 'گزارش فعالیت', icon: Activity },
+  { id: 'settings', label: 'تنظیمات عمومی', icon: Settings },
   { id: 'proposal-reset', label: 'ریست پروپوزال‌ها', icon: Trash2 },
 ];
 const STATUS_INFO = {
@@ -104,6 +112,7 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
   const [activityPagination, setActivityPagination] = useState({ current_page: 1, last_page: 1, total: 0 });
   const [activityLoading, setActivityLoading] = useState(false);
   const [activitySearch, setActivitySearch] = useState('');
+  const [activityFilters, setActivityFilters] = useState({ action: '', from: '', to: '' });
   const [activityPage, setActivityPage] = useState(1);
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
@@ -117,6 +126,10 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
   const [saving, setSaving] = useState(false);
   const [resettingProposals, setResettingProposals] = useState(false);
   const [resetConfirmation, setResetConfirmation] = useState('');
+  const [reportFilters, setReportFilters] = useState({ status: '', group_id: '', from: '', to: '' });
+  const [reportData, setReportData] = useState(null);
+  const [reportLoading, setReportLoading] = useState(false);
+  const [exportingReport, setExportingReport] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busyGroupId, setBusyGroupId] = useState(null);
@@ -125,6 +138,7 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
   const activeMenu = MENU.find((item) => item.id === activePage) || MENU[0];
   const stats = overview?.stats || {};
   const roleCounts = overview?.role_counts || {};
+  const reportStats = reportData?.stats || stats;
   const roleData = useMemo(() => ROLE_KEYS.map((key) => ({ key, ...ROLE_INFO[key], count: roleCounts[key] || 0 })), [roleCounts]);
   const proposalStatusData = useMemo(() => Object.entries(overview?.proposal_statuses || {}).map(([status, count]) => ({
     status,
@@ -132,6 +146,12 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
     label: STATUS_INFO[status]?.label || status,
     color: STATUS_INFO[status]?.color || '#8ca398',
   })), [overview?.proposal_statuses]);
+  const reportStatusData = useMemo(() => Object.entries(reportData?.proposal_statuses || {}).map(([status, count]) => ({
+    status,
+    count: Number(count),
+    label: STATUS_INFO[status]?.label || status,
+    color: STATUS_INFO[status]?.color || '#8ca398',
+  })), [reportData?.proposal_statuses]);
   const userName = user?.name || 'مدیر سامانه';
 
   const refreshOverview = async () => {
@@ -188,7 +208,7 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
     let cancelled = false;
     setActivityLoading(true);
     const timer = window.setTimeout(() => {
-      getAdminActivity({ q: activitySearch, page: activityPage, per_page: 20 })
+      getAdminActivity({ q: activitySearch, ...activityFilters, page: activityPage, per_page: 20 })
         .then((result) => {
           if (cancelled) return;
           setActivities(result.activities || []);
@@ -199,7 +219,18 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
         .finally(() => { if (!cancelled) setActivityLoading(false); });
     }, activitySearch ? 220 : 0);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [activePage, activitySearch, activityPage]);
+  }, [activePage, activitySearch, activityFilters, activityPage]);
+
+  useEffect(() => {
+    if (activePage !== 'reports') return undefined;
+    let cancelled = false;
+    setReportLoading(true);
+    getAdminReport(reportFilters)
+      .then((result) => { if (!cancelled) { setReportData(result); setError(''); } })
+      .catch((requestError) => { if (!cancelled) setError(requestError.message || 'دریافت آمار فیلترشده ناموفق بود.'); })
+      .finally(() => { if (!cancelled) setReportLoading(false); });
+    return () => { cancelled = true; };
+  }, [activePage, reportFilters]);
 
   const changePage = (page) => { setActivePage(page); setMobileNav(false); setError(''); };
   const changeUserFilter = (setter, value) => { setter(value); setUserPage(1); };
@@ -393,12 +424,12 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
     );
   };
 
-  const renderStatCards = () => (
+  const renderStatCards = (values = stats) => (
     <div className="admin-stat-grid">
-      <StatCard label="کل کاربران" value={stats.users} icon={Users} tone="mint" note={`${faNumber(stats.active_users)} حساب فعال`} />
-      <StatCard label="کل پروپوزال‌ها" value={stats.proposals} icon={FileText} tone="violet" note={`${faNumber(stats.approved_proposals)} تأیید نهایی`} />
-      <StatCard label="در حال بررسی" value={stats.pending_proposals} icon={Clock3} tone="blue" note="پروپوزال‌های در گردش" />
-      <StatCard label="گروه‌های آموزشی" value={stats.groups} icon={Building2} tone="gold" note={`${faNumber(stats.active_groups)} گروه فعال`} />
+      <StatCard label="کل کاربران" value={values.users} icon={Users} tone="mint" note={`${faNumber(values.active_users)} حساب فعال`} />
+      <StatCard label="کل پروپوزال‌ها" value={values.proposals} icon={FileText} tone="violet" note={`${faNumber(values.approved_proposals)} تأیید نهایی`} />
+      <StatCard label="در حال بررسی" value={values.pending_proposals} icon={Clock3} tone="blue" note="پروپوزال‌های در گردش" />
+      <StatCard label="گروه‌های آموزشی" value={values.groups} icon={Building2} tone="gold" note={`${faNumber(values.active_groups)} گروه فعال`} />
     </div>
   );
 
@@ -509,7 +540,7 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
         <div className="admin-group-grid">{groups.map((group) => (
           <article className={`admin-group-card ${group.is_active ? '' : 'is-inactive'}`} key={group.id}>
             <span className="admin-group-icon"><Building2 size={22} /></span>
-            <div className="admin-group-copy"><h3>{group.name}</h3><p>{faNumber(group.users_count)} کاربر مرتبط</p><span className={`admin-status-pill ${group.is_active ? 'active' : 'inactive'}`}><i />{group.is_active ? 'فعال' : 'غیرفعال'}</span></div>
+            <div className="admin-group-copy"><h3>{group.name}</h3><p>{faNumber(group.users_count)} کاربر مرتبط</p><span className={`admin-status-pill ${group.is_active ? 'active' : 'inactive'}`}><i />{group.is_active ? 'فعال' : 'غیرفعال'}</span><div className="admin-group-liaisons"><small>مسئولان ارتباط با صنعت</small>{group.industry_liaisons?.length ? group.industry_liaisons.map((liaison) => <span key={liaison.id} title={liaison.email}>{liaison.name}{!liaison.is_active ? ' (غیرفعال)' : ''}</span>) : <span className="admin-muted">تخصیص‌نیافته</span>}<button type="button" onClick={() => { setGroupFilter(group.name); setRoleFilter(''); setUserPage(1); changePage('users'); }}>مشاهده اعضای گروه</button></div></div>
             <div className="admin-group-actions">
               <button type="button" className="admin-icon-action" aria-label={`ویرایش گروه ${group.name}`} onClick={() => openGroupEditor(group)}><Edit3 size={16} /></button>
               <button type="button" className="admin-icon-action" disabled={busyGroupId === group.id} aria-label={group.is_active ? 'غیرفعال‌کردن گروه' : 'فعال‌کردن گروه'} onClick={() => toggleGroupActive(group)}>{group.is_active ? <X size={16} /> : <Check size={16} />}</button>
@@ -521,12 +552,34 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
     </section>
   );
 
+  const handleExportReport = async () => {
+    setExportingReport(true);
+    setError('');
+    try {
+      const blob = await exportAdminReport(reportFilters);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = 'student-project-proposals.csv';
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+      setNotice('گزارش CSV با فیلترهای انتخاب‌شده دریافت شد.');
+    } catch (requestError) {
+      setError(requestError.message || 'خروجی گزارش آماده نشد.');
+    } finally {
+      setExportingReport(false);
+    }
+  };
+
   const renderReports = () => (
     <>
-      <div className="admin-report-summary-grid">{renderStatCards()}</div>
+      <section className="admin-panel admin-report-filters"><div className="admin-report-filter-heading"><div><strong>گزارش پروپوزال‌ها</strong><small>فیلتر داده‌های واقعی و دریافت CSV سازگار با Excel</small></div><button className="admin-primary-button" type="button" disabled={exportingReport} onClick={handleExportReport}><Download size={16} />{exportingReport ? 'در حال آماده‌سازی…' : 'دریافت CSV'}</button></div><div className="admin-report-filter-controls"><label>وضعیت<select value={reportFilters.status} onChange={(event) => setReportFilters({ ...reportFilters, status: event.target.value })}><option value="">همه وضعیت‌ها</option>{Object.entries(STATUS_INFO).map(([key, value]) => <option key={key} value={key}>{value.label}</option>)}</select></label><label>گروه آموزشی<select value={reportFilters.group_id} onChange={(event) => setReportFilters({ ...reportFilters, group_id: event.target.value })}><option value="">همه گروه‌ها</option>{groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}</select></label><label>از تاریخ<input type="date" value={reportFilters.from} onChange={(event) => setReportFilters({ ...reportFilters, from: event.target.value })} /></label><label>تا تاریخ<input type="date" value={reportFilters.to} onChange={(event) => setReportFilters({ ...reportFilters, to: event.target.value })} /></label></div></section>
+      <div className="admin-report-summary-grid">{reportLoading && !reportData ? <SkeletonCards count={4} /> : renderStatCards(reportStats)}</div>
       <div className="admin-overview-grid">
-        <section className="admin-panel admin-trend-panel"><PanelTitle icon={BarChart3} title="آمار هفت روز اخیر" caption="تعداد ثبت‌نام‌ها و پروپوزال‌های ثبت‌شده در هر روز" /><ActivityChart data={overview?.trend || []} /></section>
-        <section className="admin-panel admin-status-panel"><PanelTitle icon={BookOpenCheck} title="خروجی وضعیت پروپوزال‌ها" caption="بر اساس تعداد واقعی هر وضعیت" /><StatusDonut data={proposalStatusData} total={stats.proposals || 0} /></section>
+        <section className="admin-panel admin-trend-panel"><PanelTitle icon={BarChart3} title="آمار هفت روز اخیر" caption="ثبت‌نام‌ها و پروپوزال‌ها؛ داده‌های پروپوزال مطابق فیلترها" /><ActivityChart data={reportData?.trend || overview?.trend || []} /></section>
+        <section className="admin-panel admin-status-panel"><PanelTitle icon={BookOpenCheck} title="توزیع وضعیت پروپوزال‌ها" caption="بر اساس فیلترهای انتخاب‌شده" /><StatusDonut data={reportStatusData} total={reportStats.proposals || 0} /></section>
       </div>
       <section className="admin-panel admin-report-roles"><PanelTitle icon={Shield} title="ترکیب نقش‌های کاربران" caption="کاربران چندنقشی در شمارش هر نقش لحاظ شده‌اند" /><div className="admin-role-count-list">{roleData.map(({ key, label, icon: Icon, count, tone }) => <div key={key} className={`admin-role-count-row ${tone}`}><span><Icon size={18} />{label}</span><strong>{faNumber(count)}</strong></div>)}</div></section>
     </>
@@ -535,6 +588,7 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
   const renderActivity = () => (
     <section className="admin-panel admin-activity-panel">
       <div className="admin-section-toolbar"><PanelTitle icon={Activity} title="گزارش فعالیت سامانه" caption={`${faNumber(activityPagination.total)} رویداد ثبت‌شده در پایگاه داده`} /><label className="admin-search admin-activity-search"><Search size={17} /><input value={activitySearch} onChange={(event) => { setActivitySearch(event.target.value); setActivityPage(1); }} placeholder="جستجو در فعالیت‌ها..." /></label></div>
+      <div className="admin-activity-filter-controls"><label>نوع عملیات<select value={activityFilters.action} onChange={(event) => { setActivityFilters({ ...activityFilters, action: event.target.value }); setActivityPage(1); }}><option value="">همه عملیات</option>{['user.created', 'user.updated', 'user.deactivated', 'user.deleted', 'group.created', 'group.updated', 'group.deleted', 'settings.updated', 'proposal.deleted', 'admin.proposals.reset'].map((action) => <option key={action} value={action}>{action}</option>)}</select></label><label>از تاریخ<input type="date" value={activityFilters.from} onChange={(event) => { setActivityFilters({ ...activityFilters, from: event.target.value }); setActivityPage(1); }} /></label><label>تا تاریخ<input type="date" value={activityFilters.to} onChange={(event) => { setActivityFilters({ ...activityFilters, to: event.target.value }); setActivityPage(1); }} /></label></div>
       {activityLoading ? <SkeletonCards count={4} layout="list" /> : activities.length ? <ActivityList items={activities} /> : <EmptyState icon={Activity} text="هنوز رویدادی ثبت نشده است. فعالیت‌های واقعی از این پس در این بخش ثبت می‌شوند." />}
       <Pagination pagination={activityPagination} onPage={setActivityPage} />
     </section>
@@ -544,8 +598,10 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
     if (activePage === 'users') return renderUsers();
     if (activePage === 'roles') return renderRoles();
     if (activePage === 'groups') return renderGroups();
+    if (activePage === 'proposals') return <AdminProposalWorkspace groups={groups} />;
     if (activePage === 'reports') return renderReports();
     if (activePage === 'activity') return renderActivity();
+    if (activePage === 'settings') return <AdminSettingsPanel onNotice={setNotice} />;
     if (activePage === 'proposal-reset') return renderProposalReset();
     return renderOverview();
   };
@@ -623,7 +679,7 @@ function StatusDonut({ data, total }) {
 
 function ActivityList({ items, emptyText = 'فعالیتی برای نمایش وجود ندارد.' }) {
   if (!items.length) return <EmptyState icon={Activity} text={emptyText} />;
-  return <ol className="admin-activity-list">{items.map((item) => <li key={item.id}><span className={`admin-activity-icon ${String(item.action).startsWith('proposal') ? 'proposal' : 'user'}`}>{String(item.action).startsWith('proposal') ? <FileText size={16} /> : <Users size={16} />}</span><div><strong>{item.description}</strong><small>{item.actor?.name || 'سامانه'}{item.target_label ? ` · ${item.target_label}` : ''}</small></div><time dateTime={item.created_at}>{formatDate(item.created_at, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</time></li>)}</ol>;
+  return <ol className="admin-activity-list">{items.map((item) => <li key={item.id}><span className={`admin-activity-icon ${String(item.action).startsWith('proposal') ? 'proposal' : 'user'}`}>{String(item.action).startsWith('proposal') ? <FileText size={16} /> : <Users size={16} />}</span><div><strong>{item.description}</strong><small>{item.actor?.name || 'سامانه'}{item.target_label ? ` · ${item.target_label}` : ''}</small>{item.metadata && Object.keys(item.metadata).length > 0 && <details><summary>نمایش جزئیات تغییر</summary><pre>{JSON.stringify(item.metadata, null, 2)}</pre></details>}</div><time dateTime={item.created_at}>{formatDate(item.created_at, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</time></li>)}</ol>;
 }
 
 function Pagination({ pagination, onPage }) {

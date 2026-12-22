@@ -172,3 +172,72 @@
 .admin-dark .admin-reset-warning { border-color: #725a2c; color: #f2d99e; background: #342c1a; }
 .admin-dark .admin-reset-form input { border-color: var(--admin-line); color: var(--admin-ink); background: var(--admin-surface); }
 @media (max-width: 600px) { .admin-reset-warning { padding: 13px; } .admin-reset-button { width: 100%; } }
+
+/* Admin phase 10: read-only proposal review, reports and safe settings. */
+.admin-report-filter-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 13px; }
+.admin-report-filter-heading > div { display: grid; gap: 3px; }
+.admin-report-filter-heading strong { font-size: 12px; }
+.admin-report-filter-heading small { color: var(--admin-muted); font-size: 10px; }
+.admin-report-filter-controls, .admin-activity-filter-controls { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.admin-activity-filter-controls { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 12px 0; }
+.admin-report-filter-controls label, .admin-activity-filter-controls label { display: grid; gap: 5px; color: var(--admin-muted); font-size: 10px; }
+.admin-report-filter-controls select, .admin-report-filter-controls input, .admin-activity-filter-controls select, .admin-activity-filter-controls input { width: 100%; min-width: 0; min-height: 38px; padding: 7px 9px; border: 1px solid var(--admin-line); border-radius: 8px; color: var(--admin-ink); background: var(--admin-surface-soft); font: inherit; font-size: 10px; }
+.admin-group-liaisons { display: grid; gap: 4px; margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--admin-line); }
+.admin-group-liaisons small { color: var(--admin-muted); font-size: 9px; }
+.admin-group-liaisons > span { color: var(--admin-ink); font-size: 10px; overflow-wrap: anywhere; }
+.admin-group-liaisons button { justify-self: start; padding: 3px 0; border: 0; color: var(--admin-green-deep); background: transparent; font: inherit; font-size: 9px; font-weight: 700; }
+.admin-proposal-filters { margin-bottom: 12px; }
+.admin-proposal-table { width: 100%; min-width: 950px; border-collapse: collapse; text-align: right; }
+.admin-proposal-table th { padding: 11px; color: var(--admin-muted); background: var(--admin-surface-soft); font-size: 10px; white-space: nowrap; }
+.admin-proposal-table td { padding: 11px; border-top: 1px solid var(--admin-line); color: var(--admin-ink); font-size: 10px; vertical-align: middle; }
+.admin-proposal-table td:first-child { display: grid; gap: 3px; max-width: 250px; }
+.admin-proposal-table td:first-child strong { overflow-wrap: anywhere; }
+.admin-proposal-table td:first-child small { color: var(--admin-muted); font-size: 9px; text-align: right; }
+.admin-proposal-status { display: inline-flex; padding: 4px 7px; border: 1px solid var(--admin-line); border-radius: 20px; color: var(--admin-muted); background: var(--admin-surface-soft); white-space: nowrap; }
+.admin-proposal-status.status-approved { color: #138254; background: #e8f6ef; }.admin-dark .admin-proposal-status.status-approved { color: #72d8aa; background: #1d3d2f; }
+.admin-proposal-status.status-rejected { color: #a84048; background: #fff0f0; }.admin-dark .admin-proposal-status.status-rejected { color: #f09a9d; background: #42272b; }
+.admin-proposal-status.status-revision_requested { color: #9a6c16; background: #fbf3df; }.admin-dark .admin-proposal-status.status-revision_requested { color: #e8c779; background: #44391e; }
+.admin-proposal-detail { width: min(920px, 100%); max-height: min(92vh, 900px); overflow: auto; }
+.admin-proposal-detail-body { display: grid; gap: 15px; }
+.admin-proposal-detail-body > section { min-width: 0; padding-top: 12px; border-top: 1px solid var(--admin-line); }
+.admin-proposal-detail-body h3 { display: flex; align-items: center; gap: 7px; margin: 0 0 9px; font-size: 12px; }
+.admin-proposal-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 9px; }
+.admin-proposal-facts > span { display: grid; align-content: start; gap: 3px; min-width: 0; padding: 10px; border: 1px solid var(--admin-line); border-radius: 9px; background: var(--admin-surface-soft); }
+.admin-proposal-facts small { color: var(--admin-muted); font-size: 9px; }
+.admin-proposal-facts strong { font-size: 10px; overflow-wrap: anywhere; }
+.admin-proposal-text h3 { margin: 0 0 5px; font-size: 11px; }
+.admin-proposal-text p { margin: 0; color: var(--admin-ink); font-size: 10px; line-height: 1.9; white-space: pre-wrap; overflow-wrap: anywhere; }
+.admin-proposal-timeline { display: grid; gap: 0; margin: 0; padding: 0 15px 0 0; border-right: 2px solid var(--admin-line); list-style: none; }
+.admin-proposal-timeline li { position: relative; display: grid; gap: 3px; padding: 0 0 14px 4px; }
+.admin-proposal-timeline li::before { content: ''; position: absolute; top: 4px; right: -21px; width: 10px; height: 10px; border: 2px solid var(--admin-green); border-radius: 50%; background: var(--admin-surface); }
+.admin-proposal-timeline time { color: var(--admin-muted); font-size: 9px; }
+.admin-proposal-timeline strong { font-size: 10px; }
+.admin-proposal-timeline p { margin: 0; color: var(--admin-muted); font-size: 10px; line-height: 1.7; overflow-wrap: anywhere; }
+.admin-proposal-files { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
+.admin-proposal-files li { display: flex; align-items: center; justify-content: space-between; gap: 9px; padding: 8px 10px; border: 1px solid var(--admin-line); border-radius: 8px; }
+.admin-proposal-files li > span { display: grid; min-width: 0; font-size: 10px; overflow-wrap: anywhere; }
+.admin-proposal-files small { color: var(--admin-muted); font-size: 9px; }
+.admin-inline-error { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 10px 0; padding: 9px 11px; border: 1px solid #f7d1d2; border-radius: 8px; color: #a64048; background: #fff0f0; font-size: 10px; }
+.admin-dark .admin-inline-error { color: #f09a9d; background: #42272b; border-color: #67383d; }
+.admin-inline-error button { display: grid; place-items: center; padding: 0; border: 0; color: inherit; background: transparent; }
+.admin-settings-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
+.admin-settings-form > label { display: grid; gap: 6px; color: var(--admin-ink); font-size: 10px; font-weight: 700; }
+.admin-settings-form input, .admin-settings-form textarea { width: 100%; min-height: 40px; padding: 9px 10px; border: 1px solid var(--admin-line); border-radius: 8px; color: var(--admin-ink); background: var(--admin-surface-soft); font: inherit; font-size: 10px; }
+.admin-settings-form textarea { resize: vertical; line-height: 1.8; }
+.admin-settings-form input:focus-visible, .admin-settings-form textarea:focus-visible { outline: 3px solid rgba(20,157,109,.2); outline-offset: 1px; }
+.admin-settings-form .admin-settings-notice, .admin-settings-safety { grid-column: 1 / -1; }
+.admin-settings-form > .admin-primary-button { justify-self: start; }
+.admin-settings-safety { display: flex; align-items: flex-start; gap: 7px; padding: 10px; border: 1px solid var(--admin-line); border-radius: 8px; color: var(--admin-muted); background: var(--admin-surface-soft); font-size: 9px; line-height: 1.8; }
+.admin-settings-safety svg { flex: 0 0 auto; color: var(--admin-green); margin-top: 2px; }
+.admin-activity-list details { margin-top: 5px; color: var(--admin-muted); font-size: 9px; }
+.admin-activity-list details summary { cursor: pointer; }
+.admin-activity-list details pre { max-width: 100%; max-height: 220px; overflow: auto; direction: ltr; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  .admin-report-filter-heading { align-items: flex-start; flex-direction: column; }
+  .admin-report-filter-heading .admin-primary-button { width: 100%; justify-content: center; }
+  .admin-report-filter-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-activity-filter-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-settings-form { grid-template-columns: 1fr; }
+  .admin-proposal-detail { padding: 14px; }
+  .admin-proposal-detail > header { align-items: flex-start; }
+}

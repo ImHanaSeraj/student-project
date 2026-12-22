@@ -266,6 +266,306 @@ class AdminDashboardController extends Controller
         ]);
     }
 
+    public function proposals(Request $request)
+    {
+        $statuses = ['draft', 'submitted', 'supervisor_review', 'revision_requested', 'supervisor_approved', 'department_review', 'approved', 'rejected'];
+        $filters = $request->validate([
+            'q' => ['nullable', 'string', 'max:150'],
+            'status' => ['nullable', Rule::in($statuses)],
+            'group_id' => ['nullable', 'integer', 'exists:academic_groups,id'],
+            'from' => ['nullable', 'date'],
+            'to' => ['nullable', 'date', 'after_or_equal:from'],
+            'page' => ['nullable', 'integer', 'min:1'],
+            'per_page' => ['nullable', 'integer', 'min:5', 'max:50'],
+        ]);
+
+        $query = Proposal::query()->with([
+            'student:id,name,email,academic_group,academic_group_id',
+            'student.academicGroup:id,name',
+            'supervisor:id,name,email',
+            'academicGroup:id,name',
+        ]);
+        if (!empty($filters['q'])) {
+            $search = trim($filters['q']);
+            $query->where(function ($builder) use ($search) {
+                $builder->where('title', 'like', "%{$search}%")
+                    ->orWhere('tracking_code', 'like', "%{$search}%")
+                    ->orWhereHas('student', fn ($student) => $student->where('name', 'like', "%{$search}%")->orWhere('email', 'like', "%{$search}%"))
+                    ->orWhereHas('supervisor', fn ($supervisor) => $supervisor->where('name', 'like', "%{$search}%"));
+            });
+        }
+        if (!empty($filters['status'])) $query->where('status', $filters['status']);
+        if (!empty($filters['group_id'])) $query->where('academic_group_id', $filters['group_id']);
+        if (!empty($filters['from'])) $query->whereDate('created_at', '>=', $filters['from']);
+        if (!empty($filters['to'])) $query->whereDate('created_at', '<=', $filters['to']);
+
+        $proposals = $query->latest('created_at')->paginate((int) ($filters['per_page'] ?? 15))->withQueryString();
+        $proposals->through(fn (Proposal $proposal) => $this->serializeAdminProposal($proposal));
+
+        return response()->json([
+            'success' => true,
+            'proposals' => $proposals->items(),
+            'pagination' => [
+                'current_page' => $proposals->currentPage(),
+                'last_page' => $proposals->lastPage(),
+                'per_page' => $proposals->perPage(),
+                'total' => $proposals->total(),
+            ],
+        ]);
+    }
+
+    public function proposalDetails(Request $request, Proposal $proposal)
+    {
+        $proposal->load([
+            'student:id,name,email,academic_group,academic_group_id',
+            'student.academicGroup:id,name',
+            'supervisor:id,name,email',
+            'academicGroup:id,name',
+            'keywords:id,proposal_id,keyword',
+            'approvals.reviewer:id,name,email,role,roles',
+            'files:id,proposal_id,uploaded_by,original_name,mime_type,file_size,file_type,created_at',
+            'industryEvents',
+        ]);
+        $activity = ActivityLog::query()
+            ->with('actor:id,name')
+            ->where(function ($query) use ($proposal) {
+                $query->where('target_type', 'proposal')->orWhere('target_type', Proposal::class);
+            })
+            ->where('target_id', $proposal->id)
+            ->latest('created_at')
+            ->get()
+            ->map(fn (ActivityLog $log) => $this->serializeActivity($log));
+
+        return response()->json([
+            'success' => true,
+            'proposal' => $this->serializeAdminProposal($proposal, true),
+            'activity' => $activity,
+        ]);
+    }
+
+    public function downloadProposalFile(Request $request, Proposal $proposal, int $fileId)
+    {
+        $file = $proposal->files()->whereKey($fileId)->firstOrFail();
+        $disk = Storage::disk(config('filesystems.default'));
+        abort_unless($disk->exists($file->file_path), 404, 'فایل در فضای ذخیره‌سازی موجود نیست.');
+        $name = basename(str_replace(chr(92), '/', (string) $file->original_name));
+        $name = preg_replace('/[\x00-\x1F\x7F"\\\\]/u', '_', $name) ?: 'proposal-file';
+
+        return $disk->download($file->file_path, $name, [
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    public function reportOverview(Request $request)
+    {
+        $statuses = ['draft', 'submitted', 'supervisor_review', 'revision_requested', 'supervisor_approved', 'department_review', 'approved', 'rejected'];
+        $filters = $request->validate([
+            'status' => ['nullable', Rule::in($statuses)],
+            'group_id' => ['nullable', 'integer', 'exists:academic_groups,id'],
+            'from' => ['nullable', 'date'],
+            'to' => ['nullable', 'date', 'after_or_equal:from'],
+        ]);
+        $query = Proposal::query();
+        if (!empty($filters['status'])) $query->where('status', $filters['status']);
+        if (!empty($filters['group_id'])) $query->where('academic_group_id', $filters['group_id']);
+        if (!empty($filters['from'])) $query->whereDate('created_at', '>=', $filters['from']);
+        if (!empty($filters['to'])) $query->whereDate('created_at', '<=', $filters['to']);
+
+        $statusCounts = (clone $query)->select('status', DB::raw('COUNT(*) as total'))
+            ->groupBy('status')->pluck('total', 'status')->map(fn ($total) => (int) $total);
+        $trendStart = now()->subDays(6)->startOfDay();
+        $proposalTrend = (clone $query)->where('created_at', '>=', $trendStart)
+            ->selectRaw('DATE(created_at) as activity_date, COUNT(*) as total')
+            ->groupBy('activity_date')->pluck('total', 'activity_date');
+        $userTrend = User::query()->where('created_at', '>=', $trendStart)
+            ->selectRaw('DATE(created_at) as activity_date, COUNT(*) as total')
+            ->groupBy('activity_date')->pluck('total', 'activity_date');
+        $trend = collect(range(6, 0))->map(function (int $daysAgo) use ($proposalTrend, $userTrend) {
+            $date = now()->subDays($daysAgo)->toDateString();
+            return ['date' => $date, 'proposals' => (int) ($proposalTrend[$date] ?? 0), 'users' => (int) ($userTrend[$date] ?? 0)];
+        })->values();
+        $roleCounts = array_fill_keys(self::ROLES, 0);
+        foreach (User::query()->select(['role', 'roles'])->cursor() as $user) {
+            foreach (self::ROLES as $role) if ($user->hasRole($role)) $roleCounts[$role]++;
+        }
+        return response()->json([
+            'success' => true,
+            'stats' => [
+                'users' => User::count(),
+                'active_users' => User::where('is_active', true)->count(),
+                'inactive_users' => User::where('is_active', false)->count(),
+                'proposals' => (clone $query)->count(),
+                'pending_proposals' => (clone $query)->whereIn('status', ['submitted', 'supervisor_review', 'supervisor_approved', 'department_review', 'revision_requested'])->count(),
+                'approved_proposals' => (clone $query)->where('status', 'approved')->count(),
+                'rejected_proposals' => (clone $query)->where('status', 'rejected')->count(),
+                'groups' => AcademicGroup::count(),
+                'active_groups' => AcademicGroup::where('is_active', true)->count(),
+            ],
+            'role_counts' => $roleCounts,
+            'proposal_statuses' => $statusCounts,
+            'trend' => $trend,
+        ]);
+    }
+
+    public function exportReport(Request $request)
+    {
+        $statuses = ['draft', 'submitted', 'supervisor_review', 'revision_requested', 'supervisor_approved', 'department_review', 'approved', 'rejected'];
+        $filters = $request->validate([
+            'status' => ['nullable', Rule::in($statuses)],
+            'group_id' => ['nullable', 'integer', 'exists:academic_groups,id'],
+            'from' => ['nullable', 'date'],
+            'to' => ['nullable', 'date', 'after_or_equal:from'],
+        ]);
+        $query = Proposal::query()->with(['student:id,name,email', 'supervisor:id,name,email', 'academicGroup:id,name']);
+        if (!empty($filters['status'])) $query->where('status', $filters['status']);
+        if (!empty($filters['group_id'])) $query->where('academic_group_id', $filters['group_id']);
+        if (!empty($filters['from'])) $query->whereDate('created_at', '>=', $filters['from']);
+        if (!empty($filters['to'])) $query->whereDate('created_at', '<=', $filters['to']);
+
+        return response()->streamDownload(function () use ($query): void {
+            $output = fopen('php://output', 'w');
+            fwrite($output, "\xEF\xBB\xBF");
+            fputcsv($output, ['کد رهگیری', 'عنوان', 'وضعیت', 'دانشجو', 'ایمیل دانشجو', 'استاد راهنما', 'گروه آموزشی', 'تاریخ ثبت']);
+            $query->orderBy('id')->chunk(500, function ($proposals) use ($output): void {
+                foreach ($proposals as $proposal) {
+                    $cells = [
+                        $proposal->tracking_code,
+                        $proposal->title,
+                        $proposal->status,
+                        $proposal->student?->name,
+                        $proposal->student?->email,
+                        $proposal->supervisor?->name,
+                        $proposal->academicGroup?->name,
+                        $proposal->created_at?->toISOString(),
+                    ];
+                    $cells = array_map(function ($value) {
+                        $value = (string) ($value ?? '');
+                        return preg_match('/^[\s]*[=+@\-]/u', $value) ? "'".$value : $value;
+                    }, $cells);
+                    fputcsv($output, $cells);
+                }
+            });
+            fclose($output);
+        }, 'student-project-proposals.csv', [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    public function settings()
+    {
+        $stored = DB::table('system_settings')->pluck('value', 'setting_key');
+        return response()->json([
+            'success' => true,
+            'settings' => [
+                'site_name' => $stored['site_name'] ?? config('app.name'),
+                'support_email' => $stored['support_email'] ?? '',
+                'support_phone' => $stored['support_phone'] ?? '',
+                'public_notice' => $stored['public_notice'] ?? '',
+            ],
+        ]);
+    }
+
+    public function updateSettings(Request $request)
+    {
+        $validated = $request->validate([
+            'site_name' => ['required', 'string', 'min:2', 'max:120'],
+            'support_email' => ['nullable', 'email', 'max:255'],
+            'support_phone' => ['nullable', 'string', 'max:40'],
+            'public_notice' => ['nullable', 'string', 'max:500'],
+        ]);
+        $keys = ['site_name', 'support_email', 'support_phone', 'public_notice'];
+        $before = DB::table('system_settings')->whereIn('setting_key', $keys)->pluck('value', 'setting_key')->all();
+        $after = array_map(fn ($key) => trim((string) ($validated[$key] ?? '')), array_combine($keys, $keys));
+        $after['support_email'] = strtolower($after['support_email']);
+        DB::transaction(function () use ($request, $keys, $before, $after): void {
+            foreach ($keys as $key) {
+                $values = ['value' => $after[$key], 'updated_by' => $request->user()->id, 'updated_at' => now()];
+                $exists = DB::table('system_settings')->where('setting_key', $key)->exists();
+                if ($exists) {
+                    DB::table('system_settings')->where('setting_key', $key)->update($values);
+                } else {
+                    DB::table('system_settings')->insert($values + ['setting_key' => $key, 'created_at' => now()]);
+                }
+            }
+            if ($before !== $after) {
+                ActivityLogger::record(
+                    $request->user(),
+                    'settings.updated',
+                    'تنظیمات عمومی سامانه به‌روزرسانی شد.',
+                    'system_settings',
+                    null,
+                    'تنظیمات عمومی',
+                    ['before' => $before, 'after' => $after],
+                );
+            }
+        });
+        return response()->json(['success' => true, 'settings' => $after]);
+    }
+
+    private function serializeAdminProposal(Proposal $proposal, bool $withDetails = false): array
+    {
+        $data = [
+            'id' => $proposal->id,
+            'tracking_code' => $proposal->tracking_code,
+            'title' => $proposal->title,
+            'status' => $proposal->status,
+            'student' => $proposal->student ? ['id' => $proposal->student->id, 'name' => $proposal->student->name, 'email' => $proposal->student->email] : null,
+            'supervisor' => $proposal->supervisor ? ['id' => $proposal->supervisor->id, 'name' => $proposal->supervisor->name, 'email' => $proposal->supervisor->email] : null,
+            'academic_group' => $proposal->academicGroup?->name ?? $proposal->student?->academicGroup?->name ?? $proposal->student?->academic_group,
+            'academic_group_id' => $proposal->academic_group_id,
+            'created_at' => $proposal->created_at,
+            'submitted_at' => $proposal->submitted_at,
+            'approved_at' => $proposal->approved_at,
+        ];
+        if (!$withDetails) return $data;
+
+        return $data + [
+            'academic_semester' => $proposal->academic_semester,
+            'academic_year' => $proposal->academic_year,
+            'short_description' => $proposal->short_description,
+            'objectives' => $proposal->objectives,
+            'project_description' => $proposal->project_description,
+            'methodology' => $proposal->methodology,
+            'start_date' => $proposal->start_date?->toDateString(),
+            'expected_end_date' => $proposal->expected_end_date?->toDateString(),
+            'beneficiary_community' => $proposal->beneficiary_community,
+            'required_facilities' => $proposal->required_facilities,
+            'additional_explanations' => $proposal->additional_explanations,
+            'revision_stage' => $proposal->revision_stage,
+            'keywords' => $proposal->keywords->map(fn ($keyword) => $keyword->keyword)->values(),
+            'approvals' => $proposal->approvals->map(fn ($approval) => [
+                'id' => $approval->id,
+                'stage' => $approval->stage,
+                'decision' => $approval->decision,
+                'comments' => $approval->comments,
+                'reviewed_at' => $approval->reviewed_at,
+                'reviewer' => $approval->reviewer ? ['id' => $approval->reviewer->id, 'name' => $approval->reviewer->name, 'email' => $approval->reviewer->email] : null,
+            ])->values(),
+            'files' => $proposal->files->map(fn ($file) => [
+                'id' => $file->id,
+                'original_name' => $file->original_name,
+                'mime_type' => $file->mime_type,
+                'file_size' => $file->file_size,
+                'file_type' => $file->file_type,
+                'created_at' => $file->created_at,
+            ])->values(),
+            'industry_events' => $proposal->industryEvents->map(fn ($event) => [
+                'id' => $event->id,
+                'actor_name' => $event->actor_name,
+                'actor_role' => $event->actor_role,
+                'event_type' => $event->event_type,
+                'title' => $event->title,
+                'description' => $event->description,
+                'occurred_at' => $event->occurred_at,
+                'related_party' => $event->related_party,
+                'outcome' => $event->outcome,
+                'administrative_status' => $event->administrative_status,
+                'result_status' => $event->result_status,
+            ])->values(),
+        ];
+    }
+
     public function users(Request $request)
     {
         $filters = $request->validate([
@@ -676,7 +976,10 @@ class AdminDashboardController extends Controller
 
     public function groups()
     {
-        $groups = AcademicGroup::query()->orderBy('name')->get()
+        $groups = AcademicGroup::query()
+            ->with('industryLiaisons:id,name,email,role,roles,is_active')
+            ->orderBy('name')
+            ->get()
             ->map(function (AcademicGroup $group) {
                 $usersCount = User::query()
                     ->where(function ($query) use ($group) {
@@ -694,6 +997,10 @@ class AdminDashboardController extends Controller
                     'name' => $group->name,
                     'is_active' => $group->is_active,
                     'users_count' => $usersCount,
+                    'industry_liaisons' => $group->industryLiaisons
+                        ->filter(fn (User $user) => $user->hasRole('industry_liaison'))
+                        ->map(fn (User $user) => ['id' => $user->id, 'name' => $user->name, 'email' => $user->email, 'is_active' => (bool) $user->is_active])
+                        ->values(),
                     'created_at' => $group->created_at,
                 ];
             });
@@ -851,9 +1158,15 @@ class AdminDashboardController extends Controller
             'page' => ['nullable', 'integer', 'min:1'],
             'per_page' => ['nullable', 'integer', 'min:5', 'max:50'],
             'q' => ['nullable', 'string', 'max:150'],
+            'action' => ['nullable', 'string', 'max:80'],
+            'from' => ['nullable', 'date'],
+            'to' => ['nullable', 'date', 'after_or_equal:from'],
         ]);
 
         $query = ActivityLog::query()->with('actor:id,name')->latest('created_at');
+        if (!empty($validated['action'])) $query->where('action', $validated['action']);
+        if (!empty($validated['from'])) $query->whereDate('created_at', '>=', $validated['from']);
+        if (!empty($validated['to'])) $query->whereDate('created_at', '<=', $validated['to']);
         if (!empty($validated['q'])) {
             $search = trim($validated['q']);
             $query->where(function ($builder) use ($search) {

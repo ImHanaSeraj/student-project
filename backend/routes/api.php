@@ -198,6 +198,13 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::post('/groups', [AdminDashboardController::class, 'createGroup']);
         Route::put('/groups/{group}', [AdminDashboardController::class, 'updateGroup']);
         Route::delete('/groups/{group}', [AdminDashboardController::class, 'deleteGroup']);
+        Route::get('/proposals', [AdminDashboardController::class, 'proposals']);
+        Route::get('/proposals/{proposal}', [AdminDashboardController::class, 'proposalDetails']);
+        Route::get('/proposals/{proposal}/files/{fileId}/download', [AdminDashboardController::class, 'downloadProposalFile']);
+        Route::get('/reports', [AdminDashboardController::class, 'reportOverview']);
+        Route::get('/reports/export', [AdminDashboardController::class, 'exportReport']);
+        Route::get('/settings', [AdminDashboardController::class, 'settings']);
+        Route::put('/settings', [AdminDashboardController::class, 'updateSettings']);
         Route::get('/activity', [AdminDashboardController::class, 'activity']);
     });
 });

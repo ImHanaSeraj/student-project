@@ -573,6 +573,67 @@ export async function resetAdminProposals() {
   });
 }
 
+export async function getAdminProposals(filters = {}) {
+  const params = new URLSearchParams();
+  Object.entries(filters).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== '') params.set(key, String(value));
+  });
+  const query = params.toString();
+  return request(`/admin/proposals${query ? `?${query}` : ''}`, { method: 'GET', cache: 'no-store' });
+}
+
+export async function getAdminProposal(id) {
+  return request(`/admin/proposals/${encodeURIComponent(id)}`, { method: 'GET', cache: 'no-store' });
+}
+
+export async function downloadAdminProposalFile(proposalId, fileId, filename) {
+  return downloadAuthenticatedFile(
+    `/admin/proposals/${encodeURIComponent(proposalId)}/files/${encodeURIComponent(fileId)}/download`,
+    filename,
+  );
+}
+
+export async function getAdminReport(filters = {}) {
+  const params = new URLSearchParams();
+  Object.entries(filters).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== '') params.set(key, String(value));
+  });
+  const query = params.toString();
+  return request(`/admin/reports${query ? `?${query}` : ''}`, { method: 'GET', cache: 'no-store' });
+}
+
+export async function exportAdminReport(filters = {}) {
+  const params = new URLSearchParams();
+  Object.entries(filters).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== '') params.set(key, String(value));
+  });
+  const query = params.toString();
+  const token = localStorage.getItem('student_project_token');
+  const response = await fetch(`${API_BASE_URL}/admin/reports/export${query ? `?${query}` : ''}`, {
+    method: 'GET',
+    headers: { Accept: 'text/csv', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    cache: 'no-store',
+  });
+  if (!response.ok) {
+    let data = {};
+    try { data = await response.json(); } catch { /* use fallback */ }
+    if (response.status === 401 || data.code === 'account_inactive') clearStoredAuth();
+    const error = new Error(data.message || 'دریافت خروجی گزارش انجام نشد.');
+    error.status = response.status;
+    error.data = data;
+    throw error;
+  }
+  return response.blob();
+}
+
+export async function getAdminSettings() {
+  return request('/admin/settings', { method: 'GET', cache: 'no-store' });
+}
+
+export async function updateAdminSettings(settings) {
+  return request('/admin/settings', { method: 'PUT', body: JSON.stringify(settings) });
+}
+
 export async function getAdminUsers(filters = {}) {
   const params = new URLSearchParams();
   Object.entries(filters).forEach(([key, value]) => {
