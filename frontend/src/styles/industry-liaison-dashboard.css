@@ -1954,26 +1954,30 @@
 .il-brand > img { display: block; width: 88px; height: 88px; border: 2px solid rgba(255,255,255,.8); border-radius: 50%; object-fit: contain; background: #fff; box-shadow: 0 4px 20px rgba(0,0,0,.12); }
 .il-brand strong { margin: 0; color: #f5fff9; font-size: 13px; font-weight: 800; white-space: nowrap; }
 .il-brand span { color: #c6e3d1; font-size: 10px; }
-.il-navigation { display: flex; flex-direction: column; gap: 15px; margin-top: 32px; }
+.il-navigation { display: flex; flex-direction: column; gap: 11px; margin-top: 32px; }
 .il-nav-item {
   display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 12px;
+  gap: 9px;
   width: 100%;
   min-width: 0;
-  min-height: 55px;
-  padding: 0 15px;
+  min-height: 50px;
+  padding: 0 12px;
   border: 0;
   border-radius: 28px;
   color: rgba(247,255,250,.88);
   background: transparent;
   text-align: right;
-  font-size: 13px;
+  font-size: clamp(11px, .82vw, 12px);
   font-weight: 650;
-  line-height: 1.55;
+  line-height: 1.4;
+  white-space: nowrap;
   transition: background .18s ease,color .18s ease,transform .18s ease;
 }
-.il-nav-item svg { flex: 0 0 22px; opacity: .9; }
+.il-nav-item svg { flex: 0 0 20px; width: 20px; height: 20px; opacity: .9; }
+.il-nav-item > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .il-nav-item:hover { color: #fff; background: rgba(255,255,255,.1); transform: translateX(-2px); }
 .il-nav-item.active { color: #fff; background: linear-gradient(100deg,#0bb77c,#08a96f); box-shadow: 0 8px 20px rgba(0,196,126,.19); font-weight: 800; }
 .il-nav-item.active svg { opacity: 1; }
@@ -1991,13 +1995,15 @@
 @media (max-width: 1100px) {
   .il-sidebar { flex-basis: 210px; width: 210px; min-width: 210px; padding-right: 16px; padding-left: 16px; }
   .il-main { margin-right: 210px; }
+  .il-nav-item { gap: 8px; padding-right: 9px; padding-left: 9px; font-size: 11px; }
+  .il-nav-item svg { flex-basis: 19px; width: 19px; height: 19px; }
 }
 @media (max-height: 800px) and (min-width: 851px) {
   .il-sidebar { padding-top: 18px; padding-bottom: 10px; }
   .il-brand { min-height: 139px; gap: 7px; padding-bottom: 12px; }
   .il-brand-icon { flex-basis: 76px; width: 76px; height: 76px; }
-  .il-navigation { gap: 10px; margin-top: 22px; }
-  .il-nav-item { min-height: 49px; }
+  .il-navigation { gap: 8px; margin-top: 20px; }
+  .il-nav-item { min-height: 46px; }
 }
 @media (max-width: 850px) {
   .il-main { margin-right: 0; }
@@ -2010,8 +2016,8 @@
   .il-sidebar { padding-top: 14px; padding-bottom: 10px; }
   .il-brand { min-height: 128px; gap: 6px; padding-bottom: 10px; }
   .il-brand-icon { flex-basis: 76px; width: 76px; height: 76px; }
-  .il-navigation { gap: 8px; margin-top: 20px; }
-  .il-nav-item { min-height: 46px; }
+  .il-navigation { gap: 7px; margin-top: 18px; }
+  .il-nav-item { min-height: 44px; }
 }
 @media (max-width: 850px) {
   .il-reference-hero { height: 140px; }
@@ -2072,6 +2078,14 @@
 }
 .il-navigation { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 .il-navigation { flex: 1; }
+@media (max-width: 850px) {
+  .il-nav-item { gap: 9px; padding-right: 12px; padding-left: 12px; font-size: 12px; }
+  .il-nav-item svg { flex-basis: 20px; width: 20px; height: 20px; }
+}
+@media (max-height: 800px) and (max-width: 850px) {
+  .il-navigation { gap: 7px; }
+  .il-nav-item { min-height: 44px; }
+}
 .il-proposal-print-actions { display: flex; flex-wrap: wrap; gap: 9px; margin: 15px 0; }
 .il-proposal-print-actions .il-proposal-details-button { margin-top: 0; }
 @media (max-width: 600px) {

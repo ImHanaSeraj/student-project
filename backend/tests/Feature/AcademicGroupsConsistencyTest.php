@@ -69,7 +69,7 @@ class AcademicGroupsConsistencyTest extends TestCase
         }
     }
 
-    public function test_duplicate_group_three_is_deactivated_and_all_explicit_references_fold_to_group_one(): void
+    public function test_legacy_group_three_migration_is_repeatable_and_group_three_is_not_reserved_by_admin(): void
     {
         $mainGroup = AcademicGroup::query()->findOrFail(1);
         $this->assertSame('مهندسی حرفه ای نرم افزار', $mainGroup->name);
@@ -161,6 +161,34 @@ class AcademicGroupsConsistencyTest extends TestCase
             ->assertJsonPath('references.industry_liaison_links', 1);
         $this->assertDatabaseHas('academic_groups', ['id' => 1, 'is_active' => true]);
         $this->assertDatabaseHas('academic_groups', ['id' => 3, 'is_active' => true]);
+    }
+
+    public function test_project_seeders_do_not_recreate_deleted_group_three(): void
+    {
+        $mainGroup = AcademicGroup::query()->findOrFail(1);
+        $this->assertSame('مهندسی حرفه ای نرم افزار', $mainGroup->name);
+        $graphicsGroup = AcademicGroup::create(['name' => 'گرافیک', 'is_active' => true]);
+        $this->assertSame(2, (int) $graphicsGroup->id);
+        $this->assertDatabaseMissing('academic_groups', ['id' => 3]);
+
+        config([
+            'admin.email' => 'bootstrap-admin@example.test',
+            'admin.password' => 'test-only-password',
+            'admin.name' => 'Test Admin',
+            'admin.academic_group' => $mainGroup->name,
+        ]);
+        $this->seed(\Database\Seeders\DatabaseSeeder::class);
+        $this->seed(\Database\Seeders\DatabaseSeeder::class);
+
+        $this->assertDatabaseHas('academic_groups', [
+            'id' => 1,
+            'name' => 'مهندسی حرفه ای نرم افزار',
+            'is_active' => true,
+        ]);
+        $this->assertDatabaseHas('academic_groups', ['id' => 2, 'name' => 'گرافیک']);
+        $this->assertDatabaseMissing('academic_groups', ['id' => 3]);
+        $this->assertDatabaseMissing('academic_groups', ['name' => 'حسابداری']);
+        $this->assertSame(2, AcademicGroup::query()->count());
     }
 
     public function test_canonical_catalog_contains_required_group_and_is_publicly_readable(): void

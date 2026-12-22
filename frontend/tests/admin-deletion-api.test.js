@@ -41,7 +41,7 @@ test('admin user deletion uses the authenticated DELETE endpoint and returns saf
 test('admin group deletion surfaces dependency conflicts from the API unchanged', async () => {
   localStorage.setItem('student_project_token', 'admin-token');
   globalThis.fetch = async (url, options) => {
-    assert.equal(url, '/api/admin/groups/3');
+    assert.equal(url, '/api/admin/groups/test-group-id');
     assert.equal(options.method, 'DELETE');
     return Response.json({
       success: false,
@@ -51,7 +51,7 @@ test('admin group deletion surfaces dependency conflicts from the API unchanged'
   };
 
   await assert.rejects(
-    api.deleteAdminGroup('3'),
+    api.deleteAdminGroup('test-group-id'),
     (error) => error.status === 409
       && error.data.references.industry_liaison_links === 1
       && error.message === 'Group still has dependencies.',
