@@ -371,13 +371,12 @@
 .supx-dark .supx-topbar-actions > .theme-toggle button.active { color: #06352a; background: #b6f2d2; }
 .supx-dark .supx-stat-card { border-color: rgba(34,77,57,.12); filter: none; }
 .supx-dark .supx-stat-card > strong, .supx-dark .supx-stat-label { color: #111b22; }
-.supx-dark .supx-stat-red { border-color: var(--sx-border); background: var(--sx-card); }
-.supx-dark .supx-stat-red > strong, .supx-dark .supx-stat-red .supx-stat-label { color: var(--sx-ink); }
-.supx-dark .supx-stat-red .supx-stat-icon { color: #ffdede; background: #874d4d; }
-.supx-dark .supx-stat-red i { background: #874d4d; opacity: .14; }
+.supx-dark .supx-stat-red { border-color: #842b2b; background: #482b2b; }
+.supx-dark .supx-stat-red > strong, .supx-dark .supx-stat-red .supx-stat-label { color: #ffdede; }
+.supx-dark .supx-stat-red .supx-stat-icon { color: #ffdede; background: #842b2b; }
+.supx-dark .supx-stat-red i { background: #842b2b; opacity: .38; }
 .supx-dark .supx-stat-red::after {
-  background: conic-gradient(from var(--gradient-border-angle), transparent 0deg 272deg, rgba(135,77,77,.12) 292deg, #874d4d 312deg, #874d4d 324deg, rgba(135,77,77,.3) 337deg, transparent 354deg 360deg);
-  opacity: .55;
+  background: conic-gradient(from var(--gradient-border-angle), transparent 0deg 272deg, rgba(132,43,43,.2) 292deg, #842b2b 312deg, #ffdede 324deg, rgba(132,43,43,.5) 337deg, transparent 354deg 360deg);
 }
 .supx-dark .supx-panel, .supx-dark .supx-section-page { border-color: var(--sx-border); background: var(--sx-card); }
 .supx-dark .supx-panel-heading { border-color: var(--sx-border); }
