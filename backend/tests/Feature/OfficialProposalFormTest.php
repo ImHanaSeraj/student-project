@@ -88,7 +88,7 @@ class OfficialProposalFormTest extends TestCase
         $this->assertDatabaseCount('proposals', 0);
     }
 
-    public function test_student_must_complete_official_profile_before_submission_and_wrong_group_supervisor_is_rejected(): void
+    public function test_student_must_complete_official_profile_before_submission(): void
     {
         $group = $this->group();
         $student = $this->user('official-incomplete@example.test', ['student'], $group);
@@ -97,17 +97,45 @@ class OfficialProposalFormTest extends TestCase
             'academic_group' => $group->name,
             'academic_group_id' => $group->id,
         ]);
-        $supervisor = $this->user('official-supervisor@example.test', ['supervisor'], $group);
+        $supervisor = $this->user('official-incomplete-supervisor@example.test', ['supervisor'], $group);
         Sanctum::actingAs($student);
 
         $this->postJson('/api/proposals', $this->payload($supervisor))
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['student_id', 'field_of_study', 'mobile']);
         $this->assertDatabaseCount('proposals', 0);
+    }
+
+    public function test_student_with_complete_profile_cannot_select_a_supervisor_from_another_group(): void
+    {
+        // Keep this separate from the incomplete-profile request: Sanctum
+        // retains the acting User instance, whose lazy-loaded studentProfile
+        // relation is stale after an out-of-band updateOrCreate in one test.
+        $group = $this->group();
+        $student = $this->user('official-wrong-group-student@example.test', ['student'], $group);
+        $this->fillProfile($student, $group);
+
+        // Verify the test fixture contains every field checked by the backend
+        // before the endpoint gets a chance to reject the selected supervisor.
+        $this->assertDatabaseHas('student_profiles', [
+            'user_id' => $student->id,
+            'student_id' => 'ID-'.substr(md5($student->email), 0, 8),
+            'academic_group_id' => $group->id,
+            'semester_of_entry' => '1403-1',
+            'field_of_study' => 'مهندسی نرم‌افزار',
+            'specialization' => 'نرم‌افزار',
+            'degree_level' => 'bachelor',
+            'education_system' => 'day',
+            'admission_year' => 1403,
+            'postal_address' => 'نشانی پستی آزمون',
+            'landline' => '02112345678',
+            'mobile' => '09121234567',
+        ]);
 
         $otherGroup = AcademicGroup::create(['name' => 'گروه آزمون دیگر', 'is_active' => true]);
-        $wrongSupervisor = $this->user('official-wrong-supervisor@example.test', ['supervisor'], $otherGroup);
-        $this->fillProfile($student, $group);
+        $wrongSupervisor = $this->user('official-wrong-group-supervisor@example.test', ['supervisor'], $otherGroup);
+        Sanctum::actingAs($student);
+
         $this->postJson('/api/proposals', $this->payload($wrongSupervisor))
             ->assertUnprocessable()
             ->assertJsonValidationErrors('supervisor_id');
