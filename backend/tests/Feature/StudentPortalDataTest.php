@@ -69,6 +69,28 @@ class StudentPortalDataTest extends TestCase
         $this->assertSame(['student'], $student->fresh()->roleNames());
     }
 
+    public function test_profile_update_ignores_client_supplied_authenticated_name_and_email(): void
+    {
+        $student = $this->user('portal.profile-identity@example.test', ['student']);
+        $originalName = $student->name;
+        $originalEmail = $student->email;
+        Sanctum::actingAs($student);
+
+        $this->putJson('/api/student-profile', [
+            'academic_group' => $this->group()->name,
+            'student_id' => 'IDENTITY-GUARD-1',
+            'name' => 'نام ارسالی غیرمعتبر',
+            'email' => 'changed@example.test',
+        ])->assertOk();
+
+        $this->assertSame($originalName, $student->fresh()->name);
+        $this->assertSame($originalEmail, $student->fresh()->email);
+        $this->assertDatabaseHas('student_profiles', [
+            'user_id' => $student->id,
+            'student_id' => 'IDENTITY-GUARD-1',
+        ]);
+    }
+
     public function test_profile_survives_logout_and_a_new_login_session(): void
     {
         $group = $this->group();

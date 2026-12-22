@@ -31,11 +31,13 @@ import {
   getAcademicGroups,
   getAvailableSupervisors,
   uploadStudentProposalFile,
+  updateStudentProfile,
 } from '../services/api.js';
 
 import PersianDatePicker from './PersianDatePicker.jsx';
 import SuccessMark from './SuccessMark.jsx';
 import { academicGroupDisplayName, displayScalarValue, profileFieldDisplayValue } from '../lib/proposalProfileDisplay.js';
+import { studentProfileFormFromApi, studentProfileUpdatePayload } from '../lib/studentProfileForm.js';
 import '../styles/proposal-form.css';
 import '../styles/proposal-form-reference.css';
 import proposalWideBanner from '../assets/proposal-wide-banner.jpg';
@@ -87,8 +89,12 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
   const [academicYear, setAcademicYear] = useState('');
   const [studentProfile, setStudentProfile] = useState(null);
   const [studentIdentity, setStudentIdentity] = useState(null);
+  const [profileForm, setProfileForm] = useState(() => studentProfileFormFromApi(null, []));
   const [academicGroups, setAcademicGroups] = useState([]);
   const [profileLoading, setProfileLoading] = useState(true);
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileMessage, setProfileMessage] = useState('');
+  const [profileError, setProfileError] = useState('');
   const [keywords, setKeywords] = useState(['', '', '']);
   const [attachments, setAttachments] = useState([]);
 
@@ -130,14 +136,25 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
 
   useEffect(() => {
     let isMounted = true;
-    getStudentProfile()
-      .then((result) => {
+    Promise.all([
+      getStudentProfile(),
+      getAcademicGroups().catch(() => ({ groups: [] })),
+    ])
+      .then(([result, groupsResult]) => {
         if (!isMounted) return;
-        setStudentProfile(result.profile || null);
+        const groups = Array.isArray(groupsResult.groups) ? groupsResult.groups : [];
+        const profile = result.profile || null;
+        setAcademicGroups(groups);
+        setStudentProfile(profile);
         setStudentIdentity(result.student || null);
+        setProfileForm(studentProfileFormFromApi(profile, groups));
       })
       .catch((requestError) => {
-        if (isMounted) setError(requestError.message || 'دریافت اطلاعات پروفایل دانشجو انجام نشد.');
+        if (isMounted) {
+          const message = requestError.message || 'دریافت اطلاعات پروفایل دانشجو انجام نشد.';
+          setError(message);
+          setProfileError(message);
+        }
       })
       .finally(() => {
         if (isMounted) setProfileLoading(false);
@@ -145,21 +162,8 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
     return () => { isMounted = false; };
   }, []);
 
-  useEffect(() => {
-    let isMounted = true;
-    getAcademicGroups()
-      .then((result) => {
-        if (isMounted) setAcademicGroups(Array.isArray(result.groups) ? result.groups : []);
-      })
-      .catch(() => {
-        // Group objects from the profile/supervisor response still render by name;
-        // an ID-only value gets a safe identifier label if lookup is unavailable.
-      });
-    return () => { isMounted = false; };
-  }, []);
-
   const missingProfileFields = formalProfileFields
-    .filter(([field]) => !profileFieldDisplayValue(studentProfile, field, academicGroups, '').trim())
+    .filter(([field]) => !profileFieldDisplayValue(profileForm, field, academicGroups, '').trim())
     .map(([, label]) => label);
 
   // دریافت استادان راهنمای مجاز
@@ -266,6 +270,57 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
     }));
   };
 
+  const updateProfileField = (event) => {
+    const { name, value } = event.target;
+    setProfileForm((previous) => ({ ...previous, [name]: value }));
+    setProfileMessage('');
+    setProfileError('');
+  };
+
+  const persistStudentProfile = async () => {
+    const currentGroup = profileFieldDisplayValue(studentProfile, 'academic_group', academicGroups, '');
+    const payload = studentProfileUpdatePayload(profileForm);
+    const result = await updateStudentProfile(payload);
+    const savedProfile = result.profile || payload;
+    setStudentProfile(savedProfile);
+    setProfileForm(studentProfileFormFromApi(savedProfile, academicGroups));
+    const savedGroup = profileFieldDisplayValue(savedProfile, 'academic_group', academicGroups, '');
+    let supervisorSelectionInvalidated = false;
+    if (savedGroup && currentGroup !== savedGroup) {
+      try {
+        const supervisorResult = await getAvailableSupervisors();
+        const available = Array.isArray(supervisorResult.supervisors) ? supervisorResult.supervisors : [];
+        setSupervisors(available);
+        supervisorSelectionInvalidated = Boolean(supervisorId) && !available.some((supervisor) => String(supervisor.id) === String(supervisorId));
+        if (supervisorSelectionInvalidated) setSupervisorId('');
+        setSupervisorError(available.length ? '' : 'برای گروه آموزشی جدید استاد راهنمای فعالی ثبت نشده است.');
+      } catch {
+        supervisorSelectionInvalidated = Boolean(supervisorId);
+        if (supervisorSelectionInvalidated) setSupervisorId('');
+        setSupervisors([]);
+        setSupervisorError('فهرست استادان گروه جدید دریافت نشد؛ دوباره تلاش کنید.');
+      }
+    }
+    return { ...result, supervisorSelectionInvalidated };
+  };
+
+  const handleProfileSave = async () => {
+    setProfileSaving(true);
+    setProfileMessage('');
+    setProfileError('');
+    try {
+      const result = await persistStudentProfile();
+      setProfileMessage(result.supervisorSelectionInvalidated
+        ? 'اطلاعات ذخیره شد. گروه آموزشی تغییر کرد؛ استاد راهنمای سازگار با گروه جدید را دوباره انتخاب کنید.'
+        : result.message || 'اطلاعات پروفایل ذخیره شد.');
+    } catch (requestError) {
+      const validationMessage = Object.values(requestError.errors || {}).flat()[0];
+      setProfileError(validationMessage || requestError.message || 'ذخیره اطلاعات پروفایل انجام نشد.');
+    } finally {
+      setProfileSaving(false);
+    }
+  };
+
   // به‌روزرسانی کلیدواژه
   const updateKeyword = (index, value) => {
     setKeywords((previous) =>
@@ -301,6 +356,9 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
 
   // اعتبارسنجی اطلاعات فرم
   const validateForm = () => {
+    if (profileLoading) {
+      return 'لطفاً تا پایان دریافت اطلاعات پروفایل صبر کنید.';
+    }
     if (!form.title.trim()) {
       return 'لطفاً عنوان پیشنهادی پروژه را وارد کنید.';
     }
@@ -380,6 +438,13 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
     setLoading(true);
 
     try {
+      // Save the editable profile through its existing authenticated API before
+      // creating/updating the proposal. Authenticated name/email never enter this payload.
+      const profileSaveResult = await persistStudentProfile();
+      if (profileSaveResult.supervisorSelectionInvalidated) {
+        setError('اطلاعات پروفایل و گروه آموزشی ذخیره شد؛ استاد راهنما برای گروه جدید را انتخاب کنید و دوباره ثبت نهایی را بزنید.');
+        return;
+      }
       const proposalData = {
         ...form,
         academic_semester: Number(academicSemester),
@@ -432,6 +497,65 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
     } finally {
       setLoading(false);
     }
+  };
+
+  const renderEditableProfileField = ([field, label]) => {
+    const value = profileForm[field] ?? '';
+    const controlProps = {
+      id: `proposal-profile-${field}`,
+      name: field,
+      value,
+      onChange: updateProfileField,
+      className: 'proposal-profile-control',
+      disabled: profileLoading || profileSaving || loading,
+    };
+
+    let control;
+    if (field === 'academic_group') {
+      control = (
+        <select {...controlProps} required>
+          <option value="">انتخاب گروه آموزشی</option>
+          {value && !academicGroups.some((group) => String(group.name) === String(value)) && (
+            <option value={value} disabled>{value} (ثبت‌شده؛ برای تغییر، یک گروه معتبر انتخاب کنید)</option>
+          )}
+          {academicGroups.map((group) => (
+            <option key={group.id} value={group.name} disabled={!group.is_active && group.name !== value}>
+              {group.name}{group.is_active ? '' : ' (گروه غیرفعال فعلی)'}
+            </option>
+          ))}
+        </select>
+      );
+    } else if (field === 'degree_level' || field === 'education_system') {
+      const options = field === 'degree_level'
+        ? [['associate', 'کاردانی'], ['bachelor', 'کارشناسی']]
+        : [['day', 'روزانه'], ['evening', 'شبانه']];
+      control = (
+        <select {...controlProps}>
+          <option value="">انتخاب کنید</option>
+          {options.map(([optionValue, optionLabel]) => <option key={optionValue} value={optionValue}>{optionLabel}</option>)}
+        </select>
+      );
+    } else if (field === 'postal_address') {
+      control = <textarea {...controlProps} rows={3} maxLength={2000} />;
+    } else {
+      const numeric = ['admission_year', 'completed_credits'].includes(field);
+      control = (
+        <input
+          {...controlProps}
+          type={numeric ? 'number' : ['mobile', 'landline'].includes(field) ? 'tel' : 'text'}
+          min={field === 'admission_year' ? 1300 : field === 'completed_credits' ? 0 : undefined}
+          max={field === 'admission_year' ? 1500 : field === 'completed_credits' ? 300 : undefined}
+          maxLength={['mobile', 'landline'].includes(field) ? 20 : undefined}
+        />
+      );
+    }
+
+    return (
+      <label className={`proposal-profile-field ${['postal_address', 'academic_group'].includes(field) ? 'proposal-profile-field-wide' : ''}`} htmlFor={controlProps.id} key={field}>
+        <span>{label}{field === 'academic_group' && <i aria-label="الزامی"> *</i>}</span>
+        {control}
+      </label>
+    );
   };
 
   return (
@@ -499,6 +623,65 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
       </section>
 
       <form className="proposal-form" onSubmit={handleSubmit}>
+        <section className="proposal-profile-panel" aria-labelledby="proposal-profile-title">
+          <header className="proposal-profile-intro">
+            <span className="proposal-profile-mark" aria-hidden="true"><GraduationCap size={21} /></span>
+            <div>
+              <h2 id="proposal-profile-title">اطلاعات دانشجو و گروه آموزشی</h2>
+              <p>مشخصات پروفایل را همین‌جا اصلاح و ذخیره کنید؛ نام و ایمیل از حساب احراز‌شده دریافت می‌شوند.</p>
+            </div>
+            <span className="proposal-profile-status"><Check size={14} /> متصل به پروفایل</span>
+          </header>
+
+          {profileLoading ? (
+            <p className="proposal-profile-loading" role="status"><LoaderCircle size={17} /> در حال دریافت اطلاعات پروفایل...</p>
+          ) : (
+            <div className="proposal-profile-content">
+              <section className="proposal-profile-group proposal-profile-identity">
+                <h3><Users size={17} /> اطلاعات حساب دانشجو</h3>
+                <div className="proposal-profile-account-grid">
+                  <div className="proposal-profile-account-value"><span>نام دانشجو</span><strong>{displayScalarValue(studentIdentity?.name)}</strong></div>
+                  <div className="proposal-profile-account-value"><span>ایمیل حساب</span><strong>{displayScalarValue(studentIdentity?.email)}</strong></div>
+                  {renderEditableProfileField(['student_id', 'شماره دانشجویی'])}
+                </div>
+              </section>
+
+              <div className="proposal-profile-groups">
+                <section className="proposal-profile-group">
+                  <h3><BookOpen size={17} /> اطلاعات آموزشی</h3>
+                  <div className="proposal-profile-fields-grid">
+                    {formalProfileFields.filter(([field]) => ['semester_of_entry', 'field_of_study', 'specialization', 'degree_level', 'education_system', 'admission_year'].includes(field)).map(renderEditableProfileField)}
+                    {renderEditableProfileField(['completed_credits', 'واحدهای گذرانده'])}
+                  </div>
+                </section>
+                <section className="proposal-profile-group">
+                  <h3><Building2 size={17} /> مشخصات تماس و نشانی</h3>
+                  <div className="proposal-profile-fields-grid">
+                    {formalProfileFields.filter(([field]) => ['mobile', 'landline', 'postal_address'].includes(field)).map(renderEditableProfileField)}
+                  </div>
+                </section>
+                <section className="proposal-profile-group proposal-profile-group-academic">
+                  <h3><GraduationCap size={17} /> گروه آموزشی</h3>
+                  <div className="proposal-profile-fields-grid">
+                    {renderEditableProfileField(['academic_group', 'گروه آموزشی'])}
+                  </div>
+                </section>
+              </div>
+            </div>
+          )}
+
+          {!profileLoading && missingProfileFields.length > 0 && (
+            <p className="proposal-profile-missing" role="status"><AlertCircle size={17} /><span>برای ثبت پروپوزال، این موارد را تکمیل کنید: {missingProfileFields.join('، ')}</span></p>
+          )}
+          {profileError && <p className="proposal-profile-feedback is-error" role="alert">{profileError}</p>}
+          {profileMessage && <p className="proposal-profile-feedback is-success" role="status">{profileMessage}</p>}
+          <footer className="proposal-profile-footer">
+            <span>تغییرات با ذخیره یا ثبت نهایی فرم در پروفایل شما ثبت می‌شوند.</span>
+            <button type="button" className="proposal-profile-save" onClick={handleProfileSave} disabled={profileLoading || profileSaving || loading}>
+              {profileSaving ? <><LoaderCircle size={16} /> در حال ذخیره...</> : <><Check size={16} /> ذخیره اطلاعات دانشجو</>}
+            </button>
+          </footer>
+        </section>
 
         {/* Section 1: اطلاعات اولیه */}
         <section className="proposal-card">
@@ -548,54 +731,6 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
             <div className="proposal-field">
               <label htmlFor="proposal-academic-year">سال تحصیلی (هجری شمسی) <span className="required-star">*</span></label>
               <input id="proposal-academic-year" type="number" min="1300" max="1500" value={academicYear} onChange={(event) => setAcademicYear(event.target.value)} placeholder="برای نمونه: ۱۴۰۵" required />
-            </div>
-            <div className="proposal-field proposal-field-full">
-              <div className="proposal-profile-panel" aria-label="اطلاعات نمایشی پروفایل دانشجو">
-                <div className="proposal-profile-intro">
-                  <span className="proposal-profile-mark" aria-hidden="true"><GraduationCap size={20} /></span>
-                  <div>
-                    <strong>مشخصات دانشجو و گروه آموزشی</strong>
-                    <p>این اطلاعات از پروفایل ثبت‌شده شما دریافت شده و فقط جهت مشاهده است.</p>
-                  </div>
-                  <span className="proposal-profile-readonly"><Check size={14} /> فقط‌خواندنی</span>
-                </div>
-                {profileLoading ? (
-                  <p className="proposal-profile-loading" role="status"><LoaderCircle size={17} /> در حال دریافت اطلاعات پروفایل...</p>
-                ) : (
-                  <>
-                    <div className="proposal-profile-groups">
-                      <section className="proposal-profile-group">
-                        <h3><Users size={16} /> اطلاعات هویتی</h3>
-                        <dl className="proposal-official-profile">
-                          <div><dt>نام دانشجو</dt><dd>{displayScalarValue(studentIdentity?.name)}</dd></div>
-                          <div><dt>شماره دانشجویی</dt><dd>{profileFieldDisplayValue(studentProfile, 'student_id', academicGroups)}</dd></div>
-                          <div><dt>ایمیل</dt><dd>{displayScalarValue(studentIdentity?.email)}</dd></div>
-                        </dl>
-                      </section>
-                      <section className="proposal-profile-group">
-                        <h3><BookOpen size={16} /> اطلاعات آموزشی</h3>
-                        <dl className="proposal-official-profile">
-                          {formalProfileFields.filter(([field]) => ['semester_of_entry', 'field_of_study', 'specialization', 'degree_level', 'education_system', 'admission_year'].includes(field)).map(([field, label]) => <div key={field}><dt>{label}</dt><dd>{profileFieldDisplayValue(studentProfile, field, academicGroups)}</dd></div>)}
-                          <div><dt>واحدهای گذرانده</dt><dd>{displayScalarValue(studentProfile?.completed_credits)}</dd></div>
-                        </dl>
-                      </section>
-                      <section className="proposal-profile-group">
-                        <h3><Building2 size={16} /> اطلاعات تماس و نشانی</h3>
-                        <dl className="proposal-official-profile">
-                          {formalProfileFields.filter(([field]) => ['mobile', 'landline', 'postal_address'].includes(field)).map(([field, label]) => <div key={field}><dt>{label}</dt><dd>{profileFieldDisplayValue(studentProfile, field, academicGroups)}</dd></div>)}
-                        </dl>
-                      </section>
-                      <section className="proposal-profile-group proposal-profile-group-academic">
-                        <h3><GraduationCap size={16} /> گروه آموزشی</h3>
-                        <dl className="proposal-official-profile">
-                          {formalProfileFields.filter(([field]) => field === 'academic_group').map(([field, label]) => <div key={field}><dt>{label}</dt><dd>{profileFieldDisplayValue(studentProfile, field, academicGroups)}</dd></div>)}
-                        </dl>
-                      </section>
-                    </div>
-                    {missingProfileFields.length > 0 && <p className="proposal-profile-missing" role="status"><AlertCircle size={17} /><span>برای ثبت پروپوزال، ابتدا این موارد را در بخش پروفایل دانشجو تکمیل کنید: {missingProfileFields.join('، ')}</span></p>}
-                  </>
-                )}
-              </div>
             </div>
           </div>
         </section>
