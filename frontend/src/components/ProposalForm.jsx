@@ -28,12 +28,14 @@ import {
   createProposal,
   updateProposal,
   getStudentProfile,
+  getAcademicGroups,
   getAvailableSupervisors,
   uploadStudentProposalFile,
 } from '../services/api.js';
 
 import PersianDatePicker from './PersianDatePicker.jsx';
 import SuccessMark from './SuccessMark.jsx';
+import { academicGroupDisplayName, displayScalarValue, profileFieldDisplayValue } from '../lib/proposalProfileDisplay.js';
 import '../styles/proposal-form.css';
 import '../styles/proposal-form-reference.css';
 import proposalWideBanner from '../assets/proposal-wide-banner.jpg';
@@ -85,6 +87,7 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
   const [academicYear, setAcademicYear] = useState('');
   const [studentProfile, setStudentProfile] = useState(null);
   const [studentIdentity, setStudentIdentity] = useState(null);
+  const [academicGroups, setAcademicGroups] = useState([]);
   const [profileLoading, setProfileLoading] = useState(true);
   const [keywords, setKeywords] = useState(['', '', '']);
   const [attachments, setAttachments] = useState([]);
@@ -142,8 +145,21 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
     return () => { isMounted = false; };
   }, []);
 
+  useEffect(() => {
+    let isMounted = true;
+    getAcademicGroups()
+      .then((result) => {
+        if (isMounted) setAcademicGroups(Array.isArray(result.groups) ? result.groups : []);
+      })
+      .catch(() => {
+        // Group objects from the profile/supervisor response still render by name;
+        // an ID-only value gets a safe identifier label if lookup is unavailable.
+      });
+    return () => { isMounted = false; };
+  }, []);
+
   const missingProfileFields = formalProfileFields
-    .filter(([field]) => !String(studentProfile?.[field] ?? '').trim())
+    .filter(([field]) => !profileFieldDisplayValue(studentProfile, field, academicGroups, '').trim())
     .map(([, label]) => label);
 
   // دریافت استادان راهنمای مجاز
@@ -226,9 +242,17 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
     (supervisor) => String(supervisor.id) === String(supervisorId)
   ) || proposalToEdit?.supervisor || null;
 
+  const selectedSupervisorGroup = selectedSupervisor
+    ? academicGroupDisplayName(
+      selectedSupervisor.academic_group ?? selectedSupervisor.academicGroup ?? selectedSupervisor.academic_group_id,
+      academicGroups,
+      selectedSupervisor.academic_group_id,
+    )
+    : '';
+
   const filteredSupervisors = supervisors.filter((supervisor) =>
-    supervisor.name
-      ?.toLocaleLowerCase('fa-IR')
+    displayScalarValue(supervisor.name, '')
+      .toLocaleLowerCase('fa-IR')
       .includes(supervisorSearch.trim().toLocaleLowerCase('fa-IR'))
   );
 
@@ -530,10 +554,10 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
               {profileLoading ? <p className="proposal-field-hint">در حال دریافت اطلاعات پروفایل...</p> : (
                 <>
                   <dl className="proposal-official-profile">
-                    <div><dt>نام دانشجو</dt><dd>{studentIdentity?.name || 'ثبت نشده'}</dd></div>
-                    <div><dt>ایمیل</dt><dd>{studentIdentity?.email || 'ثبت نشده'}</dd></div>
-                    {formalProfileFields.map(([field, label]) => <div key={field}><dt>{label}</dt><dd>{studentProfile?.[field] || 'ثبت نشده'}</dd></div>)}
-                    <div><dt>واحدهای گذرانده</dt><dd>{studentProfile?.completed_credits ?? 'ثبت نشده'}</dd></div>
+                    <div><dt>نام دانشجو</dt><dd>{displayScalarValue(studentIdentity?.name)}</dd></div>
+                    <div><dt>ایمیل</dt><dd>{displayScalarValue(studentIdentity?.email)}</dd></div>
+                    {formalProfileFields.map(([field, label]) => <div key={field}><dt>{label}</dt><dd>{profileFieldDisplayValue(studentProfile, field, academicGroups)}</dd></div>)}
+                    <div><dt>واحدهای گذرانده</dt><dd>{displayScalarValue(studentProfile?.completed_credits)}</dd></div>
                   </dl>
                   {missingProfileFields.length > 0 && <p className="proposal-field-hint" role="status">برای ثبت پروپوزال، ابتدا این موارد را در بخش پروفایل دانشجو تکمیل کنید: {missingProfileFields.join('، ')}</p>}
                 </>
@@ -784,7 +808,7 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
                   <span className="sp-trigger-content">
                     <span className="sp-trigger-title">
                       {selectedSupervisor
-                        ? selectedSupervisor.name
+                        ? displayScalarValue(selectedSupervisor.name)
                         : supervisorsLoading
                           ? 'در حال دریافت استادان راهنما...'
                           : 'انتخاب استاد راهنما'}
@@ -792,8 +816,9 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
 
                     <span className="sp-trigger-subtitle">
                       {selectedSupervisor
-                        ? selectedSupervisor.academic_group ||
-                          'استاد راهنمای انتخاب‌شده'
+                        ? selectedSupervisorGroup === 'ثبت نشده'
+                          ? 'استاد راهنمای انتخاب‌شده'
+                          : selectedSupervisorGroup
                         : supervisors.length > 0
                           ? `${supervisors.length} استاد راهنما در دسترس است`
                           : 'استادی برای گروه آموزشی شما ثبت نشده است'}
@@ -858,11 +883,15 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
 
                               <span className="sp-option-info">
                                 <span className="sp-option-name">
-                                  {supervisor.name}
+                                  {displayScalarValue(supervisor.name)}
                                 </span>
 
                                 <span className="sp-option-group">
-                                  {supervisor.academic_group || 'گروه آموزشی'}
+                                  {academicGroupDisplayName(
+                                    supervisor.academic_group ?? supervisor.academicGroup ?? supervisor.academic_group_id,
+                                    academicGroups,
+                                    supervisor.academic_group_id,
+                                  )}
                                 </span>
                               </span>
 
@@ -915,7 +944,7 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
               {selectedSupervisor && (
                 <small className="sp-status success">
                   <CheckCircle2 size={15} />
-                  استاد راهنمای شما انتخاب شده است.{selectedSupervisor?.email ? ` ${selectedSupervisor.email}` : ''}
+                  استاد راهنمای شما انتخاب شده است.{selectedSupervisor?.email ? ` ${displayScalarValue(selectedSupervisor.email, '')}` : ''}
                 </small>
               )}
             </div>
