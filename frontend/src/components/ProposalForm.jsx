@@ -550,18 +550,52 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
               <input id="proposal-academic-year" type="number" min="1300" max="1500" value={academicYear} onChange={(event) => setAcademicYear(event.target.value)} placeholder="برای نمونه: ۱۴۰۵" required />
             </div>
             <div className="proposal-field proposal-field-full">
-              <div className="proposal-label-row"><strong>مشخصات دانشجو و گروه آموزشی (از پروفایل ثبت‌شده)</strong></div>
-              {profileLoading ? <p className="proposal-field-hint">در حال دریافت اطلاعات پروفایل...</p> : (
-                <>
-                  <dl className="proposal-official-profile">
-                    <div><dt>نام دانشجو</dt><dd>{displayScalarValue(studentIdentity?.name)}</dd></div>
-                    <div><dt>ایمیل</dt><dd>{displayScalarValue(studentIdentity?.email)}</dd></div>
-                    {formalProfileFields.map(([field, label]) => <div key={field}><dt>{label}</dt><dd>{profileFieldDisplayValue(studentProfile, field, academicGroups)}</dd></div>)}
-                    <div><dt>واحدهای گذرانده</dt><dd>{displayScalarValue(studentProfile?.completed_credits)}</dd></div>
-                  </dl>
-                  {missingProfileFields.length > 0 && <p className="proposal-field-hint" role="status">برای ثبت پروپوزال، ابتدا این موارد را در بخش پروفایل دانشجو تکمیل کنید: {missingProfileFields.join('، ')}</p>}
-                </>
-              )}
+              <div className="proposal-profile-panel" aria-label="اطلاعات نمایشی پروفایل دانشجو">
+                <div className="proposal-profile-intro">
+                  <span className="proposal-profile-mark" aria-hidden="true"><GraduationCap size={20} /></span>
+                  <div>
+                    <strong>مشخصات دانشجو و گروه آموزشی</strong>
+                    <p>این اطلاعات از پروفایل ثبت‌شده شما دریافت شده و فقط جهت مشاهده است.</p>
+                  </div>
+                  <span className="proposal-profile-readonly"><Check size={14} /> فقط‌خواندنی</span>
+                </div>
+                {profileLoading ? (
+                  <p className="proposal-profile-loading" role="status"><LoaderCircle size={17} /> در حال دریافت اطلاعات پروفایل...</p>
+                ) : (
+                  <>
+                    <div className="proposal-profile-groups">
+                      <section className="proposal-profile-group">
+                        <h3><Users size={16} /> اطلاعات هویتی</h3>
+                        <dl className="proposal-official-profile">
+                          <div><dt>نام دانشجو</dt><dd>{displayScalarValue(studentIdentity?.name)}</dd></div>
+                          <div><dt>شماره دانشجویی</dt><dd>{profileFieldDisplayValue(studentProfile, 'student_id', academicGroups)}</dd></div>
+                          <div><dt>ایمیل</dt><dd>{displayScalarValue(studentIdentity?.email)}</dd></div>
+                        </dl>
+                      </section>
+                      <section className="proposal-profile-group">
+                        <h3><BookOpen size={16} /> اطلاعات آموزشی</h3>
+                        <dl className="proposal-official-profile">
+                          {formalProfileFields.filter(([field]) => ['semester_of_entry', 'field_of_study', 'specialization', 'degree_level', 'education_system', 'admission_year'].includes(field)).map(([field, label]) => <div key={field}><dt>{label}</dt><dd>{profileFieldDisplayValue(studentProfile, field, academicGroups)}</dd></div>)}
+                          <div><dt>واحدهای گذرانده</dt><dd>{displayScalarValue(studentProfile?.completed_credits)}</dd></div>
+                        </dl>
+                      </section>
+                      <section className="proposal-profile-group">
+                        <h3><Building2 size={16} /> اطلاعات تماس و نشانی</h3>
+                        <dl className="proposal-official-profile">
+                          {formalProfileFields.filter(([field]) => ['mobile', 'landline', 'postal_address'].includes(field)).map(([field, label]) => <div key={field}><dt>{label}</dt><dd>{profileFieldDisplayValue(studentProfile, field, academicGroups)}</dd></div>)}
+                        </dl>
+                      </section>
+                      <section className="proposal-profile-group proposal-profile-group-academic">
+                        <h3><GraduationCap size={16} /> گروه آموزشی</h3>
+                        <dl className="proposal-official-profile">
+                          {formalProfileFields.filter(([field]) => field === 'academic_group').map(([field, label]) => <div key={field}><dt>{label}</dt><dd>{profileFieldDisplayValue(studentProfile, field, academicGroups)}</dd></div>)}
+                        </dl>
+                      </section>
+                    </div>
+                    {missingProfileFields.length > 0 && <p className="proposal-profile-missing" role="status"><AlertCircle size={17} /><span>برای ثبت پروپوزال، ابتدا این موارد را در بخش پروفایل دانشجو تکمیل کنید: {missingProfileFields.join('، ')}</span></p>}
+                  </>
+                )}
+              </div>
             </div>
           </div>
         </section>
