@@ -5,6 +5,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AcademicGroup;
 use App\Models\Proposal;
 use App\Models\User;
+use App\Models\StudentProfile;
 use App\Support\ActivityLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -30,6 +31,8 @@ class ProposalController extends Controller
     private function validateProposal(Request $request): array
     {
         return $request->validate([
+            'academic_semester' => ['required', 'integer', 'in:1,2'],
+            'academic_year' => ['required', 'integer', 'min:1300', 'max:1500'],
             'title' => [
                 'required',
                 'string',
@@ -37,19 +40,38 @@ class ProposalController extends Controller
             ],
 
             'short_description' => [
-                'nullable',
+                'required',
                 'string',
+                'min:2',
+                'max:5000',
             ],
 
             'objectives' => [
-                'nullable',
+                'required',
                 'string',
+                'min:2',
+                'max:5000',
             ],
 
             'project_description' => [
                 'required',
                 'string',
                 'min:100',
+                'max:2720',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (!is_string($value)) {
+                        return;
+                    }
+                    if (mb_strlen(trim($value)) < 100) {
+                        $fail('شرح پروژه باید دست‌کم ۱۰۰ نویسهٔ غیرخالی داشته باشد.');
+                    }
+                    $lineCount = $this->estimatedDescriptionLines((string) $value);
+                    if ($lineCount < 4) {
+                        $fail('شرح پروژه باید دست‌کم چهار سطر متنی داشته باشد.');
+                    } elseif ($lineCount > 32) {
+                        $fail('شرح پروژه باید در محدوده حداکثر یک صفحه (حداکثر ۳۲ سطر متنی) باشد.');
+                    }
+                },
             ],
 
             'methodology' => [
@@ -58,12 +80,12 @@ class ProposalController extends Controller
             ],
 
             'start_date' => [
-                'nullable',
+                'required',
                 'date',
             ],
 
             'expected_end_date' => [
-                'nullable',
+                'required',
                 'date',
                 'after_or_equal:start_date',
             ],
@@ -96,10 +118,17 @@ class ProposalController extends Controller
                 'distinct:ignore_case',
             ],
         ], [
+            'academic_semester.required' => 'انتخاب نیمسال تحصیلی الزامی است.',
+            'academic_year.required' => 'سال تحصیلی الزامی است.',
+            'short_description.required' => 'شرح خلاصه عنوان و اهداف پروژه الزامی است.',
+            'objectives.required' => 'اهداف پروژه الزامی است.',
             'title.required' => 'عنوان پروژه الزامی است.',
             'project_description.required' => 'شرح کامل پروژه الزامی است.',
             'project_description.min' => 'شرح پروژه باید حداقل ۱۰۰ نویسه باشد.',
+            'project_description.max' => 'شرح پروژه از محدوده حداکثر یک صفحه بیشتر است.',
             'methodology.required' => 'روش اجرای پروژه الزامی است.',
+            'start_date.required' => 'تاریخ شروع پروژه را مشخص کنید.',
+            'expected_end_date.required' => 'تاریخ تقریبی پایان و تحویل پروژه را مشخص کنید.',
             'expected_end_date.after_or_equal' => 'تاریخ پایان نمی‌تواند قبل از تاریخ شروع باشد.',
             'keywords.required' => 'حداقل سه کلیدواژه وارد کنید.',
             'keywords.min' => 'حداقل سه کلیدواژه وارد کنید.',
@@ -108,11 +137,82 @@ class ProposalController extends Controller
     }
 
     /**
+     * Estimate printed lines with an agreed, deterministic text width. The form
+     * uses the same 85-character line estimate and 32-line one-page ceiling.
+     */
+    private function estimatedDescriptionLines(string $description): int
+    {
+        $paragraphs = preg_split('/\R/u', trim($description)) ?: [];
+        $lines = 0;
+        foreach ($paragraphs as $paragraph) {
+            $length = mb_strlen(trim($paragraph));
+            if ($length > 0) {
+                $lines += (int) ceil($length / 85);
+            }
+        }
+
+        return $lines;
+    }
+
+    /**
+     * Student identity/contact fields are authoritative in the authenticated
+     * account and its own profile, so never accept client-supplied copies.
+     */
+    private function ensureFormalStudentProfile(User $student): StudentProfile
+    {
+        $profile = $student->studentProfile;
+        $requiredFields = [
+            'student_id' => 'شماره دانشجویی',
+            'semester_of_entry' => 'نیمسال ورود',
+            'field_of_study' => 'رشته تحصیلی',
+            'specialization' => 'گرایش',
+            'degree_level' => 'مقطع تحصیلی',
+            'education_system' => 'نظام آموزشی',
+            'admission_year' => 'سال ورود به دانشکده',
+            'postal_address' => 'نشانی پستی',
+            'landline' => 'تلفن ثابت',
+            'mobile' => 'تلفن همراه',
+        ];
+        $errors = [];
+        foreach ($requiredFields as $field => $label) {
+            if (!$profile || blank($profile->{$field})) {
+                $errors[$field] = ["{$label} را در پروفایل تحصیلی تکمیل کنید."];
+            }
+        }
+
+        if ($errors) {
+            throw \Illuminate\Validation\ValidationException::withMessages($errors);
+        }
+
+        return $profile;
+    }
+
+    /**
      * بررسی گروه آموزشی دانشجو
      */
     private function getStudentAcademicGroup(User $student): AcademicGroup
     {
         $studentProfile = $student->studentProfile;
+        if ($studentProfile?->academic_group_id && $student->academic_group_id
+            && (int) $studentProfile->academic_group_id !== (int) $student->academic_group_id) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'academic_group' => ['گروه آموزشی پروفایل با گروه متصل به حساب دانشجو هم‌خوان نیست؛ پیش از ثبت، اطلاعات پروفایل را اصلاح کنید.'],
+            ]);
+        }
+        $profileGroup = $studentProfile?->academicGroup;
+        $accountGroup = $student->academicGroup;
+        if ($studentProfile && filled($studentProfile->academic_group) && $profileGroup
+            && trim($studentProfile->academic_group) !== $profileGroup->name) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'academic_group' => ['نام متنی گروه پروفایل با گروه canonical آن متفاوت است؛ پیش از ثبت، اطلاعات گروه را بررسی کنید.'],
+            ]);
+        }
+        if ($studentProfile && filled($studentProfile->academic_group) && !$profileGroup && $accountGroup
+            && trim($studentProfile->academic_group) !== $accountGroup->name) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'academic_group' => ['گروه متنی پروفایل با گروه متصل به حساب متفاوت است؛ پیش از ثبت، اطلاعات گروه را بررسی کنید.'],
+            ]);
+        }
         $academicGroup = $studentProfile?->academicGroup
             ?: $student->academicGroup;
 
@@ -152,7 +252,12 @@ class ProposalController extends Controller
 
         $proposals = Proposal::with([
             'keywords',
-            'supervisor:id,name',
+            'supervisor:id,name,email',
+            'student:id,name,email,academic_group,academic_group_id',
+            'student.studentProfile',
+            'student.academicGroup:id,name',
+            'academicGroup:id,name',
+            'approvals.reviewer:id,name,role,roles',
         ])
             ->where('student_id', $request->user()->id)
             ->latest()
@@ -173,7 +278,11 @@ class ProposalController extends Controller
 
         $proposal = Proposal::with([
             'keywords',
-            'supervisor:id,name',
+            'supervisor:id,name,email',
+            'student:id,name,email,academic_group,academic_group_id',
+            'student.studentProfile',
+            'student.academicGroup:id,name',
+            'academicGroup:id,name',
             'approvals.reviewer:id,name,role,roles',
         ])
             ->where('student_id', $request->user()->id)
@@ -183,6 +292,43 @@ class ProposalController extends Controller
         return response()->json([
             'success' => true,
             'proposal' => $proposal,
+        ]);
+    }
+
+    /**
+     * Public, code-protected tracking view. Only non-sensitive status metadata
+     * is exposed; student contacts, reviewer comments and files stay private.
+     */
+    public function track(string $trackingCode)
+    {
+        $proposal = Proposal::query()
+            ->where('tracking_code', strtoupper(trim($trackingCode)))
+            ->firstOrFail();
+
+        $labels = [
+            'draft' => 'پیش‌نویس',
+            'submitted' => 'ثبت شده',
+            'supervisor_review' => 'در انتظار بررسی استاد راهنما',
+            'revision_requested' => 'نیازمند اصلاح',
+            'supervisor_approved' => 'تأیید استاد راهنما',
+            'department_review' => 'در انتظار بررسی مدیر گروه',
+            'approved' => 'تأیید نهایی',
+            'rejected' => 'رد نهایی',
+        ];
+
+        return response()->json([
+            'success' => true,
+            'tracking' => [
+                'tracking_code' => $proposal->tracking_code,
+                'title' => $proposal->title,
+                'status' => $proposal->status,
+                'status_label' => $labels[$proposal->status] ?? 'در حال بررسی',
+                'submitted_at' => $proposal->submitted_at,
+                'updated_at' => $proposal->updated_at,
+                'academic_semester' => $proposal->academic_semester,
+                'revision_stage' => $proposal->revision_stage,
+                'academic_year' => $proposal->academic_year,
+            ],
         ]);
     }
 
@@ -279,6 +425,7 @@ class ProposalController extends Controller
             'supervisor_id.exists' => 'استاد راهنمای انتخاب‌شده معتبر نیست.',
         ])['supervisor_id'];
 
+        $this->ensureFormalStudentProfile($student);
         $academicGroup = $this->getStudentAcademicGroup($student);
 
         // بررسی استاد راهنما با پشتیبانی از حساب‌های چندنقشی
@@ -299,13 +446,17 @@ class ProposalController extends Controller
         $proposal = DB::transaction(function () use (
             $validated,
             $student,
-            $supervisor
+            $supervisor,
+            $academicGroup
         ) {
             $proposal = Proposal::create([
                 'student_id' => $student->id,
                 'supervisor_id' => $supervisor->id,
+                'academic_group_id' => $academicGroup->id,
 
                 'title' => $validated['title'],
+                'academic_semester' => $validated['academic_semester'],
+                'academic_year' => $validated['academic_year'],
                 'short_description' => $validated['short_description'] ?? null,
                 'objectives' => $validated['objectives'] ?? null,
                 'project_description' => $validated['project_description'],
@@ -326,7 +477,11 @@ class ProposalController extends Controller
 
             return $proposal->load([
                 'keywords',
-                'supervisor:id,name',
+                'supervisor:id,name,email',
+                'student:id,name,email,academic_group,academic_group_id',
+                'student.studentProfile',
+                'student.academicGroup:id,name',
+                'academicGroup:id,name',
             ]);
         });
 
@@ -404,6 +559,8 @@ class ProposalController extends Controller
 
             $proposal->update([
                 'title' => $validated['title'],
+                'academic_semester' => $validated['academic_semester'],
+                'academic_year' => $validated['academic_year'],
                 'short_description' => $validated['short_description'] ?? null,
                 'objectives' => $validated['objectives'] ?? null,
                 'project_description' => $validated['project_description'],
@@ -427,7 +584,7 @@ class ProposalController extends Controller
             return $proposal->refresh();
         });
 
-        $proposal->load(['keywords', 'supervisor:id,name']);
+        $proposal->load(['keywords', 'supervisor:id,name,email', 'student:id,name,email,academic_group,academic_group_id', 'student.studentProfile', 'student.academicGroup:id,name', 'academicGroup:id,name']);
         ActivityLogger::record(
             $student,
             'proposal.resubmitted',

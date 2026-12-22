@@ -203,6 +203,12 @@ export async function createProposal(proposalData) {
   });
 }
 
+export async function getProposalTracking(trackingCode) {
+  const code = String(trackingCode || '').trim();
+  if (!code) throw new Error('کد رهگیری را وارد کنید.');
+  return request(`/proposals/track/${encodeURIComponent(code)}`, { method: 'GET', cache: 'no-store' });
+}
+
 export async function getProposals() {
   return request('/proposals', {
     method: 'GET',

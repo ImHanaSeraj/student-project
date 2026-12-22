@@ -4,13 +4,17 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
 
 class Proposal extends Model
 {
     protected $fillable = [
         'student_id',
         'supervisor_id',
+        'academic_group_id',
         'title',
+        'academic_semester',
+        'academic_year',
         'short_description',
         'objectives',
         'project_description',
@@ -31,9 +35,25 @@ class Proposal extends Model
         return [
             'start_date' => 'date',
             'expected_end_date' => 'date',
+            'academic_semester' => 'integer',
+            'academic_year' => 'integer',
             'submitted_at' => 'datetime',
             'approved_at' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(function (Proposal $proposal): void {
+            if (!$proposal->tracking_code) {
+                $proposal->tracking_code = 'SP-'.Str::upper(Str::random(12));
+            }
+        });
+    }
+
+    public function academicGroup(): BelongsTo
+    {
+        return $this->belongsTo(AcademicGroup::class);
     }
 
     public function student(): BelongsTo

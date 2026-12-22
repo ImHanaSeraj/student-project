@@ -33,6 +33,7 @@ Route::post('/login', [AuthController::class, 'login']);
 Route::post('/forgot-password', [AuthController::class, 'sendPasswordResetLink'])->middleware('throttle:5,1');
 Route::post('/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:5,1');
 Route::get('/academic-groups', [AcademicGroupController::class, 'index']);
+Route::get('/proposals/track/{trackingCode}', [ProposalController::class, 'track'])->middleware('throttle:10,1');
 
 /*
 |--------------------------------------------------------------------------

@@ -247,6 +247,7 @@ class AcademicStaffController extends Controller
             ->get([
                 'id',
                 'name',
+                'email',
                 'academic_group',
                 'academic_group_id',
                 'role',
@@ -259,6 +260,7 @@ class AcademicStaffController extends Controller
                 return [
                     'id' => $user->id,
                     'name' => $user->name,
+                    'email' => $user->email,
                     'academic_group' => $user->academicGroup?->name ?: $user->academic_group,
                     'academic_group_id' => $user->academic_group_id,
                 ];

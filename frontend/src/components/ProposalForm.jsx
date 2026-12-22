@@ -27,6 +27,7 @@ import {
 import {
   createProposal,
   updateProposal,
+  getStudentProfile,
   getAvailableSupervisors,
   uploadStudentProposalFile,
 } from '../services/api.js';
@@ -50,6 +51,27 @@ const initialForm = {
   additional_explanations: '',
 };
 
+const formalProfileFields = [
+  ['student_id', 'شماره دانشجویی'],
+  ['semester_of_entry', 'نیمسال ورود'],
+  ['field_of_study', 'رشته تحصیلی'],
+  ['specialization', 'گرایش'],
+  ['degree_level', 'مقطع تحصیلی'],
+  ['education_system', 'نظام آموزشی'],
+  ['admission_year', 'سال ورود'],
+  ['postal_address', 'نشانی پستی'],
+  ['landline', 'تلفن ثابت'],
+  ['mobile', 'تلفن همراه'],
+  ['academic_group', 'گروه آموزشی'],
+];
+
+function estimateDescriptionLines(value) {
+  return value.split(/\r?\n/).reduce((count, line) => {
+    const length = [...line.trim()].length;
+    return count + (length ? Math.ceil(length / 85) : 0);
+  }, 0);
+}
+
 const steps = [
   { title: 'اطلاعات اولیه', icon: FileText },
   { title: 'جزئیات پژوهش', icon: Lightbulb },
@@ -59,7 +81,11 @@ const steps = [
 
 function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
   const [form, setForm] = useState(initialForm);
-  const [academicField, setAcademicField] = useState('');
+  const [academicSemester, setAcademicSemester] = useState('');
+  const [academicYear, setAcademicYear] = useState('');
+  const [studentProfile, setStudentProfile] = useState(null);
+  const [studentIdentity, setStudentIdentity] = useState(null);
+  const [profileLoading, setProfileLoading] = useState(true);
   const [keywords, setKeywords] = useState(['', '', '']);
   const [attachments, setAttachments] = useState([]);
 
@@ -93,9 +119,32 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
     setKeywords(savedKeywords.length >= 3
       ? savedKeywords
       : [...savedKeywords, ...Array(3 - savedKeywords.length).fill('')]);
+    setAcademicSemester(proposalToEdit.academic_semester ? String(proposalToEdit.academic_semester) : '');
+    setAcademicYear(proposalToEdit.academic_year ? String(proposalToEdit.academic_year) : '');
     setSupervisorId(proposalToEdit.supervisor_id ? String(proposalToEdit.supervisor_id) : '');
     setActiveStep(0);
   }, [proposalToEdit]);
+
+  useEffect(() => {
+    let isMounted = true;
+    getStudentProfile()
+      .then((result) => {
+        if (!isMounted) return;
+        setStudentProfile(result.profile || null);
+        setStudentIdentity(result.student || null);
+      })
+      .catch((requestError) => {
+        if (isMounted) setError(requestError.message || 'دریافت اطلاعات پروفایل دانشجو انجام نشد.');
+      })
+      .finally(() => {
+        if (isMounted) setProfileLoading(false);
+      });
+    return () => { isMounted = false; };
+  }, []);
+
+  const missingProfileFields = formalProfileFields
+    .filter(([field]) => !String(studentProfile?.[field] ?? '').trim())
+    .map(([, label]) => label);
 
   // دریافت استادان راهنمای مجاز
   useEffect(() => {
@@ -236,12 +285,31 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
       return 'شرح کامل پروژه الزامی است.';
     }
 
-    if (form.project_description.trim().length < 100) {
-      return 'شرح پروژه باید حداقل ۱۰۰ نویسه داشته باشد.';
+    const descriptionLines = estimateDescriptionLines(form.project_description);
+    if ([...form.project_description.trim()].length < 100) {
+      return 'شرح پروژه باید دست‌کم ۱۰۰ نویسه و چهار سطر متنی داشته باشد.';
+    }
+    if (descriptionLines < 4) {
+      return 'شرح پروژه باید دست‌کم چهار سطر متنی داشته باشد.';
+    }
+    if (descriptionLines > 32 || [...form.project_description].length > 2720) {
+      return 'شرح پروژه باید در محدوده حداکثر یک صفحه (حداکثر ۳۲ سطر متنی) باشد.';
+    }
+    if (!form.short_description.trim() || !form.objectives.trim()) {
+      return 'شرح خلاصه عنوان و اهداف پروژه را تکمیل کنید.';
+    }
+    if (!academicSemester || !academicYear) {
+      return 'نیمسال و سال تحصیلی پروپوزال را انتخاب کنید.';
+    }
+    if (!proposalToEdit && missingProfileFields.length) {
+      return `ابتدا اطلاعات پروفایل تحصیلی را تکمیل کنید: ${missingProfileFields.join('، ')}`;
     }
 
     if (!form.methodology.trim()) {
       return 'لطفاً روش اجرای پروژه را وارد کنید.';
+    }
+    if (!form.start_date || !form.expected_end_date) {
+      return 'تاریخ شروع و تاریخ تقریبی پایان پروژه را مشخص کنید.';
     }
 
     if (!proposalToEdit && !supervisorId) {
@@ -290,6 +358,8 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
     try {
       const proposalData = {
         ...form,
+        academic_semester: Number(academicSemester),
+        academic_year: Number(academicYear),
         ...(supervisorId ? { supervisor_id: Number(supervisorId) } : {}),
         keywords: cleanKeywords,
       };
@@ -307,12 +377,16 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
         }
       }
 
-      setSuccess(attachmentWarning || result.message || 'پروپوزال با موفقیت ثبت شد.');
+      const trackingNotice = result.proposal?.tracking_code
+        ? ` کد رهگیری: ${result.proposal.tracking_code}`
+        : '';
+      setSuccess(`${attachmentWarning || result.message || 'پروپوزال با موفقیت ثبت شد.'}${trackingNotice}`);
 
       setForm(initialForm);
       setAttachments([]);
       setKeywords(['', '', '']);
-      setAcademicField('');
+      setAcademicSemester('');
+      setAcademicYear('');
       setSupervisorId('');
       setSupervisorSearch('');
       setSupervisorOpen(false);
@@ -440,18 +514,30 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
             </div>
 
             <div className="proposal-field">
-              <label htmlFor="proposal-academic-field">
-                رشته تحصیلی
-                <span className="required-star">*</span>
-              </label>
-              <select id="proposal-academic-field" value={academicField} onChange={(event) => setAcademicField(event.target.value)}>
-                <option value="">انتخاب رشته...</option>
-                <option value="computer">مهندسی کامپیوتر</option>
-                <option value="it">فناوری اطلاعات</option>
-                <option value="electrical">مهندسی برق</option>
-                <option value="management">مدیریت</option>
-                <option value="other">سایر رشته‌ها</option>
+              <label htmlFor="proposal-academic-semester">نیمسال تحصیلی پروپوزال <span className="required-star">*</span></label>
+              <select id="proposal-academic-semester" value={academicSemester} onChange={(event) => setAcademicSemester(event.target.value)} required>
+                <option value="">انتخاب نیمسال...</option>
+                <option value="1">نیمسال اول</option>
+                <option value="2">نیمسال دوم</option>
               </select>
+            </div>
+            <div className="proposal-field">
+              <label htmlFor="proposal-academic-year">سال تحصیلی (هجری شمسی) <span className="required-star">*</span></label>
+              <input id="proposal-academic-year" type="number" min="1300" max="1500" value={academicYear} onChange={(event) => setAcademicYear(event.target.value)} placeholder="برای نمونه: ۱۴۰۵" required />
+            </div>
+            <div className="proposal-field proposal-field-full">
+              <div className="proposal-label-row"><strong>مشخصات دانشجو و گروه آموزشی (از پروفایل ثبت‌شده)</strong></div>
+              {profileLoading ? <p className="proposal-field-hint">در حال دریافت اطلاعات پروفایل...</p> : (
+                <>
+                  <dl className="proposal-official-profile">
+                    <div><dt>نام دانشجو</dt><dd>{studentIdentity?.name || 'ثبت نشده'}</dd></div>
+                    <div><dt>ایمیل</dt><dd>{studentIdentity?.email || 'ثبت نشده'}</dd></div>
+                    {formalProfileFields.map(([field, label]) => <div key={field}><dt>{label}</dt><dd>{studentProfile?.[field] || 'ثبت نشده'}</dd></div>)}
+                    <div><dt>واحدهای گذرانده</dt><dd>{studentProfile?.completed_credits ?? 'ثبت نشده'}</dd></div>
+                  </dl>
+                  {missingProfileFields.length > 0 && <p className="proposal-field-hint" role="status">برای ثبت پروپوزال، ابتدا این موارد را در بخش پروفایل دانشجو تکمیل کنید: {missingProfileFields.join('، ')}</p>}
+                </>
+              )}
             </div>
           </div>
         </section>
@@ -473,7 +559,7 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
 
           <div className="proposal-fields-grid">
             <div className="proposal-field proposal-field-full">
-              <label htmlFor="proposal-short-description">چکیده پروپوزال</label>
+              <label htmlFor="proposal-short-description">شرح خلاصه‌ای از عنوان و اهداف پروژه <span className="required-star">*</span></label>
               <textarea
                 id="proposal-short-description"
                 name="short_description"
@@ -481,12 +567,13 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
                 onChange={updateField}
                 placeholder="چکیده طرح خود را وارد کنید..."
                 rows={3}
+                required
               />
             </div>
 
             <div className="proposal-field proposal-field-full">
               <label htmlFor="proposal-objectives">
-                اهداف پروژه
+                اهداف پروژه <span className="required-star">*</span>
               </label>
 
               <textarea
@@ -496,6 +583,7 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
                 onChange={updateField}
                 placeholder="اهداف اصلی و فرعی پروژه را شرح دهید..."
                 rows={3}
+                required
               />
             </div>
 
@@ -507,7 +595,7 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
                 </label>
 
                 <span className="proposal-character-count">
-                  {form.project_description.length} نویسه
+                  {estimateDescriptionLines(form.project_description)} از ۳۲ سطر تقریبی
                 </span>
               </div>
 
@@ -518,11 +606,12 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
                 onChange={updateField}
                 placeholder="شرح پروژه، ضرورت انجام آن، مسئله مورد بررسی و نتایج مورد انتظار را توضیح دهید..."
                 rows={6}
+                maxLength={2720}
                 required
               />
 
               <small className="proposal-field-hint">
-                حداقل ۱۰۰ نویسه وارد کنید.
+                شرح باید دست‌کم ۴ سطر و حداکثر ۳۲ سطر تقریبی (معادل حداکثر یک صفحه) باشد؛ برآورد هر سطر بر پایه ۸۵ نویسه است.
               </small>
             </div>
 
@@ -563,7 +652,7 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
           <div className="proposal-fields-grid">
             <div className="proposal-field">
               <label htmlFor="proposal-start-date">
-                تاریخ شروع پیشنهادی
+                تاریخ شروع پیشنهادی <span className="required-star">*</span>
               </label>
 
               <PersianDatePicker
@@ -576,7 +665,7 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
 
             <div className="proposal-field">
               <label htmlFor="proposal-end-date">
-                تاریخ پایان پیشنهادی
+                تاریخ پایان تقریبی و تحویل پروژه <span className="required-star">*</span>
               </label>
 
               <PersianDatePicker
@@ -826,7 +915,7 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
               {selectedSupervisor && (
                 <small className="sp-status success">
                   <CheckCircle2 size={15} />
-                  استاد راهنمای شما انتخاب شده است.
+                  استاد راهنمای شما انتخاب شده است.{selectedSupervisor?.email ? ` ${selectedSupervisor.email}` : ''}
                 </small>
               )}
             </div>

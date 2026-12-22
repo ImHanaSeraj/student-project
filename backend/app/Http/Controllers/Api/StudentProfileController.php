@@ -40,6 +40,7 @@ class StudentProfileController extends Controller
         return response()->json([
             'success' => true,
             'profile' => $profile,
+            'student' => $user->only(['id', 'name', 'email']),
         ]);
     }
 

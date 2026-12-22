@@ -142,3 +142,30 @@
   position: relative;
   z-index: 120;
 }
+
+.proposal-official-profile {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 0.7rem;
+  margin: 0.5rem 0 0;
+}
+
+.proposal-official-profile > div {
+  min-width: 0;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--proposal-border, #e5e7eb);
+  border-radius: 12px;
+  background: var(--proposal-surface-soft, #f8fafc);
+}
+
+.proposal-official-profile dt {
+  margin-bottom: 0.25rem;
+  color: var(--proposal-muted, #64748b);
+  font-size: 0.78rem;
+}
+
+.proposal-official-profile dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}

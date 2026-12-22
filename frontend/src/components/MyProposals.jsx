@@ -363,6 +363,8 @@ export default function MyProposals({ onCreateNew, onEditProposal }) {
           </div>
         )}
 
+        <p className="proposal-field-hint">ثبت الکترونیکی دانشجو با زمان ارسال و سابقهٔ تصمیم‌های واقعی در گردش‌کار ثبت می‌شود؛ تصویر یا امضای ساختگی تولید نمی‌شود.</p>
+
         {/* ثبت اولیه پروپوزال */}
         <div className="proposal-submitted-event">
           <span className="proposal-submitted-icon">
@@ -704,9 +706,22 @@ export default function MyProposals({ onCreateNew, onEditProposal }) {
             <h3>{selectedProposal.title}</h3>
 
             <div className="my-proposal-detail">
+              <strong>کد رهگیری:</strong>
+              <p dir="ltr">{selectedProposal.tracking_code || 'برای پرونده‌های قدیمی کدی ثبت نشده'}</p>
+            </div>
+            <div className="my-proposal-detail">
+              <strong>نیمسال و سال تحصیلی:</strong>
+              <p>{selectedProposal.academic_semester ? `نیمسال ${selectedProposal.academic_semester}، سال ${selectedProposal.academic_year}` : 'اطلاعات این پرونده قدیمی ثبت نشده'}</p>
+            </div>
+            <div className="my-proposal-detail">
+              <strong>گروه آموزشی ثبت‌شده در پروفایل:</strong>
+              <p>{selectedProposal.academic_group_id ? (selectedProposal.academic_group?.name || 'گروه متصل به این پرونده در دسترس نیست') : 'در داده تاریخی این پرونده ثبت نشده'}</p>
+            </div>
+
+            <div className="my-proposal-detail">
               <strong>استاد راهنما:</strong>
               <p>
-                {selectedProposal.supervisor?.name || 'ثبت نشده'}
+                {selectedProposal.supervisor?.name || 'ثبت نشده'}{selectedProposal.supervisor?.email ? ` — ${selectedProposal.supervisor.email}` : ''}
               </p>
             </div>
 
