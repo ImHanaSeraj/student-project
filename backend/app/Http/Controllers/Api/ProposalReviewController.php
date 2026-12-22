@@ -416,6 +416,24 @@ class ProposalReviewController extends Controller
 
             $proposal->save();
 
+            // Final group approval is the handoff into the administrative
+            // liaison workflow; it does not alter the academic decision.
+            if (
+                $validated['decision'] === 'approved'
+                && !$proposal->industryEvents()->where('event_type', 'referral')->exists()
+            ) {
+                $proposal->industryEvents()->create([
+                    'actor_id' => $departmentHead->id,
+                    'actor_name' => $departmentHead->name,
+                    'actor_role' => 'department_head',
+                    'event_type' => 'referral',
+                    'title' => 'ارجاع به ارتباط با صنعت',
+                    'description' => 'ارجاع اداری پس از تأیید نهایی مدیر گروه ثبت شد.',
+                    'occurred_at' => $proposal->approved_at,
+                    'administrative_status' => 'referred',
+                ]);
+            }
+
             return $proposal;
         });
 

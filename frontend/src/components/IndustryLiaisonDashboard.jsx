@@ -43,6 +43,7 @@ import {
   getIndustryProposalFiles,
   downloadIndustryProposalFile,
   downloadIndustryProposalArchive,
+  createIndustryTrackingEvent,
 } from '../services/api';
 
 const navigation = [
@@ -85,6 +86,74 @@ const formatProposalDate = (value) => {
   if (!value) return 'ثبت نشده';
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? 'ثبت نشده' : date.toLocaleDateString('fa-IR');
+};
+
+const formatProposalDateTime = (value) => {
+  if (!value) return 'ثبت نشده';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? 'ثبت نشده' : date.toLocaleString('fa-IR');
+};
+
+const administrativeStatusLabels = {
+  referred: 'ارجاع‌شده',
+  in_progress: 'در حال پیگیری',
+  awaiting_response: 'در انتظار پاسخ',
+  completed: 'انجام‌شده',
+  closed: 'مختومه',
+};
+
+const administrativeResultLabels = {
+  successful: 'موفق',
+  partially_successful: 'تا حدی موفق',
+  unsuccessful: 'ناموفق',
+  cancelled: 'لغوشده',
+};
+
+const trackingActionLabels = {
+  letter: 'نامه‌نگاری',
+  phone: 'تماس تلفنی',
+  email: 'رایانامه',
+  meeting: 'جلسه',
+  visit: 'بازدید',
+  other: 'سایر',
+};
+
+const proposalTimeline = (proposal) => {
+  const timeline = [];
+  if (proposal.submitted_at || proposal.created_at) {
+    timeline.push({
+      key: `submitted-${proposal.id}`,
+      title: 'ثبت پروپوزال',
+      actor: proposal.student?.name,
+      description: proposal.submitted_at ? 'پروپوزال برای بررسی ثبت شد.' : '',
+      occurred_at: proposal.submitted_at || proposal.created_at,
+    });
+  }
+  (proposal.approvals || []).forEach((approval) => timeline.push({
+    key: `approval-${approval.id}`,
+    title: `${approvalStageLabels[approval.stage] || 'بررسی علمی'} · ${approvalDecisionLabels[approval.decision] || approval.decision}`,
+    actor: approval.reviewer?.name,
+    description: approval.comments,
+    occurred_at: approval.reviewed_at,
+  }));
+  (proposal.industry_events || []).forEach((event) => {
+    const status = event.event_type === 'status'
+      ? administrativeStatusLabels[event.administrative_status]
+      : event.event_type === 'final_result'
+        ? administrativeResultLabels[event.result_status]
+        : null;
+    timeline.push({
+      key: `industry-${event.id}`,
+      title: [event.title || 'رویداد اداری', status].filter(Boolean).join(' · '),
+      actor: event.actor_name,
+      description: [event.action_type ? trackingActionLabels[event.action_type] : null, event.related_party, event.description, event.outcome].filter(Boolean).join(' · '),
+      occurred_at: event.occurred_at,
+      created_at: event.created_at,
+    });
+  });
+  return timeline
+    .filter((item) => item.occurred_at)
+    .sort((a, b) => new Date(a.occurred_at) - new Date(b.occurred_at));
 };
 
 const escapePrintableHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
@@ -176,6 +245,18 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
   const [proposalFiles, setProposalFiles] = useState([]);
   const [proposalFilesLoading, setProposalFilesLoading] = useState(false);
   const [proposalFilesError, setProposalFilesError] = useState('');
+  const [expandedTrackingId, setExpandedTrackingId] = useState(null);
+  const [trackingEventType, setTrackingEventType] = useState('follow_up');
+  const [trackingForm, setTrackingForm] = useState({
+    action_type: 'meeting',
+    title: '',
+    description: '',
+    occurred_at: '',
+    related_party: '',
+    outcome: '',
+    administrative_status: 'in_progress',
+    result_status: 'successful',
+  });
   const [downloadingFileId, setDownloadingFileId] = useState(null);
   const [downloadingArchive, setDownloadingArchive] = useState(false);
   const [allGroups, setAllGroups] = useState([]);
@@ -300,6 +381,47 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
       setProposalFilesError(requestError.message || 'دریافت فایل فشرده انجام نشد.');
     } finally {
       setDownloadingArchive(false);
+    }
+  };
+
+  const handleRecordTrackingEvent = async (event, proposal) => {
+    event.preventDefault();
+    setSaving(true);
+    setError('');
+    setSuccess('');
+    const payload = {
+      ...trackingForm,
+      event_type: trackingEventType,
+      action_type: trackingEventType === 'follow_up' ? trackingForm.action_type : undefined,
+      title: trackingEventType === 'follow_up' ? trackingForm.title : undefined,
+      description: trackingEventType === 'follow_up' || trackingEventType === 'status' ? trackingForm.description : undefined,
+      related_party: trackingForm.related_party || undefined,
+      outcome: trackingEventType === 'follow_up' || trackingEventType === 'final_result' ? trackingForm.outcome : undefined,
+      administrative_status: trackingEventType === 'status' ? trackingForm.administrative_status : undefined,
+      result_status: trackingEventType === 'final_result' ? trackingForm.result_status : undefined,
+    };
+
+    try {
+      const response = await createIndustryTrackingEvent(proposal.id, payload);
+      const updateProposal = (item) => Number(item.id) === Number(proposal.id)
+        ? { ...item, industry_events: [...(item.industry_events || []), response.event] }
+        : item;
+      setProposals((previous) => previous.map(updateProposal));
+      setSelectedProposal((previous) => previous ? updateProposal(previous) : previous);
+      setTrackingForm((previous) => ({
+        ...previous,
+        title: '',
+        description: '',
+        occurred_at: '',
+        related_party: '',
+        outcome: '',
+      }));
+      setSuccess('رویداد جدید به تاریخچه دائمی پیگیری افزوده شد.');
+    } catch (requestError) {
+      const validationErrors = requestError.errors ? Object.values(requestError.errors).flat().join(' ') : '';
+      setError(validationErrors || requestError.message || 'ثبت رویداد اداری انجام نشد.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -1255,7 +1377,7 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
       <div className="il-panel-heading">
         <div>
           <h2>پیگیری اداری پروپوزال‌ها</h2>
-          <p>فهرست پروپوزال‌های تأییدشده جهت پیگیری اداری</p>
+          <p>فقط پرونده‌های تأییدشده و ارجاع‌شده به گروه‌های تحت مدیریت شما</p>
         </div>
         <ClipboardList size={22} />
       </div>
@@ -1263,60 +1385,148 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
       <div className="il-tracking-notice">
         <AlertCircle size={20} />
         <p>
-          این بخش برای پیگیری اداری است. تأیید یا رد علمی پروپوزال
-          در اختیار استاد راهنما و مدیر گروه قرار دارد.
+          این گردش‌کار اداری از تصمیم علمی جداست. تأییدها، ردها و توضیحات استاد راهنما و مدیر گروه فقط‌خواندنی هستند؛
+          هر پیگیری، تغییر وضعیت یا نتیجهٔ جدید به‌صورت رویداد مستقل و دائمی ثبت می‌شود.
         </p>
       </div>
 
       {proposals.length === 0 ? (
-        <EmptyState text="پروپوزالی برای پیگیری وجود ندارد." />
+        <EmptyState text="پروندهٔ تأییدشده و ارجاع‌شده‌ای برای پیگیری در گروه‌های شما وجود ندارد." />
       ) : (
-        <div className="il-table-wrap">
-          <table className="il-table">
-            <thead>
-              <tr>
-                <th>عنوان پروپوزال</th>
-                <th>دانشجو</th>
-                <th>استاد راهنما</th>
-                <th>تاریخ تأیید</th>
-                <th>وضعیت</th>
-                <th>عملیات</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {proposals.map((proposal) => (
-                <tr key={proposal.id}>
-                  <td>{proposal.title || 'بدون عنوان'}</td>
-                  <td>{proposal.student?.name || 'نامشخص'}</td>
-                  <td>{proposal.supervisor?.name || 'نامشخص'}</td>
-                  <td>
-                    {proposal.approved_at
-                      ? new Date(proposal.approved_at).toLocaleDateString('fa-IR')
-                      : 'ثبت نشده'}
-                  </td>
-                  <td>
-                    <span className="il-status-badge">
-                      آماده پیگیری
-                    </span>
-                  </td>
-                  <td>
-                    <button
-                      type="button"
-                      className="il-proposal-details-button il-proposal-row-details"
-                      onClick={() => {
-                        setActivePage('proposals');
-                        openProposalDetails(proposal);
-                      }}
-                    >
-                      جزئیات کامل
-                    </button>
-                  </td>
+        <>
+          <div className="il-table-wrap">
+            <table className="il-table">
+              <thead>
+                <tr>
+                  <th>عنوان پروپوزال</th>
+                  <th>دانشجو</th>
+                  <th>استاد راهنما</th>
+                  <th>تاریخ تأیید</th>
+                  <th>وضعیت اداری</th>
+                  <th>نتیجه نهایی</th>
+                  <th>عملیات</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {proposals.map((proposal) => {
+                  const events = proposal.industry_events || [];
+                  const currentStatus = [...events].reverse().find((item) => item.administrative_status)?.administrative_status || 'referred';
+                  const finalResult = [...events].reverse().find((item) => item.event_type === 'final_result');
+                  return (
+                    <tr key={proposal.id}>
+                      <td>{proposal.title || 'بدون عنوان'}</td>
+                      <td>{proposal.student?.name || 'نامشخص'}</td>
+                      <td>{proposal.supervisor?.name || 'نامشخص'}</td>
+                      <td>{formatProposalDate(proposal.approved_at)}</td>
+                      <td><span className="il-status-badge">{administrativeStatusLabels[currentStatus] || currentStatus}</span></td>
+                      <td>{finalResult ? administrativeResultLabels[finalResult.result_status] || finalResult.result_status : 'ثبت نشده'}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="il-proposal-details-button il-proposal-row-details"
+                          aria-expanded={Number(expandedTrackingId) === Number(proposal.id)}
+                          onClick={() => {
+                            if (Number(expandedTrackingId) === Number(proposal.id)) {
+                              setExpandedTrackingId(null);
+                              return;
+                            }
+                            setTrackingForm({ action_type: 'meeting', title: '', description: '', occurred_at: '', related_party: '', outcome: '', administrative_status: 'in_progress', result_status: 'successful' });
+                            setTrackingEventType('follow_up');
+                            setExpandedTrackingId(proposal.id);
+                          }}
+                        >
+                          {Number(expandedTrackingId) === Number(proposal.id) ? 'بستن پرونده' : 'پیگیری / تاریخچه'}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {proposals.filter((proposal) => Number(proposal.id) === Number(expandedTrackingId)).map((proposal) => {
+            const events = proposal.industry_events || [];
+            const currentStatus = [...events].reverse().find((item) => item.administrative_status)?.administrative_status || 'referred';
+            const finalResult = [...events].reverse().find((item) => item.event_type === 'final_result');
+            const departmentHeadApproval = (proposal.approvals || []).find((approval) => approval.stage === 'department_head' && approval.decision === 'approved');
+            return (
+              <section className="il-tracking-case" key={`tracking-${proposal.id}`} aria-label={`پرونده اداری ${proposal.title}`}>
+                <header className="il-tracking-case-heading">
+                  <div>
+                    <span className="il-status-badge">{administrativeStatusLabels[currentStatus] || currentStatus}</span>
+                    <h3>{proposal.title || 'بدون عنوان'}</h3>
+                    <p>دانشجو: {proposal.student?.name || 'نامشخص'} · استاد راهنما: {proposal.supervisor?.name || 'نامشخص'} · مدیر گروه: {departmentHeadApproval?.reviewer?.name || 'نامشخص'}</p>
+                  </div>
+                  <button type="button" className="il-proposal-details-button il-proposal-row-details" onClick={() => { setActivePage('proposals'); openProposalDetails(proposal); }}>
+                    مشاهده جزئیات کامل و مدارک
+                  </button>
+                </header>
+
+                <div className="il-tracking-current-summary">
+                  <span><strong>وضعیت اداری:</strong> {administrativeStatusLabels[currentStatus] || currentStatus}</span>
+                  <span><strong>تاریخ ارجاع:</strong> {formatProposalDateTime(events.find((item) => item.event_type === 'referral')?.occurred_at)}</span>
+                  <span><strong>نتیجه نهایی:</strong> {finalResult ? `${administrativeResultLabels[finalResult.result_status] || finalResult.result_status} · ${formatProposalDateTime(finalResult.occurred_at)}` : 'هنوز ثبت نشده'}</span>
+                </div>
+
+                <div className="il-tracking-layout">
+                  <section className="il-tracking-history" aria-labelledby={`il-timeline-${proposal.id}`}>
+                    <h4 id={`il-timeline-${proposal.id}`}><Clock3 size={17} /> تاریخچه زمانی پرونده</h4>
+                    <ol className="il-timeline">
+                      {proposalTimeline(proposal).map((item) => (
+                        <li key={item.key}>
+                          <time>{formatProposalDateTime(item.occurred_at)}</time>
+                          <strong>{item.title}</strong>
+                          {item.actor && <small>{item.actor}</small>}
+                          {item.created_at && <small>زمان ثبت در سامانه: {formatProposalDateTime(item.created_at)}</small>}
+                          {item.description && <p>{item.description}</p>}
+                        </li>
+                      ))}
+                    </ol>
+                    {events.length === 0 && <p className="il-proposal-no-approvals">رویدادی در تاریخچه ثبت نشده است.</p>}
+                  </section>
+
+                  <form className="il-tracking-form" onSubmit={(event) => handleRecordTrackingEvent(event, proposal)}>
+                    <h4><ClipboardList size={17} /> ثبت رویداد اداری</h4>
+                    <label>
+                      نوع رویداد
+                      <select value={trackingEventType} onChange={(event) => setTrackingEventType(event.target.value)}>
+                        <option value="follow_up">ثبت پیگیری جدید</option>
+                        <option value="status">تغییر وضعیت اداری</option>
+                        <option value="final_result">ثبت / اصلاح نتیجه نهایی</option>
+                      </select>
+                    </label>
+                    {trackingEventType === 'follow_up' && (
+                      <>
+                        <label>نوع اقدام<select value={trackingForm.action_type} onChange={(event) => setTrackingForm((previous) => ({ ...previous, action_type: event.target.value }))}><option value="letter">نامه‌نگاری</option><option value="phone">تماس تلفنی</option><option value="email">رایانامه</option><option value="meeting">جلسه</option><option value="visit">بازدید</option><option value="other">سایر</option></select></label>
+                        <label>عنوان پیگیری<input required maxLength="200" value={trackingForm.title} onChange={(event) => setTrackingForm((previous) => ({ ...previous, title: event.target.value }))} placeholder="برای نمونه: هماهنگی جلسه با سازمان" /></label>
+                        <label>شرح و توضیحات<textarea required maxLength="10000" rows="3" value={trackingForm.description} onChange={(event) => setTrackingForm((previous) => ({ ...previous, description: event.target.value }))} /></label>
+                        <label>شخص / سازمان مرتبط<input maxLength="255" value={trackingForm.related_party} onChange={(event) => setTrackingForm((previous) => ({ ...previous, related_party: event.target.value }))} /></label>
+                        <label>نتیجه پیگیری<textarea maxLength="10000" rows="2" value={trackingForm.outcome} onChange={(event) => setTrackingForm((previous) => ({ ...previous, outcome: event.target.value }))} /></label>
+                      </>
+                    )}
+                    {trackingEventType === 'status' && (
+                      <>
+                        <label>وضعیت جدید<select value={trackingForm.administrative_status} onChange={(event) => setTrackingForm((previous) => ({ ...previous, administrative_status: event.target.value }))}><option value="in_progress">در حال پیگیری</option><option value="awaiting_response">در انتظار پاسخ</option><option value="completed">انجام‌شده</option><option value="closed">مختومه</option></select></label>
+                        <label>توضیحات<textarea maxLength="10000" rows="3" value={trackingForm.description} onChange={(event) => setTrackingForm((previous) => ({ ...previous, description: event.target.value }))} /></label>
+                      </>
+                    )}
+                    {trackingEventType === 'final_result' && (
+                      <>
+                        <label>وضعیت نتیجه<select value={trackingForm.result_status} onChange={(event) => setTrackingForm((previous) => ({ ...previous, result_status: event.target.value }))}><option value="successful">موفق</option><option value="partially_successful">تا حدی موفق</option><option value="unsuccessful">ناموفق</option><option value="cancelled">لغوشده</option></select></label>
+                        <label>توضیحات و مستندات نتیجه<textarea required maxLength="10000" rows="4" value={trackingForm.outcome} onChange={(event) => setTrackingForm((previous) => ({ ...previous, outcome: event.target.value }))} /></label>
+                        <label>شخص / سازمان مرتبط<input maxLength="255" value={trackingForm.related_party} onChange={(event) => setTrackingForm((previous) => ({ ...previous, related_party: event.target.value }))} /></label>
+                      </>
+                    )}
+                    <label>تاریخ رویداد<input type="datetime-local" required value={trackingForm.occurred_at} onChange={(event) => setTrackingForm((previous) => ({ ...previous, occurred_at: event.target.value }))} /></label>
+                    <button type="submit" className="il-submit-button" disabled={saving}>{saving ? 'در حال ثبت...' : 'ثبت در تاریخچه دائمی'}</button>
+                    <p className="il-tracking-append-note">رویداد ثبت‌شده قابل ویرایش یا حذف نیست؛ برای اصلاح، یک رویداد جدید ثبت کنید.</p>
+                  </form>
+                </div>
+              </section>
+            );
+          })}
+        </>
       )}
     </section>
   );

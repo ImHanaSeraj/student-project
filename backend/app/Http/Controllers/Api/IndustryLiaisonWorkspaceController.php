@@ -7,12 +7,67 @@ use App\Models\Proposal;
 use App\Models\ProposalFile;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use ZipArchive;
 
 class IndustryLiaisonWorkspaceController extends Controller
 {
-    /** List actual stored files for a final approved proposal. */
+    /** Append an administrative follow-up, status change, or final result. */
+    public function recordEvent(Request $request, int $proposalId)
+    {
+        $liaison = $request->user();
+        $proposal = $this->findManagedApprovedProposal($liaison, $proposalId);
+        $validated = $request->validate([
+            'event_type' => ['required', 'in:follow_up,status,final_result'],
+            'action_type' => ['required_if:event_type,follow_up', 'nullable', 'in:letter,phone,email,meeting,visit,other'],
+            'title' => ['required_if:event_type,follow_up', 'nullable', 'string', 'max:200'],
+            'description' => ['nullable', 'string', 'max:10000', 'required_if:event_type,follow_up'],
+            'occurred_at' => ['required', 'date'],
+            'related_party' => ['nullable', 'string', 'max:255'],
+            'outcome' => ['nullable', 'string', 'max:10000', 'required_if:event_type,final_result'],
+            'administrative_status' => ['required_if:event_type,status', 'nullable', 'in:referred,in_progress,awaiting_response,completed,closed'],
+            'result_status' => ['required_if:event_type,final_result', 'nullable', 'in:successful,partially_successful,unsuccessful,cancelled'],
+        ], [
+            'event_type.in' => 'نوع رویداد اداری معتبر نیست.',
+            'action_type.required_if' => 'نوع اقدام پیگیری را انتخاب کنید.',
+            'title.required_if' => 'عنوان پیگیری را وارد کنید.',
+            'description.required_if' => 'شرح پیگیری را وارد کنید.',
+            'occurred_at.required' => 'تاریخ اقدام الزامی است.',
+            'administrative_status.required_if' => 'وضعیت اداری را انتخاب کنید.',
+            'result_status.required_if' => 'نتیجه نهایی را انتخاب کنید.',
+        ]);
+
+        $event = DB::transaction(function () use ($proposal, $liaison, $validated) {
+            // Re-check scope and referral under row lock so an out-of-scope
+            // or changed proposal cannot receive an administrative event.
+            $lockedProposal = $this->findManagedApprovedProposal($liaison, (int) $proposal->id, true);
+            abort_unless($lockedProposal->industryEvents()->where('event_type', 'referral')->exists(), 404);
+
+            return $lockedProposal->industryEvents()->create([
+                'actor_id' => $liaison->id,
+                'actor_name' => $liaison->name,
+                'actor_role' => 'industry_liaison',
+                'event_type' => $validated['event_type'],
+                'action_type' => $validated['action_type'] ?? null,
+                'title' => $validated['title'] ?? ($validated['event_type'] === 'status' ? 'تغییر وضعیت اداری' : 'ثبت نتیجه نهایی'),
+                'description' => $validated['description'] ?? null,
+                'occurred_at' => $validated['occurred_at'],
+                'related_party' => $validated['related_party'] ?? null,
+                'outcome' => $validated['outcome'] ?? null,
+                'administrative_status' => $validated['administrative_status'] ?? null,
+                'result_status' => $validated['result_status'] ?? null,
+            ]);
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'رویداد اداری به‌صورت دائمی به تاریخچه افزوده شد.',
+            'event' => $event,
+        ], 201);
+    }
+
+    /** List actual stored files for a final approved and referred proposal. */
     public function files(Request $request, int $proposalId)
     {
         $proposal = $this->findManagedApprovedProposal($request->user(), $proposalId);
@@ -115,7 +170,7 @@ class IndustryLiaisonWorkspaceController extends Controller
         }
     }
 
-    private function findManagedApprovedProposal(?User $liaison, int $proposalId): Proposal
+    private function findManagedApprovedProposal(?User $liaison, int $proposalId, bool $lockForUpdate = false): Proposal
     {
         abort_unless($liaison, 401);
         $this->ensureIndustryLiaison($liaison);
@@ -124,10 +179,11 @@ class IndustryLiaisonWorkspaceController extends Controller
             ->where('academic_groups.is_active', true)
             ->pluck('academic_groups.id');
 
-        return Proposal::query()
+        $query = Proposal::query()
             ->whereKey($proposalId)
             ->where('status', 'approved')
             ->whereNotNull('approved_at')
+            ->whereHas('industryEvents', fn ($events) => $events->where('event_type', 'referral'))
             ->whereHas('student', function ($studentQuery) use ($groupIds) {
                 $studentQuery
                     ->whereHas('studentProfile', function ($profileQuery) use ($groupIds) {
@@ -140,8 +196,13 @@ class IndustryLiaisonWorkspaceController extends Controller
                                 $profileQuery->whereNotNull('academic_group_id');
                             });
                     });
-            })
-            ->firstOrFail();
+            });
+
+        if ($lockForUpdate) {
+            $query->lockForUpdate();
+        }
+
+        return $query->firstOrFail();
     }
 
     private function ensureIndustryLiaison(User $user): void

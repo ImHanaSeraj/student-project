@@ -126,7 +126,7 @@ class IndustryLiaisonWorkspaceTest extends TestCase
             'academic_group_id' => $student->academic_group_id,
         ]);
 
-        return Proposal::create([
+        $proposal = Proposal::create([
             'student_id' => $student->id,
             'supervisor_id' => $supervisor->id,
             'title' => 'Approved test proposal',
@@ -136,5 +136,14 @@ class IndustryLiaisonWorkspaceTest extends TestCase
             'submitted_at' => now(),
             'approved_at' => now(),
         ]);
+        $proposal->industryEvents()->create([
+            'event_type' => 'referral',
+            'title' => 'ارجاع به ارتباط با صنعت',
+            'description' => 'Final approval referral.',
+            'occurred_at' => $proposal->approved_at,
+            'administrative_status' => 'referred',
+        ]);
+
+        return $proposal;
     }
 }

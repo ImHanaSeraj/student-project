@@ -113,6 +113,39 @@ class ProposalMigrationPreservationTest extends TestCase
         $this->assertSame(3, DB::table('proposals')->count());
     }
 
+    public function test_administrative_history_migration_preserves_existing_rows_and_restricts_case_deletion(): void
+    {
+        $beforeColumns = Schema::getColumnListing('proposals');
+        $beforeRows = DB::table('proposals')->orderBy('id')->get()->map(fn ($row) => (array) $row)->all();
+
+        $migration = require base_path('database/migrations/2026_12_23_000000_create_proposal_industry_events_table.php');
+        $migration->up();
+
+        $this->assertTrue(Schema::hasTable('proposal_industry_events'));
+        $this->assertSame($beforeColumns, Schema::getColumnListing('proposals'));
+        $this->assertSame($beforeRows, DB::table('proposals')->orderBy('id')->get()->map(fn ($row) => (array) $row)->all());
+        $this->assertFalse(Schema::hasColumn('proposal_industry_events', 'updated_at'));
+
+        DB::table('proposal_industry_events')->insert([
+            'proposal_id' => 1,
+            'actor_name' => 'Historical Liaison',
+            'event_type' => 'follow_up',
+            'title' => 'Preserved follow-up',
+            'occurred_at' => '2026-12-01 09:00:00',
+            'created_at' => '2026-12-01 09:00:00',
+        ]);
+
+        $blocked = false;
+        try {
+            DB::table('proposals')->where('id', 1)->delete();
+        } catch (QueryException) {
+            $blocked = true;
+        }
+        $this->assertTrue($blocked, 'Historical events must restrict deletion of their parent proposal.');
+        $this->assertDatabaseHas('proposal_industry_events', ['proposal_id' => 1, 'actor_name' => 'Historical Liaison']);
+        $this->assertSame([], DB::select('PRAGMA foreign_key_check'));
+    }
+
     private function createPreMigrationSchema(): void
     {
         Schema::create('academic_groups', function (Blueprint $table): void {

@@ -80,4 +80,9 @@ class Proposal extends Model
     {
         return $this->hasMany(ProposalFile::class);
     }
+
+    public function industryEvents(): HasMany
+    {
+        return $this->hasMany(ProposalIndustryEvent::class)->orderBy('id');
+    }
 }

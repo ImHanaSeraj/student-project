@@ -288,13 +288,17 @@ class AcademicStaffController extends Controller
         $proposals = $this->whereStudentAcademicGroups(
             Proposal::with([
                 'student:id,name,email',
-                'student.studentProfile',
+                'student.studentProfile.academicGroup:id,name',
+                'student.academicGroup:id,name',
                 'supervisor:id,name,email',
+                'academicGroup:id,name',
                 'keywords',
                 'approvals.reviewer:id,name,role',
+                'industryEvents',
             ])
                 ->where('status', 'approved')
-                ->whereNotNull('approved_at'),
+                ->whereNotNull('approved_at')
+                ->whereHas('industryEvents', fn ($events) => $events->where('event_type', 'referral')),
             $groupIds,
         )->latest('approved_at')->get();
 

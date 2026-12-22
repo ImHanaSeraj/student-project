@@ -336,6 +336,13 @@ export async function getIndustryProposalFiles(proposalId) {
   });
 }
 
+export async function createIndustryTrackingEvent(proposalId, eventData) {
+  return request(`/industry-liaison/proposals/${encodeURIComponent(proposalId)}/tracking-events`, {
+    method: 'POST',
+    body: JSON.stringify(eventData),
+  });
+}
+
 export async function downloadIndustryProposalFile(proposalId, fileId, filename) {
   return downloadAuthenticatedFile(
     `/industry-liaison/proposals/${encodeURIComponent(proposalId)}/files/${encodeURIComponent(fileId)}/download`,

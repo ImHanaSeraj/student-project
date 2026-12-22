@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\AcademicGroup;
 use App\Models\ActivityLog;
 use App\Models\Proposal;
+use App\Models\ProposalIndustryEvent;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -158,6 +159,39 @@ class AdminProposalResetTest extends TestCase
             'confirmation' => 'RESET NON-REJECTED PROPOSALS',
         ])->assertForbidden();
         $this->assertDatabaseHas('proposals', ['id' => $proposal->id]);
+    }
+
+    public function test_admin_reset_preserves_any_proposal_with_permanent_liaison_history(): void
+    {
+        $group = AcademicGroup::create(['name' => 'Admin reset liaison preservation group', 'is_active' => true]);
+        $admin = $this->createUser('proposal.reset.liaison-admin@example.test', 'admin');
+        $student = $this->createUser('proposal.reset.liaison-student@example.test', 'student', $group);
+        $supervisor = $this->createUser('proposal.reset.liaison-supervisor@example.test', 'supervisor', $group);
+        $proposal = $this->createProposal($student, $supervisor, 'approved');
+        $event = ProposalIndustryEvent::create([
+            'proposal_id' => $proposal->id,
+            'actor_id' => 99999,
+            'actor_name' => 'Historical industry liaison',
+            'actor_role' => 'industry_liaison',
+            'event_type' => 'referral',
+            'title' => 'Permanent referral',
+            'occurred_at' => now(),
+            'administrative_status' => 'referred',
+        ]);
+
+        Sanctum::actingAs($admin);
+        $this->postJson('/api/admin/reset/proposals', [
+            'confirmation' => 'RESET NON-REJECTED PROPOSALS',
+        ])->assertOk()
+            ->assertJsonPath('deleted.proposals', 0)
+            ->assertJsonPath('deleted.preserved_liaison_history', 1);
+
+        $this->assertDatabaseHas('proposals', ['id' => $proposal->id]);
+        $this->assertDatabaseHas('proposal_industry_events', [
+            'id' => $event->id,
+            'actor_name' => 'Historical industry liaison',
+            'event_type' => 'referral',
+        ]);
     }
 
     public function test_database_rollback_keeps_proposals_and_files_if_reset_audit_record_fails(): void

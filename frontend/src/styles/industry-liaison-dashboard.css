@@ -2092,3 +2092,181 @@
   .il-proposal-print-actions { flex-direction: column; }
   .il-proposal-print-actions .il-proposal-details-button { width: 100%; }
 }
+
+
+/* Append-only administrative tracking workspace. */
+.il-tracking-case {
+  margin-top: 22px;
+  padding: 20px;
+  border: 1px solid var(--il-border);
+  border-radius: 15px;
+  background: var(--il-card);
+}
+
+.il-tracking-case-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--il-border);
+}
+
+.il-tracking-case-heading h3 {
+  margin: 8px 0 5px;
+  font-size: 15px;
+  line-height: 1.8;
+}
+
+.il-tracking-case-heading p {
+  margin: 0;
+  color: var(--il-muted);
+  font-size: 11px;
+  line-height: 1.8;
+}
+
+.il-tracking-current-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--il-border);
+  color: var(--il-muted);
+  font-size: 11px;
+}
+
+.il-tracking-current-summary strong { color: var(--il-text); }
+
+.il-tracking-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(280px, .9fr);
+  gap: 22px;
+  padding-top: 18px;
+}
+
+.il-tracking-history,
+.il-tracking-form { min-width: 0; }
+
+.il-tracking-history h4,
+.il-tracking-form h4 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px;
+  font-size: 13px;
+}
+
+.il-timeline {
+  position: relative;
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0 18px 0 0;
+  list-style: none;
+}
+
+.il-timeline::before {
+  position: absolute;
+  top: 5px;
+  right: 4px;
+  bottom: 8px;
+  width: 2px;
+  background: var(--il-border);
+  content: '';
+}
+
+.il-timeline li {
+  position: relative;
+  display: grid;
+  gap: 5px;
+  padding: 0 0 18px;
+  color: var(--il-text);
+}
+
+.il-timeline li::before {
+  position: absolute;
+  top: 4px;
+  right: -18px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--il-primary);
+  border-radius: 50%;
+  background: var(--il-card);
+  content: '';
+}
+
+.il-timeline time,
+.il-timeline small {
+  color: var(--il-muted);
+  font-size: 10px;
+}
+
+.il-timeline strong { font-size: 11px; }
+.il-timeline p { margin: 0; font-size: 11px; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.il-tracking-form {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--il-border);
+  border-radius: 13px;
+  background: var(--il-bg);
+}
+
+.il-tracking-form label {
+  display: grid;
+  gap: 6px;
+  color: var(--il-muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.il-tracking-form input,
+.il-tracking-form select,
+.il-tracking-form textarea {
+  width: 100%;
+  min-height: 40px;
+  padding: 9px 11px;
+  border: 1px solid var(--il-border);
+  border-radius: 9px;
+  outline: none;
+  background: var(--il-card);
+  color: var(--il-text);
+  font-size: 12px;
+}
+
+.il-tracking-form textarea { resize: vertical; line-height: 1.8; }
+.il-tracking-form input:focus,
+.il-tracking-form select:focus,
+.il-tracking-form textarea:focus { border-color: var(--il-primary); box-shadow: 0 0 0 3px rgba(46,139,87,.12); }
+
+.il-submit-button {
+  min-height: 42px;
+  padding: 9px 14px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--il-primary);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.il-submit-button:disabled { cursor: wait; opacity: .65; }
+.il-tracking-append-note { margin: 0; color: var(--il-muted); font-size: 10px; line-height: 1.8; }
+.il-dark .il-tracking-form { background: #20392d; }
+.il-dark .il-tracking-form input,
+.il-dark .il-tracking-form select,
+.il-dark .il-tracking-form textarea { background: #172820; color: var(--il-text); }
+
+@media (max-width: 850px) {
+  .il-tracking-layout { grid-template-columns: minmax(0, 1fr); }
+  .il-tracking-case-heading { flex-direction: column; }
+  .il-tracking-case-heading .il-proposal-details-button { width: 100%; }
+}
+
+@media (max-width: 600px) {
+  .il-tracking-case { padding: 14px; }
+  .il-tracking-current-summary { display: grid; gap: 8px; }
+  .il-tracking-form { padding: 12px; }
+}

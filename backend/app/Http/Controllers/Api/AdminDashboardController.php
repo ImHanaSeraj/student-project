@@ -121,8 +121,14 @@ class AdminDashboardController extends Controller
             $lockedProposals = Proposal::query()
                 ->lockForUpdate()
                 ->get(['id', 'status']);
+            $proposalsWithPermanentLiaisonHistory = DB::table('proposal_industry_events')
+                ->distinct()
+                ->pluck('proposal_id');
             $proposalIds = $lockedProposals
-                ->reject(fn (Proposal $proposal) => $proposal->status === 'rejected')
+                ->reject(fn (Proposal $proposal) =>
+                    $proposal->status === 'rejected'
+                    || $proposalsWithPermanentLiaisonHistory->contains($proposal->id)
+                )
                 ->pluck('id')
                 ->values();
             $filePaths = DB::table('proposal_files')
@@ -133,6 +139,10 @@ class AdminDashboardController extends Controller
             $counts = [
                 'proposals' => $proposalIds->count(),
                 'preserved_final_rejections' => $lockedProposals->where('status', 'rejected')->count(),
+                'preserved_liaison_history' => $lockedProposals->filter(fn (Proposal $proposal) =>
+                    $proposal->status !== 'rejected'
+                    && $proposalsWithPermanentLiaisonHistory->contains($proposal->id)
+                )->count(),
                 'approvals' => DB::table('proposal_approvals')->whereIn('proposal_id', $proposalIds)->count(),
                 'keywords' => DB::table('proposal_keywords')->whereIn('proposal_id', $proposalIds)->count(),
                 'files' => count($filePaths),
@@ -151,7 +161,7 @@ class AdminDashboardController extends Controller
             ActivityLogger::record(
                 $request->user(),
                 'admin.proposals.reset',
-                'مدیر سامانه پروپوزال‌های غیرردنهایی را بازنشانی کرد؛ ردهای نهایی و سوابق وابسته حفظ شدند.',
+                'مدیر سامانه پروپوزال‌های غیرردنهاییِ فاقد تاریخچه اداری را بازنشانی کرد؛ ردهای نهایی و پرونده‌های دارای سابقه دائمی ارتباط با صنعت حفظ شدند.',
                 'proposal_reset',
                 null,
                 null,
@@ -181,7 +191,7 @@ class AdminDashboardController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => 'پروپوزال‌های غیرردنهایی و داده‌های وابسته حذف شدند؛ پروپوزال‌های ردشده نهایی، سوابق بررسی، توضیحات و فایل‌های آن‌ها حفظ شدند. حساب‌ها، نقش‌ها، پروفایل‌ها، گروه‌ها و گزارش‌های حسابرسی نامرتبط نیز حفظ شدند.',
+            'message' => 'پروپوزال‌های غیرردنهاییِ فاقد سابقه پیگیری اداری و داده‌های وابسته حذف شدند؛ پرونده‌های ردنهایی و تمام پروپوزال‌های دارای تاریخچه دائمی ارتباط با صنعت حفظ شدند. حساب‌ها، نقش‌ها، پروفایل‌ها، گروه‌ها و گزارش‌های حسابرسی نامرتبط نیز حفظ شدند.',
             'deleted' => $summary,
             'file_cleanup_pending' => $fileCleanupPending,
         ]);
