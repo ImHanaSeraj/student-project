@@ -19,8 +19,21 @@ class AdminDashboardController extends Controller
 {
     private const ROLES = User::ROLES;
     private const CANONICAL_ACADEMIC_GROUP_ID = 1;
-    private const DUPLICATE_ACADEMIC_GROUP_ID = 3;
+    private const CANONICAL_ACADEMIC_GROUP_NAME = 'مهندسی حرفه ای نرم افزار';
     private const PROPOSAL_RESET_CONFIRMATION = 'RESET NON-REJECTED PROPOSALS';
+
+    private function assertSystemAdmin(Request $request): void
+    {
+        if (!$request->user() || !$request->user()->hasRole('admin')) {
+            abort(403, 'فقط مدیر سامانه اجازه انجام این عملیات را دارد.');
+        }
+    }
+
+    private function isProtectedAdmin(User $user): bool
+    {
+        $protectedEmail = strtolower(trim((string) config('admin.email')));
+        return $protectedEmail !== '' && strtolower(trim($user->email)) === $protectedEmail;
+    }
 
     public function overview()
     {
@@ -416,6 +429,99 @@ class AdminDashboardController extends Controller
         ]);
     }
 
+    public function deleteUser(Request $request, User $user)
+    {
+        $this->assertSystemAdmin($request);
+
+        if ((int) $request->user()->id === (int) $user->id) {
+            throw ValidationException::withMessages(['user' => ['مدیر واردشده نمی‌تواند حساب خودش را حذف یا غیرفعال کند.']]);
+        }
+        if ($this->isProtectedAdmin($user)) {
+            throw ValidationException::withMessages(['user' => ['حساب مدیر اصلیِ پیکربندی‌شده محافظت شده و قابل حذف یا غیرفعال‌سازی نیست.']]);
+        }
+
+        $result = DB::transaction(function () use ($request, $user) {
+            $target = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            if ($this->isProtectedAdmin($target)) {
+                throw ValidationException::withMessages(['user' => ['حساب مدیر اصلیِ پیکربندی‌شده محافظت شده است.']]);
+            }
+
+            $dependencies = [
+                'student_profile' => $target->studentProfile()->count(),
+                'submitted_proposals' => $target->submittedProposals()->count(),
+                'supervised_proposals' => $target->supervisedProposals()->count(),
+                'review_records' => $target->proposalReviews()->count(),
+                'uploaded_files' => $target->uploadedFiles()->count(),
+                'managed_groups' => $target->managedAcademicGroups()->count(),
+                'actor_history' => ActivityLog::query()->where('actor_id', $target->id)->count(),
+                'target_history' => ActivityLog::query()
+                    ->whereIn('target_type', ['user', User::class])
+                    ->where('target_id', $target->id)
+                    ->count(),
+            ];
+            $hasHistory = collect($dependencies)->sum() > 0;
+            $isAdminAccount = $target->hasRole('admin');
+
+            if ($isAdminAccount && $target->is_active) {
+                $activeAdmins = User::query()
+                    ->where('is_active', true)
+                    ->lockForUpdate()
+                    ->get(['id', 'role', 'roles'])
+                    ->filter(fn (User $candidate) => $candidate->hasRole('admin'))
+                    ->count();
+                if ($activeAdmins <= 1) {
+                    throw ValidationException::withMessages(['user' => ['حذف آخرین مدیر فعال ممکن نیست؛ ابتدا مدیر فعال دیگری تعیین کنید.']]);
+                }
+            }
+
+            $mode = $hasHistory || $isAdminAccount ? 'deactivated' : 'deleted';
+            if ($mode === 'deactivated') {
+                $target->is_active = false;
+                $target->save();
+                $target->tokens()->delete();
+                ActivityLogger::record(
+                    $request->user(),
+                    'user.deactivated',
+                    "حساب {$target->name} به‌جای حذف فیزیکی غیرفعال شد تا سوابق وابسته حفظ شوند.",
+                    'user',
+                    $target->id,
+                    $target->name,
+                    ['mode' => $mode, 'dependencies' => $dependencies],
+                );
+            } else {
+                // Sessions and reset tokens are transient credentials, not audit history.
+                if (\Illuminate\Support\Facades\Schema::hasTable('sessions')) {
+                    DB::table('sessions')->where('user_id', $target->id)->delete();
+                }
+                if (\Illuminate\Support\Facades\Schema::hasTable('password_reset_tokens')) {
+                    DB::table('password_reset_tokens')->where('email', $target->email)->delete();
+                }
+                $target->tokens()->delete();
+                ActivityLogger::record(
+                    $request->user(),
+                    'user.deleted',
+                    "حساب بدون وابستگی «{$target->name}» حذف فیزیکی شد.",
+                    'user',
+                    $target->id,
+                    $target->name,
+                    ['mode' => $mode, 'dependencies' => $dependencies],
+                );
+                $target->delete();
+            }
+
+            return ['mode' => $mode, 'dependencies' => $dependencies];
+        });
+
+        return response()->json([
+            'success' => true,
+            'mode' => $result['mode'],
+            'dependencies' => $result['dependencies'],
+            'message' => $result['mode'] === 'deleted'
+                ? 'حساب بدون سابقه وابسته حذف شد و رویداد حسابرسی ثبت شد.'
+                : 'به‌دلیل وجود سوابق، حساب غیرفعال شد و اطلاعات دانشگاهی و تاریخی حفظ شدند.',
+        ]);
+    }
+
     public function groups()
     {
         $groups = AcademicGroup::query()->orderBy('name')->get()
@@ -480,7 +586,7 @@ class AdminDashboardController extends Controller
 
         if (
             (int) $group->id === self::CANONICAL_ACADEMIC_GROUP_ID
-            && trim($validated['name']) !== 'مهندسی حرفه ای نرم افزار'
+            && trim($validated['name']) !== self::CANONICAL_ACADEMIC_GROUP_NAME
         ) {
             throw ValidationException::withMessages([
                 'name' => ['نام گروه اصلی باید دقیقاً «مهندسی حرفه ای نرم افزار» باقی بماند.'],
@@ -493,15 +599,6 @@ class AdminDashboardController extends Controller
         ) {
             throw ValidationException::withMessages([
                 'is_active' => ['گروه اصلی باید فعال باقی بماند.'],
-            ]);
-        }
-
-        if (
-            (int) $group->id === self::DUPLICATE_ACADEMIC_GROUP_ID
-            && $validated['is_active']
-        ) {
-            throw ValidationException::withMessages([
-                'is_active' => ['گروه تکراری با شناسه ۳ باید غیرفعال باقی بماند.'],
             ]);
         }
 
@@ -530,6 +627,64 @@ class AdminDashboardController extends Controller
             'success' => true,
             'message' => 'گروه آموزشی به‌روزرسانی شد.',
             'group' => ['id' => $group->id, 'name' => $group->name, 'is_active' => $group->is_active],
+        ]);
+    }
+
+    public function deleteGroup(Request $request, AcademicGroup $group)
+    {
+        $this->assertSystemAdmin($request);
+
+        if ((int) $group->id === self::CANONICAL_ACADEMIC_GROUP_ID
+            || $group->name === self::CANONICAL_ACADEMIC_GROUP_NAME) {
+            throw ValidationException::withMessages(['group' => ['گروه اصلی «مهندسی حرفه ای نرم افزار» باید حفظ شود.']]);
+        }
+
+        $result = DB::transaction(function () use ($request, $group) {
+            $target = AcademicGroup::query()->whereKey($group->id)->lockForUpdate()->firstOrFail();
+            if ((int) $target->id === self::CANONICAL_ACADEMIC_GROUP_ID
+                || $target->name === self::CANONICAL_ACADEMIC_GROUP_NAME) {
+                throw ValidationException::withMessages(['group' => ['گروه اصلی «مهندسی حرفه ای نرم افزار» باید حفظ شود.']]);
+            }
+
+            $references = [
+                'user_group_ids' => User::query()->where('academic_group_id', $target->id)->count(),
+                'user_group_names' => User::query()->where('academic_group', $target->name)->count(),
+                'profile_group_ids' => \App\Models\StudentProfile::query()->where('academic_group_id', $target->id)->count(),
+                'profile_group_names' => \App\Models\StudentProfile::query()->where('academic_group', $target->name)->count(),
+                'proposals' => Proposal::query()->where('academic_group_id', $target->id)->count(),
+                'industry_liaison_links' => DB::table('industry_liaison_academic_group')->where('academic_group_id', $target->id)->count(),
+            ];
+
+            if (collect($references)->sum() > 0) {
+                return ['blocked' => true, 'references' => $references, 'name' => $target->name];
+            }
+
+            ActivityLogger::record(
+                $request->user(),
+                'group.deleted',
+                "گروه آموزشی بدون وابستگی فعال «{$target->name}» حذف شد.",
+                'academic_group',
+                $target->id,
+                $target->name,
+                ['references' => $references],
+            );
+            $target->delete();
+
+            return ['blocked' => false, 'references' => $references, 'name' => $target->name];
+        });
+
+        if ($result['blocked']) {
+            return response()->json([
+                'success' => false,
+                'message' => "حذف گروه «{$result['name']}» انجام نشد؛ ابتدا وابستگی‌های معتبر را تعیین تکلیف کنید. کاربران، پروفایل‌ها، پروپوزال‌ها و پیوندهای مسئول ارتباط با صنعت حفظ شده‌اند.",
+                'references' => $result['references'],
+            ], 409);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'گروه بدون وابستگی حذف شد و رویداد حسابرسی ثبت گردید.',
+            'references' => $result['references'],
         ]);
     }
 
@@ -577,6 +732,7 @@ class AdminDashboardController extends Controller
             'academic_group' => $user->academicGroupName(),
             'academic_group_id' => $user->academicGroupId(),
             'is_active' => (bool) $user->is_active,
+            'is_protected' => $this->isProtectedAdmin($user),
             'created_at' => $user->created_at,
             'updated_at' => $user->updated_at,
         ];

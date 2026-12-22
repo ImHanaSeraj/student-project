@@ -562,6 +562,10 @@ export async function updateAdminUser(id, data) {
   return request(`/admin/users/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(data) });
 }
 
+export async function deleteAdminUser(id) {
+  return request(`/admin/users/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
 export async function getAdminGroups() {
   return request('/admin/groups', { method: 'GET', cache: 'no-store' });
 }
@@ -572,6 +576,10 @@ export async function createAdminGroup(name) {
 
 export async function updateAdminGroup(id, data) {
   return request(`/admin/groups/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(data) });
+}
+
+export async function deleteAdminGroup(id) {
+  return request(`/admin/groups/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
 export async function getAdminActivity(filters = {}) {

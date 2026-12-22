@@ -30,6 +30,8 @@ import {
 import {
   createAdminGroup,
   createAdminUser,
+  deleteAdminGroup,
+  deleteAdminUser,
   getAdminActivity,
   getAdminGroups,
   getAdminOverview,
@@ -116,6 +118,7 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busyGroupId, setBusyGroupId] = useState(null);
+  const [busyUserId, setBusyUserId] = useState(null);
 
   const activeMenu = MENU.find((item) => item.id === activePage) || MENU[0];
   const stats = overview?.stats || {};
@@ -234,6 +237,33 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
     }
   };
 
+  const removeAdminUser = async (target) => {
+    if (target.is_protected || String(target.id) === String(user?.id)) return;
+    const confirmed = window.confirm(
+      `حذف حساب «${target.name}»؟ اگر سوابق دانشگاهی یا رویدادهای تاریخی داشته باشد، حساب فقط غیرفعال می‌شود و سوابق حفظ خواهند شد.`,
+    );
+    if (!confirmed) return;
+
+    setBusyUserId(target.id);
+    setError('');
+    try {
+      const result = await deleteAdminUser(target.id);
+      setNotice(result.message || 'عملیات حساب انجام شد.');
+      setUserPage(1);
+      const [userResult] = await Promise.all([
+        getAdminUsers({ q: search, role: roleFilter, group: groupFilter, status: statusFilter, page: 1, per_page: 12 }),
+        refreshOverview(),
+        refreshGroups(),
+      ]);
+      setUsers(userResult.users || []);
+      setUserPagination(userResult.pagination || { current_page: 1, last_page: 1, total: 0 });
+    } catch (requestError) {
+      setError(requestError.message || 'حذف یا غیرفعال‌سازی کاربر انجام نشد.');
+    } finally {
+      setBusyUserId(null);
+    }
+  };
+
   const submitGroup = async (event) => {
     event.preventDefault();
     setSaving(true);
@@ -260,6 +290,25 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
       await Promise.all([refreshGroups(), refreshOverview()]);
     } catch (requestError) {
       setError(requestError.message || 'تغییر وضعیت گروه انجام نشد.');
+    } finally {
+      setBusyGroupId(null);
+    }
+  };
+
+  const removeAdminGroup = async (group) => {
+    const confirmed = window.confirm(
+      `حذف گروه «${group.name}»؟ این عملیات فقط در صورت نبودن کاربر، پروفایل، پروپوزال یا مسئول ارتباط با صنعتِ وابسته انجام می‌شود.`,
+    );
+    if (!confirmed) return;
+
+    setBusyGroupId(group.id);
+    setError('');
+    try {
+      const result = await deleteAdminGroup(group.id);
+      setNotice(result.message || 'گروه آموزشی حذف شد.');
+      await Promise.all([refreshGroups(), refreshOverview()]);
+    } catch (requestError) {
+      setError(requestError.message || 'حذف گروه انجام نشد؛ وابستگی‌های گروه بررسی شوند.');
     } finally {
       setBusyGroupId(null);
     }
@@ -420,7 +469,12 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
                 <td>{item.academic_group || <span className="admin-muted">ثبت نشده</span>}</td>
                 <td><span className={`admin-status-pill ${item.is_active ? 'active' : 'inactive'}`}><i />{item.is_active ? 'فعال' : 'غیرفعال'}</span></td>
                 <td>{formatDate(item.created_at)}</td>
-                <td><button className="admin-icon-action" type="button" onClick={() => openEditUser(item)} aria-label={`ویرایش ${item.name}`}><Edit3 size={16} /></button></td>
+                <td className="admin-user-actions">
+                  <button className="admin-icon-action" type="button" onClick={() => openEditUser(item)} aria-label={`ویرایش ${item.name}`}><Edit3 size={16} /></button>
+                  <button className="admin-icon-action admin-delete-action" type="button" onClick={() => removeAdminUser(item)} disabled={busyUserId === item.id || item.is_protected || String(item.id) === String(user?.id)} aria-label={`حذف یا غیرفعال‌سازی ${item.name}`} title={item.is_protected || String(item.id) === String(user?.id) ? 'این حساب محافظت شده است' : 'حذف امن یا غیرفعال‌سازی حساب'}>
+                    {busyUserId === item.id ? <RefreshCw className="admin-spin" size={16} /> : <Trash2 size={16} />}
+                  </button>
+                </td>
               </tr>
             ))}</tbody>
           </table>
@@ -454,7 +508,11 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
           <article className={`admin-group-card ${group.is_active ? '' : 'is-inactive'}`} key={group.id}>
             <span className="admin-group-icon"><Building2 size={22} /></span>
             <div className="admin-group-copy"><h3>{group.name}</h3><p>{faNumber(group.users_count)} کاربر مرتبط</p><span className={`admin-status-pill ${group.is_active ? 'active' : 'inactive'}`}><i />{group.is_active ? 'فعال' : 'غیرفعال'}</span></div>
-            <div className="admin-group-actions"><button type="button" className="admin-icon-action" aria-label={`ویرایش گروه ${group.name}`} onClick={() => openGroupEditor(group)}><Edit3 size={16} /></button><button type="button" className="admin-icon-action" disabled={busyGroupId === group.id} aria-label={group.is_active ? 'غیرفعال‌کردن گروه' : 'فعال‌کردن گروه'} onClick={() => toggleGroupActive(group)}>{group.is_active ? <X size={16} /> : <Check size={16} />}</button></div>
+            <div className="admin-group-actions">
+              <button type="button" className="admin-icon-action" aria-label={`ویرایش گروه ${group.name}`} onClick={() => openGroupEditor(group)}><Edit3 size={16} /></button>
+              <button type="button" className="admin-icon-action" disabled={busyGroupId === group.id} aria-label={group.is_active ? 'غیرفعال‌کردن گروه' : 'فعال‌کردن گروه'} onClick={() => toggleGroupActive(group)}>{group.is_active ? <X size={16} /> : <Check size={16} />}</button>
+              <button type="button" className="admin-icon-action admin-delete-action" disabled={busyGroupId === group.id || group.id === 1} aria-label={`حذف گروه ${group.name}`} title={group.id === 1 ? 'گروه اصلی محافظت شده است' : 'حذف در صورت نداشتن وابستگی'} onClick={() => removeAdminGroup(group)}>{busyGroupId === group.id ? <RefreshCw className="admin-spin" size={16} /> : <Trash2 size={16} />}</button>
+            </div>
           </article>
         ))}</div>
       ) : <EmptyState icon={Building2} text="هنوز گروه آموزشی در پایگاه داده ثبت نشده است." />}

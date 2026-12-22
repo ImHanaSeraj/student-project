@@ -189,9 +189,11 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::get('/users', [AdminDashboardController::class, 'users']);
         Route::post('/users', [AdminDashboardController::class, 'createUser']);
         Route::put('/users/{user}', [AdminDashboardController::class, 'updateUser']);
+        Route::delete('/users/{user}', [AdminDashboardController::class, 'deleteUser']);
         Route::get('/groups', [AdminDashboardController::class, 'groups']);
         Route::post('/groups', [AdminDashboardController::class, 'createGroup']);
         Route::put('/groups/{group}', [AdminDashboardController::class, 'updateGroup']);
+        Route::delete('/groups/{group}', [AdminDashboardController::class, 'deleteGroup']);
         Route::get('/activity', [AdminDashboardController::class, 'activity']);
     });
 });

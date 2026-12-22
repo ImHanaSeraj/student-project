@@ -155,9 +155,12 @@ class AcademicGroupsConsistencyTest extends TestCase
         $this->putJson('/api/admin/groups/3', [
             'name' => 'گروه تکراری با شناسه سه',
             'is_active' => true,
-        ])->assertUnprocessable();
+        ])->assertOk();
+        $this->deleteJson('/api/admin/groups/3')
+            ->assertStatus(409)
+            ->assertJsonPath('references.industry_liaison_links', 1);
         $this->assertDatabaseHas('academic_groups', ['id' => 1, 'is_active' => true]);
-        $this->assertDatabaseHas('academic_groups', ['id' => 3, 'is_active' => false]);
+        $this->assertDatabaseHas('academic_groups', ['id' => 3, 'is_active' => true]);
     }
 
     public function test_canonical_catalog_contains_required_group_and_is_publicly_readable(): void
