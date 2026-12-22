@@ -352,3 +352,47 @@ img, svg { max-width: 100%; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* Navigation items in the five authenticated panels share the app-level theme.
+   Keep the treatment limited to these nav controls; sidebar rails remain intact. */
+:root[data-theme='dark'] {
+  --panel-nav-focus-ring: #b6f2d2;
+}
+:root[data-theme='light'] {
+  --panel-nav-idle-foreground: #184b36;
+  --panel-nav-idle-background: #f7fbf8;
+  --panel-nav-hover-foreground: #0d6243;
+  --panel-nav-hover-background: #deefe5;
+  --panel-nav-focus-ring: #087b55;
+}
+:root[data-theme='light'] .dashboard-shell .dash-nav > button:not(.selected),
+:root[data-theme='light'] .supx-shell .supx-navigation > .supx-nav-item:not(.active),
+:root[data-theme='light'] .dh-shell .dh-navigation > .dh-nav-item:not(.active),
+:root[data-theme='light'] .industry-dashboard .il-navigation > .il-nav-item:not(.active),
+:root[data-theme='light'] .admin-shell .admin-navigation > button:not(.active) {
+  color: var(--panel-nav-idle-foreground);
+  background: var(--panel-nav-idle-background);
+}
+:root[data-theme='light'] .dashboard-shell .dash-nav > button:not(.selected):hover,
+:root[data-theme='light'] .supx-shell .supx-navigation > .supx-nav-item:not(.active):hover,
+:root[data-theme='light'] .dh-shell .dh-navigation > .dh-nav-item:not(.active):hover,
+:root[data-theme='light'] .industry-dashboard .il-navigation > .il-nav-item:not(.active):hover,
+:root[data-theme='light'] .admin-shell .admin-navigation > button:not(.active):hover {
+  color: var(--panel-nav-hover-foreground);
+  background: var(--panel-nav-hover-background);
+}
+.dashboard-shell .dash-nav > button:focus-visible,
+.supx-shell .supx-navigation > .supx-nav-item:focus-visible,
+.dh-shell .dh-navigation > .dh-nav-item:focus-visible,
+.industry-dashboard .il-navigation > .il-nav-item:focus-visible,
+.admin-shell .admin-navigation > button:focus-visible {
+  outline: 2px solid var(--panel-nav-focus-ring, #b6f2d2);
+  outline-offset: 2px;
+}
+:root[data-theme='light'] .supx-shell .supx-navigation > .supx-nav-item:not(.active) small {
+  color: #18553b;
+  background: #dcefe4;
+}
+:root[data-theme='light'] .industry-dashboard .il-navigation > .il-nav-item:not(.active) svg {
+  color: #26734f;
+}
