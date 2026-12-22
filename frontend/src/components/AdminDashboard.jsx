@@ -45,6 +45,7 @@ import logo from '../assets/logo.png';
 import ThemeToggle from './ThemeToggle.jsx';
 import SkeletonCards from './SkeletonCards.jsx';
 import SuccessMark from './SuccessMark.jsx';
+import { buildAdminUserPayload, toggleUserRole } from '../lib/adminUserManagement.js';
 
 const ROLE_INFO = {
   student: { label: 'دانشجو', icon: GraduationCap, tone: 'mint', description: 'ثبت و پیگیری پروپوزال‌ها' },
@@ -84,6 +85,7 @@ function initialUserForm(user = null) {
     password: '',
     roles: getRoles(user),
     academic_group: user?.academic_group || '',
+    managed_group_ids: Array.isArray(user?.managed_group_ids) ? user.managed_group_ids.map(Number) : [],
     is_active: user?.is_active ?? true,
   };
 }
@@ -205,9 +207,16 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
   const openEditUser = (selectedUser) => { setUserForm(initialUserForm(selectedUser)); setUserModal({ mode: 'edit', user: selectedUser }); setError(''); };
 
   const toggleRole = (role) => {
+    setUserForm((current) => toggleUserRole(current, role, groups));
+  };
+
+  const toggleManagedGroup = (groupId) => {
+    const id = Number(groupId);
     setUserForm((current) => ({
       ...current,
-      roles: current.roles.includes(role) ? current.roles.filter((item) => item !== role) : [...current.roles, role],
+      managed_group_ids: current.managed_group_ids.includes(id)
+        ? current.managed_group_ids.filter((item) => item !== id)
+        : [...current.managed_group_ids, id],
     }));
   };
 
@@ -216,14 +225,7 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
     setSaving(true);
     setError('');
     try {
-      const payload = {
-        name: userForm.name.trim(),
-        email: userForm.email.trim(),
-        roles: userForm.roles,
-        academic_group: userForm.academic_group || null,
-        is_active: userForm.is_active,
-      };
-      if (userForm.password) payload.password = userForm.password;
+      const payload = buildAdminUserPayload(userForm);
       if (userModal.mode === 'create') await createAdminUser(payload);
       else await updateAdminUser(userModal.user.id, payload);
       setUserModal(null);
@@ -466,11 +468,11 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
               <tr key={item.id}>
                 <td><div className="admin-user-cell"><span className="admin-user-avatar">{(item.name || 'ک').trim().charAt(0)}</span><span><strong>{item.name}</strong><small dir="ltr">{item.email}</small></span></div></td>
                 <td><div className="admin-role-pills">{getRoles(item).map((role) => <span key={role} className={`admin-role-pill ${ROLE_INFO[role]?.tone || 'muted'}`}>{ROLE_INFO[role]?.label || role}</span>)}</div></td>
-                <td>{item.academic_group || <span className="admin-muted">ثبت نشده</span>}</td>
+                <td><div className="admin-user-group-summary"><span>{item.academic_group || <span className="admin-muted">ثبت نشده</span>}</span>{getRoles(item).includes('industry_liaison') && <small>گروه‌های تحت مدیریت: {(item.managed_groups || []).map((group) => group.name).join('، ') || 'تخصیص‌نیافته'}</small>}</div></td>
                 <td><span className={`admin-status-pill ${item.is_active ? 'active' : 'inactive'}`}><i />{item.is_active ? 'فعال' : 'غیرفعال'}</span></td>
                 <td>{formatDate(item.created_at)}</td>
                 <td className="admin-user-actions">
-                  <button className="admin-icon-action" type="button" onClick={() => openEditUser(item)} aria-label={`ویرایش ${item.name}`}><Edit3 size={16} /></button>
+                  <button className="admin-icon-action" type="button" onClick={() => openEditUser(item)} disabled={item.is_protected} title={item.is_protected ? 'حساب مدیر اصلی محافظت شده است' : 'ویرایش کاربر'} aria-label={`ویرایش ${item.name}`}><Edit3 size={16} /></button>
                   <button className="admin-icon-action admin-delete-action" type="button" onClick={() => removeAdminUser(item)} disabled={busyUserId === item.id || item.is_protected || String(item.id) === String(user?.id)} aria-label={`حذف یا غیرفعال‌سازی ${item.name}`} title={item.is_protected || String(item.id) === String(user?.id) ? 'این حساب محافظت شده است' : 'حذف امن یا غیرفعال‌سازی حساب'}>
                     {busyUserId === item.id ? <RefreshCw className="admin-spin" size={16} /> : <Trash2 size={16} />}
                   </button>
@@ -577,7 +579,7 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
         </main>
       </div>
 
-      {userModal && <UserModal mode={userModal.mode} form={userForm} setForm={setUserForm} groups={groups} saving={saving} onClose={() => setUserModal(null)} onSubmit={submitUser} onToggleRole={toggleRole} />}
+      {userModal && <UserModal mode={userModal.mode} form={userForm} setForm={setUserForm} groups={groups} saving={saving} onClose={() => setUserModal(null)} onSubmit={submitUser} onToggleRole={toggleRole} onToggleManagedGroup={toggleManagedGroup} />}
       {groupModal && <GroupModal mode={groupModal.mode} form={groupForm} setForm={setGroupForm} saving={saving} onClose={() => setGroupModal(null)} onSubmit={submitGroup} />}
     </div>
   );
@@ -633,14 +635,18 @@ function Pagination({ pagination, onPage }) {
 
 function EmptyState({ icon: Icon, text }) { return <div className="admin-empty-state"><span><Icon size={24} /></span><p>{text}</p></div>; }
 
-function UserModal({ mode, form, setForm, groups, saving, onClose, onSubmit, onToggleRole }) {
+function UserModal({ mode, form, setForm, groups, saving, onClose, onSubmit, onToggleRole, onToggleManagedGroup }) {
+  const requiresGroup = form.roles.some((role) => ['student', 'supervisor', 'department_head'].includes(role));
+  const isLiaison = form.roles.includes('industry_liaison');
+  const hasLiaisonGroup = form.managed_group_ids.length > 0;
   return <div className="admin-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) onClose(); }}><section className="admin-modal" role="dialog" aria-modal="true" aria-labelledby="admin-user-modal-title"><header><div><span><Users size={18} /></span><div><h2 id="admin-user-modal-title">{mode === 'create' ? 'افزودن کاربر جدید' : 'ویرایش حساب کاربری'}</h2><p>نقش‌های چندگانه برای یک حساب قابل انتخاب هستند.</p></div></div><button type="button" onClick={onClose} disabled={saving} aria-label="بستن"><X size={19} /></button></header><form onSubmit={onSubmit}>
     <div className="admin-form-grid"><label>نام و نام خانوادگی<input required maxLength={255} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="نام کاربر" /></label><label>ایمیل<input type="email" required value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} placeholder="name@example.com" dir="ltr" /></label></div>
     <label>{mode === 'create' ? 'گذرواژهٔ اولیه' : 'گذرواژهٔ جدید (اختیاری)'}<input type="password" minLength={8} required={mode === 'create'} autoComplete="new-password" value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} placeholder={mode === 'create' ? 'حداقل ۸ نویسه' : 'برای تغییر وارد کنید'} dir="ltr" /></label>
-    <label>گروه آموزشی<select required value={form.academic_group} onChange={(event) => setForm({ ...form, academic_group: event.target.value })}><option value="">انتخاب گروه آموزشی</option>{groups.filter((group) => group.is_active || group.name === form.academic_group).map((group) => <option key={group.id} value={group.name}>{group.name}{!group.is_active ? ' (غیرفعال)' : ''}</option>)}</select></label>
-    <fieldset className="admin-role-fieldset"><legend>نقش‌ها <small>حداقل یک نقش</small></legend><div>{ROLE_KEYS.map((role) => { const Icon = ROLE_INFO[role].icon; return <label key={role} className={form.roles.includes(role) ? 'checked' : ''}><input type="checkbox" checked={form.roles.includes(role)} onChange={() => onToggleRole(role)} /><Icon size={17} /><span>{ROLE_INFO[role].label}</span></label>; })}</div></fieldset>
+    <label>گروه آموزشی{requiresGroup && <small>برای نقش دانشجو، استاد راهنما یا مدیر گروه الزامی است.</small>}<select required={requiresGroup} value={form.academic_group} onChange={(event) => setForm({ ...form, academic_group: event.target.value })}><option value="">بدون تخصیص / انتخاب گروه</option>{groups.filter((group) => group.is_active || group.name === form.academic_group).map((group) => <option key={group.id} value={group.name}>{group.name}{!group.is_active ? ' (غیرفعال)' : ''}</option>)}</select></label>
+    {isLiaison && <fieldset className="admin-role-fieldset"><legend>گروه‌های تحت مدیریت مسئول ارتباط با صنعت <small>انتخاب صریح الزامی است</small></legend><p className="admin-liaison-group-help">این مجوزها دامنهٔ پرونده‌ها و فایل‌های قابل مشاهده را تعیین می‌کنند. نقش مسئول ارتباط با صنعت با نقش تصمیم‌گیری علمی ترکیب نمی‌شود.</p><div>{groups.map((group) => { const id = Number(group.id); return <label key={group.id} className={form.managed_group_ids.includes(id) ? 'checked' : ''}><input type="checkbox" checked={form.managed_group_ids.includes(id)} disabled={!group.is_active && !form.managed_group_ids.includes(id)} onChange={() => onToggleManagedGroup(id)} /><Building2 size={16} /><span>{group.name}{!group.is_active ? ' (غیرفعال)' : ''}</span></label>; })}</div>{!hasLiaisonGroup && <small className="admin-liaison-group-error">برای ساخت یا ذخیره مسئول ارتباط با صنعت، دست‌کم یک گروه مجاز انتخاب کنید.</small>}</fieldset>}
+    <fieldset className="admin-role-fieldset"><legend>نقش‌ها <small>حداقل یک نقش</small></legend><div>{ROLE_KEYS.map((role) => { const Icon = ROLE_INFO[role].icon; const liaisonConflict = role === 'industry_liaison' ? form.roles.some((item) => ['supervisor', 'department_head'].includes(item)) : ['supervisor', 'department_head'].includes(role) && form.roles.includes('industry_liaison'); const blocked = liaisonConflict && !form.roles.includes(role); return <label key={role} className={form.roles.includes(role) ? 'checked' : ''}><input type="checkbox" checked={form.roles.includes(role)} disabled={blocked} onChange={() => onToggleRole(role)} /><Icon size={17} /><span>{ROLE_INFO[role].label}</span></label>; })}</div></fieldset>
     <label className="admin-switch-row"><span><strong>وضعیت حساب</strong><small>{form.is_active ? 'کاربر امکان ورود دارد' : 'ورود کاربر مسدود است'}</small></span><input type="checkbox" checked={form.is_active} onChange={(event) => setForm({ ...form, is_active: event.target.checked })} /></label>
-    <footer><button className="admin-secondary-button" type="button" onClick={onClose} disabled={saving}>انصراف</button><button className="admin-primary-button" type="submit" disabled={saving || form.roles.length === 0}>{saving ? <RefreshCw className="admin-spin" size={16} /> : <Check size={16} />}{mode === 'create' ? 'ایجاد کاربر' : 'ذخیره تغییرات'}</button></footer>
+    <footer><button className="admin-secondary-button" type="button" onClick={onClose} disabled={saving}>انصراف</button><button className="admin-primary-button" type="submit" disabled={saving || form.roles.length === 0 || (isLiaison && !hasLiaisonGroup)}>{saving ? <RefreshCw className="admin-spin" size={16} /> : <Check size={16} />}{mode === 'create' ? 'ایجاد کاربر' : 'ذخیره تغییرات'}</button></footer>
   </form></section></div>;
 }
 

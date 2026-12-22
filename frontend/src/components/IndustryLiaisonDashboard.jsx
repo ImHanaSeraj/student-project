@@ -858,8 +858,8 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
       </form>
 
       <div className="il-group-selection-heading">
-        <h3>فهرست گروه‌های آموزشی</h3>
-        <p>گروه‌های موردنظر را برای مدیریت انتخاب کنید.</p>
+        <h3>گروه‌های آموزشی تخصیص‌یافته</h3>
+        <p>تخصیص گروه‌های جدید فقط از پنل مدیر سامانه انجام می‌شود؛ در این بخش می‌توانید دسترسی‌های موجود را محدود کنید.</p>
       </div>
 
       {allGroups.length === 0 ? (
@@ -868,7 +868,9 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
         <>
           <div className="il-group-selection">
             {allGroups.map((group) => {
-              const checked = selectedGroupIds.includes(Number(group.id));
+              const groupId = Number(group.id);
+              const checked = selectedGroupIds.includes(groupId);
+              const assigned = managedGroups.some((managedGroup) => Number(managedGroup.id) === groupId);
 
               return (
                 <label
@@ -878,6 +880,7 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
                   <input
                     type="checkbox"
                     checked={checked}
+                    disabled={!assigned}
                     onChange={() => handleGroupSelection(group.id)}
                   />
 

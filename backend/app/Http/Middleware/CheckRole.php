@@ -29,6 +29,17 @@ class CheckRole
             ], 403);
         }
 
+        $academicDecisionRoles = ['supervisor', 'department_head'];
+        if (
+            $user->hasRole('industry_liaison')
+            && array_intersect($roles, $academicDecisionRoles) !== []
+        ) {
+            return response()->json([
+                'success' => false,
+                'message' => 'حساب مسئول ارتباط با صنعت اجازه ثبت تصمیم آکادمیک را ندارد.',
+            ], 403);
+        }
+
         if (!$user->hasAnyRole(...$roles)) {
             return response()->json([
                 'success' => false,

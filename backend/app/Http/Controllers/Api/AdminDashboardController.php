@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -33,6 +34,74 @@ class AdminDashboardController extends Controller
     {
         $protectedEmail = strtolower(trim((string) config('admin.email')));
         return $protectedEmail !== '' && strtolower(trim($user->email)) === $protectedEmail;
+    }
+
+    private function assertCompatibleRoles(array $roles): void
+    {
+        if (
+            in_array('industry_liaison', $roles, true)
+            && array_intersect($roles, ['supervisor', 'department_head']) !== []
+        ) {
+            throw ValidationException::withMessages([
+                'roles' => ['نقش مسئول ارتباط با صنعت نباید با نقش تصمیم‌گیری علمی استاد یا مدیر گروه ترکیب شود.'],
+            ]);
+        }
+    }
+
+    private function rolesRequireAcademicGroup(array $roles): bool
+    {
+        return array_intersect($roles, ['student', 'supervisor', 'department_head']) !== [];
+    }
+
+    private function validateManagedGroupIds(array $groupIds, ?User $user = null): array
+    {
+        $groupIds = array_values(array_unique(array_map('intval', $groupIds)));
+        $existingIds = $user
+            ? $user->managedAcademicGroups()->pluck('academic_groups.id')->map(fn ($id) => (int) $id)->all()
+            : [];
+        $eligibleIds = AcademicGroup::query()
+            ->whereIn('id', $groupIds)
+            ->where(function ($query) use ($existingIds) {
+                $query->where('is_active', true);
+                if ($existingIds !== []) {
+                    $query->orWhereIn('id', $existingIds);
+                }
+            })
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        if (count($eligibleIds) !== count($groupIds)) {
+            throw ValidationException::withMessages([
+                'managed_group_ids' => ['فقط گروه‌های فعال یا گروه‌های قبلاً متصل به این مسئول قابل تخصیص هستند.'],
+            ]);
+        }
+
+        return $groupIds;
+    }
+
+    private function assertUniqueNormalizedEmail(string $email, ?int $exceptUserId = null): void
+    {
+        $query = User::query()->whereRaw('LOWER(email) = ?', [strtolower(trim($email))]);
+        if ($exceptUserId !== null) {
+            $query->where('id', '<>', $exceptUserId);
+        }
+
+        if ($query->exists()) {
+            throw ValidationException::withMessages(['email' => ['این نشانی ایمیل قبلاً برای حساب دیگری ثبت شده است.']]);
+        }
+    }
+
+    private function assertUniqueNormalizedGroup(string $name, ?int $exceptGroupId = null): void
+    {
+        $query = AcademicGroup::query()->whereRaw('LOWER(name) = ?', [strtolower(trim($name))]);
+        if ($exceptGroupId !== null) {
+            $query->where('id', '<>', $exceptGroupId);
+        }
+
+        if ($query->exists()) {
+            throw ValidationException::withMessages(['name' => ['این نام گروه آموزشی قبلاً ثبت شده است.']]);
+        }
     }
 
     public function overview()
@@ -219,7 +288,8 @@ class AdminDashboardController extends Controller
                 $builder->where('name', 'like', "%{$search}%")
                     ->orWhere('email', 'like', "%{$search}%")
                     ->orWhere('academic_group', 'like', "%{$search}%")
-                    ->orWhereHas('studentProfile', fn ($profile) => $profile->where('academic_group', 'like', "%{$search}%"));
+                    ->orWhereHas('studentProfile', fn ($profile) => $profile->where('academic_group', 'like', "%{$search}%"))
+                    ->orWhereHas('managedAcademicGroups', fn ($managedGroup) => $managedGroup->where('academic_groups.name', 'like', "%{$search}%"));
             });
         }
 
@@ -239,7 +309,8 @@ class AdminDashboardController extends Controller
                         ->orWhere('academic_group', $group->name)
                         ->orWhereHas('studentProfile', fn ($profile) => $profile
                             ->where('academic_group_id', $group->id)
-                            ->orWhere('academic_group', $group->name));
+                            ->orWhere('academic_group', $group->name))
+                        ->orWhereHas('managedAcademicGroups', fn ($managedGroup) => $managedGroup->where('academic_groups.id', $group->id));
                 });
             } else {
                 $query->whereRaw('1 = 0');
@@ -251,7 +322,10 @@ class AdminDashboardController extends Controller
         }
 
         $perPage = (int) ($filters['per_page'] ?? 12);
-        $users = $query->with('studentProfile:user_id,academic_group,academic_group_id')->orderBy('name')->paginate($perPage)->withQueryString();
+        $users = $query->with([
+            'studentProfile:user_id,academic_group,academic_group_id',
+            'managedAcademicGroups:id,name,is_active',
+        ])->orderBy('name')->paginate($perPage)->withQueryString();
         $users->through(fn (User $user) => $this->serializeUser($user));
 
         return response()->json([
@@ -272,6 +346,13 @@ class AdminDashboardController extends Controller
             'email' => strtolower(trim((string) $request->input('email'))),
         ]);
 
+        $request->merge([
+            'name' => trim((string) $request->input('name')),
+            'academic_group' => is_string($request->input('academic_group'))
+                ? trim($request->input('academic_group'))
+                : null,
+        ]);
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
@@ -279,21 +360,38 @@ class AdminDashboardController extends Controller
             'roles' => ['required', 'array', 'min:1'],
             'roles.*' => ['required', 'string', 'distinct', Rule::in(self::ROLES)],
             'academic_group' => [
-                'required',
+                'nullable',
                 'string',
                 'max:255',
                 Rule::exists('academic_groups', 'name')->where(fn ($query) => $query->where('is_active', true)),
             ],
+            'managed_group_ids' => ['sometimes', 'array'],
+            'managed_group_ids.*' => ['required', 'integer', 'distinct', 'exists:academic_groups,id'],
             'is_active' => ['sometimes', 'boolean'],
         ]);
 
         $roles = array_values(array_unique($validated['roles']));
+        $this->assertCompatibleRoles($roles);
+        $this->assertUniqueNormalizedEmail($validated['email']);
+        $groupName = $validated['academic_group'] ?? null;
+        if ($this->rolesRequireAcademicGroup($roles) && !$groupName) {
+            throw ValidationException::withMessages(['academic_group' => ['برای نقش انتخاب‌شده باید گروه آموزشی صریحاً تعیین شود.']]);
+        }
+        $managedGroupIds = $validated['managed_group_ids'] ?? [];
+        if (in_array('industry_liaison', $roles, true)) {
+            if ($managedGroupIds === []) {
+                throw ValidationException::withMessages(['managed_group_ids' => ['برای مسئول ارتباط با صنعت دست‌کم یک گروه مجاز انتخاب کنید.']]);
+            }
+            $managedGroupIds = $this->validateManagedGroupIds($managedGroupIds);
+        } elseif ($managedGroupIds !== []) {
+            throw ValidationException::withMessages(['managed_group_ids' => ['فقط حساب مسئول ارتباط با صنعت می‌تواند گروه‌های تحت مدیریت داشته باشد.']]);
+        }
+
         $actor = $request->user();
-        $user = DB::transaction(function () use ($validated, $roles, $actor) {
-            $academicGroup = AcademicGroup::query()
-                ->where('name', $validated['academic_group'])
-                ->where('is_active', true)
-                ->firstOrFail();
+        $user = DB::transaction(function () use ($validated, $roles, $actor, $groupName, $managedGroupIds) {
+            $academicGroup = $groupName
+                ? AcademicGroup::query()->where('name', $groupName)->where('is_active', true)->firstOrFail()
+                : null;
 
             $user = User::create([
                 'name' => trim($validated['name']),
@@ -301,10 +399,14 @@ class AdminDashboardController extends Controller
                 'password' => $validated['password'],
                 'role' => $roles[0],
                 'roles' => $roles,
-                'academic_group' => $academicGroup->name,
-                'academic_group_id' => $academicGroup->id,
+                'academic_group' => $academicGroup?->name,
+                'academic_group_id' => $academicGroup?->id,
                 'is_active' => $validated['is_active'] ?? true,
             ]);
+
+            if ($managedGroupIds !== []) {
+                $user->managedAcademicGroups()->sync($managedGroupIds);
+            }
 
             if (in_array('student', $roles, true)) {
                 $user->studentProfile()->updateOrCreate([], [
@@ -320,7 +422,11 @@ class AdminDashboardController extends Controller
                 'user',
                 $user->id,
                 $user->name,
-                ['roles' => $roles],
+                [
+                    'roles' => $roles,
+                    'academic_group_id' => $academicGroup?->id,
+                    'managed_group_ids' => $managedGroupIds,
+                ],
             );
 
             return $user;
@@ -335,9 +441,17 @@ class AdminDashboardController extends Controller
 
     public function updateUser(Request $request, User $user)
     {
-        $request->merge([
-            'email' => strtolower(trim((string) $request->input('email'))),
-        ]);
+        if ($this->isProtectedAdmin($user)) {
+            throw ValidationException::withMessages([
+                'user' => ['حساب مدیر اصلیِ پیکربندی‌شده از ویرایش، تغییر نقش، تغییر گروه و تغییر گذرواژه محافظت شده است.'],
+            ]);
+        }
+
+        $normalized = ['email' => strtolower(trim((string) $request->input('email')))];
+        if ($request->exists('academic_group') && is_string($request->input('academic_group'))) {
+            $normalized['academic_group'] = trim($request->input('academic_group'));
+        }
+        $request->merge($normalized);
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -345,7 +459,8 @@ class AdminDashboardController extends Controller
             'roles' => ['required', 'array', 'min:1'],
             'roles.*' => ['required', 'string', 'distinct', Rule::in(self::ROLES)],
             'academic_group' => [
-                'required',
+                'sometimes',
+                'nullable',
                 'string',
                 'max:255',
                 Rule::exists('academic_groups', 'name')->where(function ($query) use ($user) {
@@ -357,11 +472,33 @@ class AdminDashboardController extends Controller
                     }
                 }),
             ],
+            'managed_group_ids' => ['sometimes', 'array'],
+            'managed_group_ids.*' => ['required', 'integer', 'distinct', 'exists:academic_groups,id'],
             'is_active' => ['required', 'boolean'],
             'password' => ['nullable', 'string', 'min:8', 'max:255'],
         ]);
 
         $roles = array_values(array_unique($validated['roles']));
+        $this->assertCompatibleRoles($roles);
+        $this->assertUniqueNormalizedEmail($validated['email'], (int) $user->id);
+        $groupName = array_key_exists('academic_group', $validated)
+            ? $validated['academic_group']
+            : $user->academicGroupName();
+        if ($this->rolesRequireAcademicGroup($roles) && !$groupName) {
+            throw ValidationException::withMessages(['academic_group' => ['برای نقش انتخاب‌شده باید گروه آموزشی صریحاً تعیین شود.']]);
+        }
+
+        $managedGroupIds = $validated['managed_group_ids'] ?? null;
+        if (in_array('industry_liaison', $roles, true)) {
+            $managedGroupIds ??= $user->managedAcademicGroups()->pluck('academic_groups.id')->map(fn ($id) => (int) $id)->all();
+            if ($managedGroupIds === []) {
+                throw ValidationException::withMessages(['managed_group_ids' => ['برای مسئول ارتباط با صنعت دست‌کم یک گروه مجاز انتخاب کنید.']]);
+            }
+            $managedGroupIds = $this->validateManagedGroupIds($managedGroupIds, $user);
+        } else {
+            $managedGroupIds = [];
+        }
+
         $wasActiveAdmin = $user->is_active && $user->hasRole('admin');
         $willRemainActiveAdmin = $validated['is_active'] && in_array('admin', $roles, true);
         if ($wasActiveAdmin && !$willRemainActiveAdmin && User::where('is_active', true)->get(['role', 'roles'])->filter(fn (User $candidate) => $candidate->hasRole('admin'))->count() <= 1) {
@@ -379,34 +516,35 @@ class AdminDashboardController extends Controller
             'email' => $user->email,
             'roles' => $user->roleNames(),
             'academic_group' => $user->academicGroupName(),
+            'managed_group_ids' => $user->managedAcademicGroups()->pluck('academic_groups.id')->map(fn ($id) => (int) $id)->all(),
             'is_active' => $user->is_active,
         ];
 
-        DB::transaction(function () use ($user, $validated, $roles, $actor, $oldState, $shouldRevokeTokens) {
-            $academicGroup = AcademicGroup::query()
-                ->where('name', $validated['academic_group'])
-                ->firstOrFail();
+        DB::transaction(function () use ($user, $validated, $roles, $actor, $oldState, $shouldRevokeTokens, $groupName, $managedGroupIds) {
+            $academicGroup = $groupName
+                ? AcademicGroup::query()->where('name', $groupName)->firstOrFail()
+                : null;
 
             $user->name = trim($validated['name']);
             $user->email = strtolower(trim($validated['email']));
-            $user->academic_group = $academicGroup->name;
-            $user->academic_group_id = $academicGroup->id;
+            $user->academic_group = $academicGroup?->name;
+            $user->academic_group_id = $academicGroup?->id;
             $user->is_active = $validated['is_active'];
             $user->assignRoles($roles);
 
             if (!empty($validated['password'])) {
                 $user->password = $validated['password'];
-                $user->save();
-            } else {
-                $user->save();
             }
+            $user->save();
 
-            if (in_array('student', $roles, true) || $user->studentProfile()->exists()) {
+            if (in_array('student', $roles, true)) {
                 $user->studentProfile()->updateOrCreate([], [
-                    'academic_group' => $academicGroup->name,
-                    'academic_group_id' => $academicGroup->id,
+                    'academic_group' => $academicGroup?->name,
+                    'academic_group_id' => $academicGroup?->id,
                 ]);
             }
+
+            $user->managedAcademicGroups()->sync($managedGroupIds);
 
             if ($shouldRevokeTokens) {
                 $user->tokens()->delete();
@@ -417,6 +555,7 @@ class AdminDashboardController extends Controller
                 'email' => $user->email,
                 'roles' => $roles,
                 'academic_group' => $user->academic_group,
+                'managed_group_ids' => $managedGroupIds,
                 'is_active' => $user->is_active,
             ];
             if ($oldState !== $newState) {
@@ -463,6 +602,9 @@ class AdminDashboardController extends Controller
                 'review_records' => $target->proposalReviews()->count(),
                 'uploaded_files' => $target->uploadedFiles()->count(),
                 'managed_groups' => $target->managedAcademicGroups()->count(),
+                'administrative_events' => Schema::hasTable('proposal_industry_events')
+                    ? DB::table('proposal_industry_events')->where('actor_id', $target->id)->count()
+                    : 0,
                 'actor_history' => ActivityLog::query()->where('actor_id', $target->id)->count(),
                 'target_history' => ActivityLog::query()
                     ->whereIn('target_type', ['user', User::class])
@@ -542,7 +684,8 @@ class AdminDashboardController extends Controller
                             ->orWhere('academic_group', $group->name)
                             ->orWhereHas('studentProfile', fn ($profile) => $profile
                                 ->where('academic_group_id', $group->id)
-                                ->orWhere('academic_group', $group->name));
+                                ->orWhere('academic_group', $group->name))
+                            ->orWhereHas('managedAcademicGroups', fn ($managedGroup) => $managedGroup->where('academic_groups.id', $group->id));
                     })
                     ->count();
 
@@ -560,9 +703,11 @@ class AdminDashboardController extends Controller
 
     public function createGroup(Request $request)
     {
+        $request->merge(['name' => trim((string) $request->input('name'))]);
         $validated = $request->validate([
             'name' => ['required', 'string', 'min:2', 'max:150', 'unique:academic_groups,name'],
         ]);
+        $this->assertUniqueNormalizedGroup($validated['name']);
 
         $group = DB::transaction(function () use ($validated, $request) {
             $group = AcademicGroup::create([
@@ -589,10 +734,12 @@ class AdminDashboardController extends Controller
 
     public function updateGroup(Request $request, AcademicGroup $group)
     {
+        $request->merge(['name' => trim((string) $request->input('name'))]);
         $validated = $request->validate([
             'name' => ['required', 'string', 'min:2', 'max:150', Rule::unique('academic_groups', 'name')->ignore($group->id)],
             'is_active' => ['required', 'boolean'],
         ]);
+        $this->assertUniqueNormalizedGroup($validated['name'], (int) $group->id);
 
         if (
             (int) $group->id === self::CANONICAL_ACADEMIC_GROUP_ID
@@ -733,6 +880,13 @@ class AdminDashboardController extends Controller
 
     private function serializeUser(User $user): array
     {
+        $user->loadMissing('managedAcademicGroups:id,name,is_active');
+        $managedGroups = $user->managedAcademicGroups->map(fn (AcademicGroup $group) => [
+            'id' => (int) $group->id,
+            'name' => $group->name,
+            'is_active' => (bool) $group->is_active,
+        ])->values();
+
         return [
             'id' => $user->id,
             'name' => $user->name,
@@ -741,6 +895,8 @@ class AdminDashboardController extends Controller
             'roles' => $user->roleNames(),
             'academic_group' => $user->academicGroupName(),
             'academic_group_id' => $user->academicGroupId(),
+            'managed_groups' => $managedGroups,
+            'managed_group_ids' => $managedGroups->pluck('id')->all(),
             'is_active' => (bool) $user->is_active,
             'is_protected' => $this->isProtectedAdmin($user),
             'created_at' => $user->created_at,

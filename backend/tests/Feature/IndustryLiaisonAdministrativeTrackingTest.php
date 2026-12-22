@@ -165,6 +165,27 @@ class IndustryLiaisonAdministrativeTrackingTest extends TestCase
         $this->getJson("/api/industry-liaison/proposals/{$proposal->id}/files")->assertNotFound();
     }
 
+    public function test_a_legacy_account_with_liaison_and_academic_roles_cannot_submit_academic_decisions(): void
+    {
+        $group = AcademicGroup::create(['name' => 'Mixed-role guard group', 'is_active' => true]);
+        $mixedRoleUser = $this->user('mixed-role.liaison@example.test', ['industry_liaison', 'department_head'], $group);
+        $student = $this->user('mixed-role.student@example.test', ['student'], $group);
+        $supervisor = $this->user('mixed-role.supervisor@example.test', ['supervisor'], $group);
+        $proposal = $this->createProposal($student, $supervisor, 'supervisor_approved', false);
+        Sanctum::actingAs($mixedRoleUser);
+
+        $this->postJson("/api/proposals/{$proposal->id}/department-review", [
+            'decision' => 'approved',
+            'comments' => 'This liaison role must never make an academic decision.',
+        ])->assertForbidden();
+        $this->assertDatabaseHas('proposals', ['id' => $proposal->id, 'status' => 'supervisor_approved']);
+        $this->assertDatabaseMissing('proposal_approvals', [
+            'proposal_id' => $proposal->id,
+            'reviewer_id' => $mixedRoleUser->id,
+            'stage' => 'department_head',
+        ]);
+    }
+
     public function test_another_liaison_cannot_read_or_write_unmanaged_or_unreferred_cases(): void
     {
         [$liaison, , $student, $supervisor] = $this->managedFixture('scope');

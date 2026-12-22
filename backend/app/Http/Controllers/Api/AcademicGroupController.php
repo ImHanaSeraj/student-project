@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AcademicGroup;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class AcademicGroupController extends Controller
 {
@@ -74,6 +75,10 @@ class AcademicGroupController extends Controller
             'name.max' => 'نام گروه نباید بیشتر از ۱۵۰ کاراکتر باشد.',
             'name.unique' => 'این گروه آموزشی قبلاً ثبت شده است.',
         ]);
+
+        if (AcademicGroup::query()->whereRaw('LOWER(name) = ?', [strtolower($validated['name'])])->exists()) {
+            throw ValidationException::withMessages(['name' => ['این گروه آموزشی قبلاً ثبت شده است.']]);
+        }
 
         $group = AcademicGroup::create([
             'name' => $validated['name'],
@@ -144,16 +149,33 @@ class AcademicGroupController extends Controller
                 'required',
                 'integer',
                 'distinct',
-                Rule::exists('academic_groups', 'id')
-                    ->where(function ($query) {
-                        $query->where('is_active', true);
-                    }),
+                Rule::exists('academic_groups', 'id'),
             ],
         ]);
 
-        $liaison->managedAcademicGroups()->sync(
-            $validated['group_ids']
-        );
+        $currentlyManagedIds = $liaison->managedAcademicGroups()
+            ->pluck('academic_groups.id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+        $requestedIds = array_values(array_unique(array_map('intval', $validated['group_ids'])));
+        $unauthorizedIds = array_diff($requestedIds, $currentlyManagedIds);
+
+        if ($unauthorizedIds !== []) {
+            throw ValidationException::withMessages([
+                'group_ids' => ['مسئول ارتباط با صنعت نمی‌تواند خودش دسترسی به گروه‌های جدید را اعطا کند؛ تخصیص گروه باید توسط مدیر سامانه انجام شود.'],
+            ]);
+        }
+
+        $inactiveAssignedIds = AcademicGroup::query()
+            ->whereIn('id', $currentlyManagedIds)
+            ->where('is_active', false)
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+        $liaison->managedAcademicGroups()->sync(array_values(array_unique([
+            ...$requestedIds,
+            ...$inactiveAssignedIds,
+        ])));
 
         $groups = $liaison->managedAcademicGroups()
             ->where('academic_groups.is_active', true)
