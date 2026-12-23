@@ -122,21 +122,22 @@
 .dh-main { flex: 1 1 auto; min-width: 0; margin-right: 242px; background: var(--dh-page); }
 .dh-topbar {
   position: relative;
+  z-index: 10;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 24px;
   height: 120px;
   padding: 17px 28px;
-  overflow: hidden;
+  overflow: visible;
   background: linear-gradient(270deg, #00553d 0%, #0b694e 19%, #d8eee4 39%, #fbfcfc 67%);
 }
 .dh-topbar::before {
   position: absolute;
-  top: -110px;
+  top: 0;
   right: 11%;
   width: 44%;
-  height: 230px;
+  height: 100%;
   content: '';
   border-radius: 0 0 0 100%;
   background: rgba(250,255,252,.5);

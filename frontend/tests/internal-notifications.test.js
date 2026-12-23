@@ -47,6 +47,10 @@ test('admin, department head, and industry liaison expose the shared inbox in th
     assert.match(source, headerPattern, `${path} renders themed notifications in the header`);
   }
   const styles = await readFile(new URL('../src/components/internal-notifications.css', import.meta.url), 'utf8');
+  const departmentHeadStyles = await readFile(new URL('../src/styles/department-head-dashboard.css', import.meta.url), 'utf8');
+  const departmentHeadHeader = departmentHeadStyles.match(/\.dh-topbar\s*\{[^}]*\}/)?.[0] || '';
+  assert.match(departmentHeadHeader, /overflow:\s*visible/);
+  assert.match(departmentHeadHeader, /z-index:\s*10/);
   assert.match(styles, /\.internal-notifications-dark \.internal-notifications-popover/);
   assert.match(styles, /@media\(max-width:520px\)/);
 });
