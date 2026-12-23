@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\AcademicGroup;
+use App\Models\ActivityLog;
 use App\Models\Proposal;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -86,6 +87,49 @@ class AdminUserManagementTest extends TestCase
             'academic_group_id' => $unassigned->id,
         ]);
         $this->assertDatabaseHas('academic_groups', ['id' => $main->id]);
+    }
+
+    public function test_account_update_audit_records_changed_field_names_without_private_values_and_logs_password_only_changes(): void
+    {
+        $group = AcademicGroup::query()->findOrFail(1);
+        $admin = $this->user('audit.admin@example.test', ['admin'], $group);
+        $staff = $this->user('private.staff@example.test', ['supervisor'], $group);
+        Sanctum::actingAs($admin);
+
+        $this->putJson('/api/admin/users/'.$staff->id, [
+            'name' => 'Updated Confidential Staff Name',
+            'email' => 'updated.private.staff@example.test',
+            'roles' => ['supervisor'],
+            'academic_group' => $group->name,
+            'is_active' => true,
+            'password' => 'Audit-Changed-Password-51!',
+        ])->assertOk();
+
+        $audit = ActivityLog::query()->where('action', 'user.updated')->firstOrFail();
+        $this->assertSame(['name', 'email', 'password'], $audit->metadata['fields']);
+        foreach ([
+            'private.staff@example.test',
+            'updated.private.staff@example.test',
+            'Management Test User',
+            'Updated Confidential Staff Name',
+            'Audit-Changed-Password-51!',
+        ] as $privateValue) {
+            $this->assertStringNotContainsString($privateValue, $audit->toJson());
+        }
+
+        $this->putJson('/api/admin/users/'.$staff->id, [
+            'name' => 'Updated Confidential Staff Name',
+            'email' => 'updated.private.staff@example.test',
+            'roles' => ['supervisor'],
+            'academic_group' => $group->name,
+            'is_active' => true,
+            'password' => 'Audit-Password-Only-62!',
+        ])->assertOk();
+
+        $passwordAudit = ActivityLog::query()->where('action', 'user.updated')->latest('id')->firstOrFail();
+        $this->assertSame(['password'], $passwordAudit->metadata['fields']);
+        $this->assertStringNotContainsString('Audit-Password-Only-62!', $passwordAudit->toJson());
+        $this->assertDatabaseCount('activity_logs', 2);
     }
 
     public function test_admin_can_preserve_the_shared_supervisor_and_department_head_account_and_group(): void

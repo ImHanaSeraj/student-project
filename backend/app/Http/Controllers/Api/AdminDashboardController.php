@@ -822,17 +822,27 @@ class AdminDashboardController extends Controller
                 'managed_group_ids' => $managedGroupIds,
                 'is_active' => $user->is_active,
             ];
-            if ($oldState !== $newState) {
+            $changedFields = [];
+            foreach ($newState as $field => $value) {
+                if ($oldState[$field] !== $value) {
+                    $changedFields[] = $field;
+                }
+            }
+            if (! empty($validated['password'])) {
+                $changedFields[] = 'password';
+            }
+
+            if ($changedFields !== []) {
                 $activity = ActivityLogger::record(
                     $actor,
                     'user.updated',
-                    "اطلاعات حساب {$user->name} به‌روزرسانی شد.",
+                    'اطلاعات حساب کاربری به‌روزرسانی شد.',
                     'user',
                     $user->id,
-                    $user->name,
-                    ['before' => $oldState, 'after' => $newState],
+                    'حساب کاربری',
+                    ['fields' => $changedFields],
                 );
-                $this->notifyOtherAdmins($actor, 'حساب کاربری ویرایش شد', "اطلاعات حساب {$user->name} به‌روزرسانی شد.", (int) $activity->id);
+                $this->notifyOtherAdmins($actor, 'حساب کاربری ویرایش شد', 'اطلاعات یک حساب کاربری به‌روزرسانی شد.', (int) $activity->id);
             }
         });
 
