@@ -30,7 +30,7 @@
 .admin-brand-logo { display: grid; flex: 0 0 88px; place-items: center; width: 88px; height: 88px; overflow: hidden; background: #fff; border: 2px solid rgba(255,255,255,.8); border-radius: 50%; box-shadow: 0 4px 20px rgba(0,0,0,.12); margin: 0; }.admin-brand-logo img { display: block; width: 100%; height: 100%; padding: 4px; object-fit: contain; }
 .admin-brand strong { color: #f5fff9; font-size: 13px; font-weight: 800; white-space: nowrap; }
 .admin-brand small { color: #c6e3d1; font-size: 10px; margin-top: 0; }
-.admin-navigation { display: flex; flex: 1 1 auto; flex-direction: column; gap: 15px; min-height: 0; margin-top: 32px; overflow-y: auto; overscroll-behavior: contain; }
+.admin-navigation { display: flex; flex: 0 0 auto; flex-direction: column; gap: clamp(5px, 1.5vh, 15px); margin-top: clamp(10px, 2vh, 32px); overflow: visible; }
 .admin-navigation button { border: 0; background: transparent; color: rgba(247,255,250,.88); display: flex; align-items: center; gap: 12px; width: 100%; min-height: 55px; padding: 0 15px; text-align: right; border-radius: 28px; font-size: 13px; font-weight: 650; transition: background .18s ease, color .18s ease, transform .18s ease; }
 .admin-navigation button > svg:first-child { flex: 0 0 22px; opacity: .9; }
 .admin-navigation button > span { flex: 1; min-width: 0; }
@@ -150,21 +150,51 @@
 .admin-activity-chart .admin-chart-users-point { fill: var(--admin-surface); stroke: #638fe5; stroke-width: 2; }
 .admin-dark .admin-sidebar { background: linear-gradient(180deg,#073e2f,#062f25); }
 .admin-dark .admin-sidebar::after { background-image: linear-gradient(180deg,rgba(7,62,47,0) 0%,rgba(6,47,37,.42) 100%),url('../assets/department-head-sidebar-leaves.jpg'); filter: saturate(.7) brightness(.8); }
-@media (max-height: 800px) and (min-width: 851px) {
+@media (max-height: 1040px) {
   .admin-sidebar { padding-top: 18px; padding-bottom: 10px; }
-  .admin-brand { min-height: 139px; gap: 7px; padding-bottom: 12px; }
-  .admin-brand-logo { flex-basis: 76px; width: 76px; height: 76px; }
-  .admin-navigation { gap: 10px; margin-top: 22px; }
-  .admin-navigation button { min-height: 49px; }
+  .admin-brand { min-height: 0; gap: 5px; padding-bottom: 10px; }
+  .admin-brand-logo { flex-basis: 68px; width: 68px; height: 68px; }
+  .admin-navigation { gap: 5px; margin-top: 12px; }
+  .admin-navigation button { min-height: 42px; padding-top: 4px; padding-bottom: 4px; font-size: 12px; line-height: 1.35; }
+  .admin-sidebar-bottom { gap: 5px; padding: 6px 0; }
+  .admin-sidebar-bottom button { min-height: 42px; padding-top: 5px; padding-bottom: 5px; font-size: 12px; line-height: 1.35; }
 }
-@media (max-height: 520px) {
-  .admin-sidebar { padding-top: 10px; padding-bottom: 8px; }
-  .admin-brand { min-height: 0; gap: 4px; padding-bottom: 8px; }
-  .admin-brand-logo { flex-basis: 60px; width: 60px; height: 60px; }
-  .admin-navigation { gap: 8px; margin-top: 12px; }
-  .admin-navigation button { min-height: 42px; }
-  .admin-sidebar-bottom { gap: 6px; padding: 5px 0; }
-  .admin-sidebar-bottom button { min-height: 40px; padding-top: 6px; padding-bottom: 6px; }
+@media (max-height: 760px) {
+  .admin-sidebar { padding-top: 10px; padding-bottom: 10px; }
+  .admin-brand { gap: 3px; padding-bottom: 6px; }
+  .admin-brand-logo { flex-basis: 52px; width: 52px; height: 52px; }
+  .admin-navigation { gap: 3px; margin-top: 7px; }
+  .admin-navigation button { min-height: 34px; padding-top: 3px; padding-bottom: 3px; }
+  .admin-sidebar-bottom { gap: 4px; padding: 4px 0; }
+  .admin-sidebar-bottom button { min-height: 34px; padding-top: 4px; padding-bottom: 4px; }
+}
+@media (max-height: 560px) {
+  .admin-sidebar { padding-top: 6px; padding-bottom: 6px; }
+  .admin-brand { gap: 2px; padding-bottom: 4px; }
+  .admin-brand-logo { flex-basis: 44px; width: 44px; height: 44px; }
+  .admin-navigation { gap: 2px; margin-top: 4px; }
+  .admin-navigation button { min-height: 31px; padding: 2px 9px; font-size: 12px; line-height: 1.2; }
+  .admin-sidebar-bottom { gap: 3px; padding: 3px 0; }
+  .admin-sidebar-bottom button { min-height: 31px; padding: 3px 8px; font-size: 12px; line-height: 1.2; }
+}
+@media (max-height: 500px) {
+  .admin-sidebar { padding-top: 5px; padding-bottom: 5px; }
+  .admin-brand { padding-bottom: 3px; }
+  .admin-brand-logo { flex-basis: 38px; width: 38px; height: 38px; }
+  .admin-navigation { gap: 2px; margin-top: 3px; }
+  .admin-navigation button { min-height: 29px; padding: 2px 8px; }
+  .admin-sidebar-bottom { gap: 3px; padding: 3px 0; }
+  .admin-sidebar-bottom button { min-height: 30px; padding: 3px 7px; }
+}
+@media (max-height: 460px) {
+  .admin-sidebar { padding-top: 4px; padding-bottom: 4px; }
+  .admin-brand { gap: 2px; padding-bottom: 2px; }
+  .admin-brand-logo { flex-basis: 36px; width: 36px; height: 36px; }
+  .admin-brand strong { font-size: 12px; line-height: 1.2; }
+  .admin-brand small { font-size: 9px; line-height: 1.2; }
+  .admin-navigation { gap: 1px; margin-top: 2px; }
+  .admin-sidebar-bottom { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; padding: 3px 0; }
+  .admin-sidebar-bottom button { min-height: 54px; flex-direction: column; gap: 2px; padding: 3px 2px; border-radius: 12px; font-size: 11px; line-height: 1.2; }
 }
 
 .admin-proposal-reset-panel { max-width: 940px; }

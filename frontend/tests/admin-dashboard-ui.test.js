@@ -38,28 +38,36 @@ test('admin dashboard has responsive styles and a dedicated dark palette for new
   assert.match(css, /@media \(max-width: 700px\)/);
 });
 
-test('admin sidebar keeps logout visible while only menu navigation scrolls at short heights', () => {
+test('admin sidebar has no inner scrolling and compacts without hiding logout', () => {
   const navigation = css.match(/\.admin-navigation\s*\{([^}]*)\}/)?.[1] ?? '';
-  const brand = css.match(/\.admin-brand\s*\{([^}]*)\}/)?.[1] ?? '';
   const footer = css.match(/\.admin-sidebar-bottom\s*\{([^}]*)\}/)?.[1] ?? '';
-  const compactHeight = css.match(/@media \(max-height: 520px\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? '';
+  const compact760 = css.match(/@media \(max-height: 760px\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? '';
+  const compact560 = css.match(/@media \(max-height: 560px\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? '';
+  const compact500 = css.match(/@media \(max-height: 500px\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? '';
+  const compact460 = css.match(/@media \(max-height: 460px\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? '';
 
-  assert.match(navigation, /flex:\s*1 1 auto/);
-  assert.match(navigation, /min-height:\s*0/);
-  assert.match(navigation, /overflow-y:\s*auto/);
-  assert.match(navigation, /overscroll-behavior:\s*contain/);
-  assert.match(brand, /flex:\s*0 0 auto/);
+  assert.match(navigation, /flex:\s*0 0 auto/);
+  assert.match(navigation, /overflow:\s*visible/);
+  assert.doesNotMatch(css, /\.admin-navigation\s*\{[^}]*overflow(?:-y)?:\s*(?:auto|scroll)/);
   assert.match(footer, /flex:\s*0 0 auto/);
   assert.match(footer, /margin-top:\s*auto/);
   assert.match(dashboard, /className="admin-sidebar-bottom"[\s\S]*?onClick=\{onLogout\}/);
   assert.match(dashboard, /className="admin-logout"/);
 
-  assert.ok(compactHeight, 'Short viewport heights should have a compact sidebar layout');
-  assert.match(compactHeight, /\.admin-navigation\s*\{[^}]*margin-top:\s*12px/);
-  assert.match(compactHeight, /\.admin-sidebar-bottom\s*\{[^}]*gap:\s*6px/);
-  assert.match(compactHeight, /\.admin-sidebar-bottom button\s*\{[^}]*min-height:\s*40px/);
+  assert.ok(compact760, 'Mid-height screens should reduce menu dimensions and spacing');
+  assert.match(compact760, /\.admin-navigation button\s*\{[^}]*min-height:\s*34px/);
+  assert.match(compact760, /\.admin-sidebar-bottom button\s*\{[^}]*min-height:\s*34px/);
+  assert.ok(compact560, 'Short screens should use a denser, still readable vertical layout');
+  assert.match(compact560, /\.admin-navigation button\s*\{[^}]*min-height:\s*31px[^}]*font-size:\s*12px/);
+  assert.ok(compact500, 'Very short screens should further tighten vertical spacing');
+  assert.match(compact500, /\.admin-navigation button\s*\{[^}]*min-height:\s*29px/);
+  assert.ok(compact460, 'Very short screens should compress spacing while preserving the vertical menu');
+  assert.match(compact460, /\.admin-navigation\s*\{[^}]*gap:\s*1px/);
+  assert.doesNotMatch(compact460, /\.admin-navigation\s*\{[^}]*display:\s*grid/);
+  assert.match(compact460, /\.admin-sidebar-bottom\s*\{[^}]*grid-template-columns:\s*repeat\(3/);
+  assert.match(compact460, /\.admin-sidebar-bottom button\s*\{[^}]*min-height:\s*54px/);
+
   assert.match(css, /@media \(max-width: 850px\)[^{]*\{[^}]*\.admin-sidebar\s*\{[^}]*width:\s*min\(310px,88vw\)/);
   assert.match(css, /\.admin-sidebar\s*\{[^}]*background:/);
   assert.match(css, /\.admin-dark \.admin-sidebar\s*\{[^}]*background:/);
-  assert.doesNotMatch(css, /\.admin-dark \.admin-navigation\s*\{[^}]*overflow-y:\s*hidden/);
 });
