@@ -338,6 +338,7 @@ class StudentProposalFileController extends Controller
     {
         if (! in_array($mimeType, [
             'application/x-ole-storage',
+            'application/x-cfb',
             'application/CDFV2',
             'application/vnd.ms-office',
             'application/msword',
@@ -363,10 +364,9 @@ class StudentProposalFileController extends Controller
         }
 
         $directory = substr($contents, $sectorOffset, 512);
-        $wordDocumentName = iconv('UTF-8', 'UTF-16LE', "WordDocument\0");
-        if (! is_string($wordDocumentName)) {
-            return false;
-        }
+        // CFB directory names are UTF-16LE. Keep this fixed ASCII stream name
+        // inline rather than depending on the optional iconv extension.
+        $wordDocumentName = "W\0o\0r\0d\0D\0o\0c\0u\0m\0e\0n\0t\0\0\0";
 
         for ($offset = 0; $offset + 128 <= strlen($directory); $offset += 128) {
             $nameLength = unpack('v', substr($directory, $offset + 64, 2))[1] ?? 0;

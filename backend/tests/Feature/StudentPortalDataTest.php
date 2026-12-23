@@ -282,7 +282,7 @@ class StudentPortalDataTest extends TestCase
         foreach (['doc', 'docx', 'odt', 'rtf', 'jpg', 'png'] as $extension) {
             $upload = $this->fixtureUpload($extension);
             $this->postJson('/api/proposals/'.$proposal->id.'/files', ['file' => $upload])
-                ->assertCreated();
+                ->assertCreated('Valid '.$extension.' attachment should be accepted.');
 
             $spoofed = UploadedFile::fake()->createWithContent(
                 'spoofed.'.$extension,
