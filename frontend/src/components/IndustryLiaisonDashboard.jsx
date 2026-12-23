@@ -7,7 +7,7 @@ import SuccessMark from './SuccessMark.jsx';
 import InternalNotifications from './InternalNotifications.jsx';
 import PersianDatePicker from './PersianDatePicker.jsx';
 import { academicGroupName } from '../lib/academicGroupName.js';
-import { filterListByText, sortList } from '../lib/dataListControls.js';
+import { filterProposalRecords, filterStaffRecords, getAdministrativeStatus, sortList } from '../lib/dataListControls.js';
 import { formatPersianDateTime, localDateTimeToIso } from '../lib/persianDate.js';
 import { Activity, Sun, Moon, ArrowLeft, Leaf,
   LayoutDashboard,
@@ -703,11 +703,11 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
   // =====================================================
 
   const filteredStaff = useMemo(() => {
-    const searched = filterListByText(staff, search, (member) => [member.name, member.email]);
-    const filtered = searched.filter((member) => {
-      const rolesMatch = roleFilter === 'all' || getMemberRoles(member).includes(roleFilter);
-      const statusMatch = staffStatusFilter === 'all' || Boolean(member.is_active) === (staffStatusFilter === 'active');
-      return rolesMatch && statusMatch;
+    const filtered = filterStaffRecords(staff, {
+      query: search,
+      role: roleFilter,
+      status: staffStatusFilter,
+      getRoles: getMemberRoles,
     });
     return sortList(filtered, {
       direction: staffSort.direction,
@@ -716,18 +716,17 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
   }, [staff, search, roleFilter, staffStatusFilter, staffSort]);
 
   const trackingProposals = useMemo(() => {
-    const searched = filterListByText(proposals, trackingSearch, (proposal) => [proposal.title, proposal.student?.name, proposal.tracking_code]);
-    const filtered = searched.filter((proposal) => {
-      if (trackingStatusFilter === 'all') return true;
-      const status = [...(proposal.industry_events || [])].reverse().find((event) => event.administrative_status)?.administrative_status || 'referred';
-      return status === trackingStatusFilter;
+    const filtered = filterProposalRecords(proposals, {
+      query: trackingSearch,
+      status: trackingStatusFilter === 'all' ? '' : trackingStatusFilter,
+      getStatus: getAdministrativeStatus,
     });
     return sortList(filtered, {
       direction: trackingSort.direction,
       getValue: (proposal) => {
         if (trackingSort.by === 'title') return proposal.title;
         if (trackingSort.by === 'student') return proposal.student?.name;
-        if (trackingSort.by === 'status') return [...(proposal.industry_events || [])].reverse().find((event) => event.administrative_status)?.administrative_status || 'referred';
+        if (trackingSort.by === 'status') return getAdministrativeStatus(proposal);
         return proposal.approved_at;
       },
     });

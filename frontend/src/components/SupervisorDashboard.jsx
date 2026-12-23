@@ -38,7 +38,7 @@ import SkeletonCards from './SkeletonCards.jsx';
 import SuccessMark from './SuccessMark.jsx';
 import supervisorSkillCard from '../assets/supervisor-reference-skill-card.jpg';
 import '../styles/supervisor-dashboard-reference.css';
-import { filterListByText, sortList } from '../lib/dataListControls.js';
+import { filterProposalRecords, sortList } from '../lib/dataListControls.js';
 
 const EMPTY_STATS = {
   total: 0,
@@ -172,8 +172,7 @@ export default function SupervisorDashboard({
   const avatarText = userName.trim().charAt(0) || 'ا';
   const latestProposals = sortList(activity, { direction: 'desc', getValue: (item) => item.updated_at }).slice(0, 3);
   const visibleProposals = useMemo(() => {
-    const searched = filterListByText(proposals, proposalSearch, (proposal) => [proposal.title, proposal.student?.name, proposal.tracking_code]);
-    const filtered = proposalStatus ? searched.filter((proposal) => proposal.status === proposalStatus) : searched;
+    const filtered = filterProposalRecords(proposals, { query: proposalSearch, status: proposalStatus });
     return sortList(filtered, {
       direction: proposalSort.direction,
       getValue: (proposal) => proposalSort.by === 'title' ? proposal.title : proposalSort.by === 'student' ? proposal.student?.name : proposalSort.by === 'status' ? statusLabels[proposal.status] || proposal.status : proposal.submitted_at,

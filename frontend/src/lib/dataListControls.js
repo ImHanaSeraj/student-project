@@ -26,6 +26,32 @@ export function filterListByText(records, query, getSearchValues) {
     .some((value) => normalizeSearchText(value).includes(normalizedQuery)));
 }
 
+export function filterProposalRecords(records, { query = '', status = '', getStatus = (proposal) => proposal.status } = {}) {
+  const searched = filterListByText(records, query, (proposal) => [
+    proposal.title,
+    proposal.tracking_code,
+    proposal.student?.name,
+  ]);
+
+  return status ? searched.filter((proposal) => getStatus(proposal) === status) : searched;
+}
+
+export function getAdministrativeStatus(proposal) {
+  return [...(proposal?.industry_events || [])]
+    .reverse()
+    .find((event) => event.administrative_status)?.administrative_status || 'referred';
+}
+
+export function filterStaffRecords(records, { query = '', role = 'all', status = 'all', getRoles = () => [] } = {}) {
+  const searched = filterListByText(records, query, (member) => [member.name, member.email]);
+
+  return searched.filter((member) => {
+    const rolesMatch = role === 'all' || getRoles(member).includes(role);
+    const statusMatch = status === 'all' || Boolean(member.is_active) === (status === 'active');
+    return rolesMatch && statusMatch;
+  });
+}
+
 export function sortList(records, { direction = 'asc', getValue }) {
   const directionFactor = direction === 'desc' ? -1 : 1;
 

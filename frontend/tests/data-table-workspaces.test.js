@@ -10,13 +10,15 @@ test('role workspaces expose search, status filtering, stable sorting and result
   const liaison = await read('../src/components/IndustryLiaisonDashboard.jsx');
 
   for (const component of [supervisor, head]) {
-    assert.match(component, /filterListByText\(proposals, proposalSearch/);
+    assert.match(component, /filterProposalRecords\(proposals, \{ query: proposalSearch/);
     assert.match(component, /aria-label="فیلتر وضعیت پروپوزال‌های/);
     assert.match(component, /aria-live="polite"/);
     assert.match(component, /direction: proposalSort\.direction/);
   }
   assert.match(supervisor, /latestProposals = sortList\(activity.*slice\(0, 3\)/s);
-  assert.match(liaison, /filterListByText\(staff, search/);
+  assert.match(liaison, /filterStaffRecords\(staff, \{/);
+  assert.match(liaison, /filterProposalRecords\(proposals, \{\s*query: trackingSearch/s);
+  assert.match(liaison, /getAdministrativeStatus/);
   assert.match(liaison, /staffStatusFilter/);
   assert.match(liaison, /مرتب‌سازی جدول پیگیری بر اساس/);
   assert.match(liaison, /sortList\(proposals.*slice\(0, 5\)/s);

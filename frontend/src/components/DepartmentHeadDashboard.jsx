@@ -36,7 +36,7 @@ import {
 import departmentHeadBanner from '../assets/department-head-banner.jpg';
 import departmentHeadCrest from '../assets/department-head-crest.jpg';
 import '../styles/department-head-dashboard.css';
-import { filterListByText, sortList } from '../lib/dataListControls.js';
+import { filterProposalRecords, sortList } from '../lib/dataListControls.js';
 
 const EMPTY_STATS = { total: 0, pending: 0, approved: 0, rejected: 0 };
 
@@ -111,8 +111,7 @@ export default function DepartmentHeadDashboard({
   });
 
   const visibleProposals = useMemo(() => {
-    const searched = filterListByText(proposals, proposalSearch, (proposal) => [proposal.title, proposal.student?.name, proposal.tracking_code]);
-    const filtered = proposalStatus ? searched.filter((proposal) => proposal.status === proposalStatus) : searched;
+    const filtered = filterProposalRecords(proposals, { query: proposalSearch, status: proposalStatus });
     return sortList(filtered, {
       direction: proposalSort.direction,
       getValue: (proposal) => proposalSort.by === 'title' ? proposal.title : proposalSort.by === 'student' ? proposal.student?.name : proposalSort.by === 'status' ? statusLabels[proposal.status] || proposal.status : proposal.submitted_at,

@@ -35,7 +35,7 @@ import {
 import '../styles/my-proposals.css';
 import '../styles/student-proposal-files.css';
 import SkeletonCards from './SkeletonCards.jsx';
-import { filterListByText, sortList } from '../lib/dataListControls.js';
+import { filterProposalRecords, sortList } from '../lib/dataListControls.js';
 
 const statusLabels = {
   draft: 'پیش‌نویس',
@@ -79,8 +79,7 @@ export default function MyProposals({ onCreateNew, onEditProposal }) {
   const [statusFilter, setStatusFilter] = useState('');
 
   const visibleProposals = useMemo(() => {
-    const searched = filterListByText(proposals, searchQuery, (proposal) => [proposal.title, proposal.tracking_code]);
-    const filtered = statusFilter ? searched.filter((proposal) => proposal.status === statusFilter) : searched;
+    const filtered = filterProposalRecords(proposals, { query: searchQuery, status: statusFilter });
 
     return sortList(filtered, {
       direction: 'desc',
