@@ -108,11 +108,12 @@ class TestStudentAnonymizationTest extends TestCase
 
         $migration = require database_path('migrations/2026_12_25_000000_anonymize_test_student_account.php');
         $migration->up();
+        $migration->up(); // A rerun must leave the anonymized tombstone and its history unchanged.
 
         $anonymized = User::query()->findOrFail($target->id);
         $this->assertTrue($anonymized->is_anonymized);
         $this->assertFalse($anonymized->is_active);
-        $this->assertSame('حساب ناشناس‌شده', $anonymized->name);
+        $this->assertSame('Anonymized Test Account', $anonymized->name);
         $this->assertNotSame('student@test.com', $anonymized->email);
         $this->assertStringEndsWith('@invalid.invalid', $anonymized->email);
         $this->assertSame(['student'], $anonymized->roleNames());
@@ -129,7 +130,7 @@ class TestStudentAnonymizationTest extends TestCase
         $this->assertDatabaseHas('proposals', ['id' => $proposal->id, 'student_id' => $target->id]);
         $this->assertDatabaseHas('proposal_approvals', ['id' => $approval->id, 'proposal_id' => $proposal->id]);
         $this->assertDatabaseHas('proposal_files', ['id' => $file->id, 'file_path' => 'proposals/opaque-proof.pdf']);
-        $this->assertDatabaseHas('proposal_industry_events', ['id' => $event->id, 'proposal_id' => $proposal->id, 'actor_name' => 'حساب ناشناس‌شده']);
+        $this->assertDatabaseHas('proposal_industry_events', ['id' => $event->id, 'proposal_id' => $proposal->id, 'actor_name' => 'Anonymized Test Account']);
         $this->assertDatabaseHas('internal_notifications', ['id' => $notificationId, 'recipient_id' => $target->id, 'proposal_id' => $proposal->id]);
         $this->assertDatabaseHas('activity_logs', ['id' => $activityId, 'actor_id' => $target->id, 'action' => 'user.login']);
         $this->assertDatabaseMissing('personal_access_tokens', ['tokenable_id' => $target->id, 'name' => 'active-test-token']);
@@ -139,16 +140,23 @@ class TestStudentAnonymizationTest extends TestCase
             'email_hash' => hash('sha256', 'student@test.com'),
         ]);
 
-        $this->assertDatabaseMissing('activity_logs', ['id' => $activityId, 'target_label' => 'Test Student']);
+        $this->assertDatabaseHas('activity_logs', ['id' => $activityId, 'target_label' => 'Anonymized Test Account']);
+        $this->assertStringContainsString('Anonymized Test Account', (string) $approval->fresh()->comments);
         $this->assertStringNotContainsString('student@test.com', (string) $approval->fresh()->comments);
         $this->assertStringNotContainsString('Test Student', (string) $approval->fresh()->comments);
+        $this->assertSame('Anonymized Test Account-proof.pdf', $file->fresh()->original_name);
         $this->assertStringNotContainsString('student@test.com', (string) $file->fresh()->original_name);
         $savedActivity = DB::table('activity_logs')->where('id', $activityId)->first();
         $this->assertSame('user.login', $savedActivity->action);
+        $this->assertStringContainsString('Anonymized Test Account', (string) $savedActivity->description);
         $this->assertStringNotContainsString('student@test.com', (string) $savedActivity->description);
         $this->assertStringNotContainsString('student@test.com', (string) $savedActivity->metadata);
+        $this->assertStringContainsString('Anonymized Test Account', (string) $event->fresh()->title);
+        $this->assertStringNotContainsString('Test Student', (string) $event->fresh()->title);
         $this->assertStringNotContainsString('student@test.com', (string) $event->fresh()->description);
-        $this->assertStringNotContainsString('student@test.com', (string) DB::table('internal_notifications')->where('id', $notificationId)->value('message'));
+        $savedNotification = (string) DB::table('internal_notifications')->where('id', $notificationId)->value('message');
+        $this->assertStringContainsString('Anonymized Test Account', $savedNotification);
+        $this->assertStringNotContainsString('student@test.com', $savedNotification);
 
         $this->postJson('/api/login', ['email' => 'student@test.com', 'password' => 'the-test-password'])
             ->assertUnprocessable()

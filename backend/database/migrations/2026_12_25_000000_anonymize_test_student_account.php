@@ -10,6 +10,7 @@ use Illuminate\Support\Str;
 return new class extends Migration
 {
     private const TARGET_EMAIL = 'student@test.com';
+    private const ANONYMIZED_LABEL = 'Anonymized Test Account';
 
     public function up(): void
     {
@@ -63,7 +64,7 @@ return new class extends Migration
             }
 
             DB::table('users')->where('id', $account->id)->update([
-                'name' => 'حساب ناشناس‌شده',
+                'name' => self::ANONYMIZED_LABEL,
                 'email' => $replacementEmail,
                 'password' => Hash::make(Str::random(64)),
                 'role' => 'student',
@@ -127,7 +128,7 @@ return new class extends Migration
             DB::table('activity_logs')->where('id', $log->id)->update([
                 'description' => $this->redactText((string) $log->description, $sensitiveValues),
                 'target_label' => $isUserTarget
-                    ? 'حساب ناشناس‌شده'
+                    ? self::ANONYMIZED_LABEL
                     : $this->redactNullableText($log->target_label, $sensitiveValues),
                 'metadata' => $this->redactJson($log->metadata, $sensitiveValues),
             ]);
@@ -162,7 +163,7 @@ return new class extends Migration
             ]);
             foreach ($events as $event) {
                 DB::table('proposal_industry_events')->where('id', $event->id)->update([
-                    'actor_name' => 'حساب ناشناس‌شده',
+                    'actor_name' => self::ANONYMIZED_LABEL,
                     'title' => $this->redactNullableText($event->title, $sensitiveValues),
                     'description' => $this->redactNullableText($event->description, $sensitiveValues),
                     'related_party' => $this->redactNullableText($event->related_party, $sensitiveValues),
@@ -211,7 +212,7 @@ return new class extends Migration
 
     private function redactText(string $value, array $sensitiveValues): string
     {
-        return $sensitiveValues === [] ? $value : str_ireplace($sensitiveValues, 'حساب ناشناس‌شده', $value);
+        return $sensitiveValues === [] ? $value : str_ireplace($sensitiveValues, self::ANONYMIZED_LABEL, $value);
     }
 
     public function down(): void
