@@ -29,17 +29,18 @@ test('public proposal tracking uses the entered code and returns only API data',
     assert.equal(url, '/api/proposals/track/SP-AB12CD34EF56');
     assert.equal(options.method, 'GET');
     assert.equal(options.cache, 'no-store');
-    assert.equal(options.headers.Authorization, 'Bearer optional-session');
+    assert.equal(options.headers.Authorization, undefined);
     return Response.json({ success: true, tracking: tracked });
   };
 
-  assert.deepEqual(await api.getProposalTracking('  SP-AB12CD34EF56  '), {
+  assert.deepEqual(await api.getProposalTracking('  sp-ab12cd34ef56  '), {
     success: true,
     tracking: tracked,
   });
 });
 
-test('proposal tracking refuses an empty code without making a request', async () => {
+test('proposal tracking refuses malformed and empty codes without making a request', async () => {
   globalThis.fetch = async () => { throw new Error('fetch should not be called'); };
   await assert.rejects(api.getProposalTracking('  '), /کد رهگیری/);
+  await assert.rejects(api.getProposalTracking('SP-not-a-valid-code'), /کد رهگیری/);
 });

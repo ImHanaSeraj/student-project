@@ -1,20 +1,17 @@
 import React, { useState } from 'react';
-import { Check, LoaderCircle, AlertCircle } from 'lucide-react';
-import { STEPS } from '../data/content.js';
+import { AlertCircle, Check, LoaderCircle, X } from 'lucide-react';
 import { getProposalTracking } from '../services/api.js';
 
-const stageIndex = (tracking) => {
-  switch (tracking.status) {
-    case 'draft': return 0;
-    case 'submitted':
-    case 'supervisor_review': return 1;
-    case 'revision_requested': return tracking.revision_stage === 'department_head' ? 2 : 1;
-    case 'supervisor_approved':
-    case 'department_review': return 2;
-    case 'approved':
-    case 'rejected': return 3;
-    default: return 0;
-  }
+const formatDate = (value) => {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toLocaleString('fa-IR');
+};
+
+const stateIcon = (state, index) => {
+  if (state === 'done') return <Check size={14} />;
+  if (state === 'rejected') return <X size={14} />;
+  return index + 1;
 };
 
 export default function TrackForm() {
@@ -40,32 +37,53 @@ export default function TrackForm() {
     }
   };
 
-  const activeStep = result ? stageIndex(result) : -1;
-
   return (
     <form className="form" onSubmit={submit}>
       <label>
         کد رهگیری پروپوزال
-        <input value={code} onChange={(event) => setCode(event.target.value)} inputMode="text" dir="ltr" placeholder="کد درج‌شده پس از ثبت" required />
+        <input
+          value={code}
+          onChange={(event) => setCode(event.target.value.toUpperCase())}
+          inputMode="text"
+          dir="ltr"
+          autoComplete="off"
+          maxLength={15}
+          pattern="SP-[A-Z0-9]{12}"
+          title="کد رهگیری با SP- و ۱۲ حرف یا رقم وارد شود"
+          placeholder="SP-XXXXXXXXXXXX"
+          required
+        />
       </label>
       <button className="btn btn-primary btn-block" type="submit" disabled={loading}>
         {loading ? <><LoaderCircle size={17} className="proposal-loading-icon" /> در حال پیگیری...</> : 'پیگیری'}
       </button>
       {error && <p className="notice" role="alert"><AlertCircle size={17} /> {error}</p>}
       {result && (
-        <div className="track-result" aria-live="polite">
-          <p className="notice">وضعیت <b dir="ltr">{result.tracking_code}</b>: <strong>{result.status_label}</strong></p>
-          <p>{result.title}</p>
-          <ul>
-            {STEPS.map((step, index) => (
-              <li key={step.title} className={index < activeStep ? 'done' : index === activeStep ? 'current' : ''}>
-                <span>{index < activeStep ? <Check size={14} /> : index + 1}</span>
-                {result.status === 'rejected' && index === 3 ? 'نتیجه نهایی (رد)' : step.title}
+        <section className="track-result" aria-live="polite" aria-label="نتیجهٔ پیگیری پروپوزال">
+          <p className="notice">
+            وضعیت <b dir="ltr">{result.tracking_code}</b>: <strong>{result.status_label}</strong>
+          </p>
+          <h3>مراحل گردش‌کار</h3>
+          <ol className="track-workflow">
+            {result.workflow.map((step, index) => (
+              <li key={step.stage} className={step.state}>
+                <span aria-hidden="true">{stateIcon(step.state, index)}</span>
+                <span>{step.label}</span>
               </li>
             ))}
-          </ul>
-          {result.submitted_at && <small>تاریخ ثبت: {new Date(result.submitted_at).toLocaleDateString('fa-IR')}</small>}
-        </div>
+          </ol>
+          <h3>تاریخچهٔ ثبت‌شده</h3>
+          {result.history.length ? (
+            <ol className="track-history">
+              {result.history.map((event, index) => (
+                <li key={`${event.type}-${event.stage}-${event.occurred_at}-${index}`}>
+                  <strong>{event.label}</strong>
+                  {formatDate(event.occurred_at) && <time dateTime={event.occurred_at}>{formatDate(event.occurred_at)}</time>}
+                </li>
+              ))}
+            </ol>
+          ) : <p className="track-history-empty">هنوز رویداد تاریخی دیگری ثبت نشده است.</p>}
+        </section>
       )}
     </form>
   );

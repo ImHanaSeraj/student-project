@@ -4,6 +4,9 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\AcademicGroup;
 use App\Models\Proposal;
+use App\Models\ProposalApproval;
+use App\Models\ProposalIndustryEvent;
+use App\Models\ActivityLog;
 use App\Models\User;
 use App\Models\StudentProfile;
 use App\Support\ActivityLogger;
@@ -301,35 +304,272 @@ class ProposalController extends Controller
      */
     public function track(string $trackingCode)
     {
-        $proposal = Proposal::query()
-            ->where('tracking_code', strtoupper(trim($trackingCode)))
-            ->firstOrFail();
+        $code = strtoupper(trim($trackingCode));
+        if (!preg_match('/\ASP-[A-Z0-9]{12}\z/', $code)) {
+            return $this->trackingNotFound();
+        }
 
-        $labels = [
-            'draft' => 'پیش‌نویس',
-            'submitted' => 'ثبت شده',
-            'supervisor_review' => 'در انتظار بررسی استاد راهنما',
-            'revision_requested' => 'نیازمند اصلاح',
-            'supervisor_approved' => 'تأیید استاد راهنما',
-            'department_review' => 'در انتظار بررسی مدیر گروه',
-            'approved' => 'تأیید نهایی',
-            'rejected' => 'رد نهایی',
+        $proposal = Proposal::query()->where('tracking_code', $code)->first();
+        if (!$proposal) {
+            return $this->trackingNotFound();
+        }
+
+        // Public output is an explicit allowlist. Never serialize the proposal,
+        // student, reviewer, file, activity description, or admin-event model.
+        $approvals = ProposalApproval::query()
+            ->where('proposal_id', $proposal->id)
+            ->orderByRaw('CASE WHEN reviewed_at IS NULL THEN 1 ELSE 0 END')
+            ->orderBy('reviewed_at')
+            ->orderBy('id')
+            ->whereNotNull('reviewed_at')
+            ->where('decision', '!=', 'pending')
+            ->get(['id', 'stage', 'decision', 'reviewed_at']);
+        $industryEvents = ProposalIndustryEvent::query()
+            ->where('proposal_id', $proposal->id)
+            ->orderBy('occurred_at')
+            ->orderBy('id')
+            ->get(['id', 'event_type', 'occurred_at', 'administrative_status']);
+        $submissionLogs = ActivityLog::query()
+            ->whereIn('target_type', ['proposal', Proposal::class])
+            ->where('target_id', $proposal->id)
+            ->whereIn('action', ['proposal.submitted', 'proposal.resubmitted'])
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get(['id', 'action', 'created_at']);
+
+        $history = collect();
+        foreach ($submissionLogs as $log) {
+            $history->push([
+                'type' => $log->action === 'proposal.resubmitted' ? 'resubmission' : 'submission',
+                'stage' => 'registration',
+                'label' => $log->action === 'proposal.resubmitted' ? 'نسخهٔ اصلاح‌شده دوباره ارسال شد' : 'پروپوزال ثبت و ارسال شد',
+                'occurred_at' => $log->created_at?->toISOString(),
+                '_order' => (int) $log->id,
+            ]);
+        }
+        if ($submissionLogs->isEmpty() && $proposal->status !== 'draft' && $proposal->submitted_at) {
+            $history->push([
+                'type' => 'submission',
+                'stage' => 'registration',
+                'label' => 'پروپوزال ثبت و ارسال شد',
+                'occurred_at' => $proposal->submitted_at->toISOString(),
+                '_order' => 0,
+            ]);
+        }
+
+        $reviewLabels = [
+            'supervisor' => 'استاد راهنما',
+            'department_head' => 'مدیر گروه',
         ];
+        $decisionLabels = [
+            'approved' => 'تأیید شد',
+            'revision_requested' => 'درخواست اصلاح شد',
+            'rejected' => 'رد نهایی شد',
+            'pending' => 'در انتظار بررسی',
+        ];
+        foreach ($approvals as $approval) {
+            if (!isset($reviewLabels[$approval->stage], $decisionLabels[$approval->decision])) continue;
+            $history->push([
+                'type' => 'review',
+                'stage' => $approval->stage,
+                'label' => $reviewLabels[$approval->stage].' — '.$decisionLabels[$approval->decision],
+                'occurred_at' => $approval->reviewed_at?->toISOString(),
+                '_order' => 100000 + (int) $approval->id,
+            ]);
+        }
+
+        $administrativeStatusLabels = [
+            'referred' => 'در انتظار پیگیری مسئول ارتباط با صنعت',
+            'in_progress' => 'پیگیری اداری در جریان است',
+            'awaiting_response' => 'در انتظار پاسخ پیگیری اداری',
+            'completed' => 'پیگیری اداری تکمیل شد',
+            'closed' => 'پیگیری اداری بسته شد',
+        ];
+        foreach ($industryEvents as $event) {
+            $label = match ($event->event_type) {
+                'referral' => 'پروپوزال برای پیگیری اداری ارجاع شد',
+                'status' => $administrativeStatusLabels[$event->administrative_status] ?? null,
+                'follow_up' => 'اقدام پیگیری اداری ثبت شد',
+                'final_result' => 'نتیجهٔ پیگیری اداری ثبت شد',
+                default => null,
+            };
+            if (!$label) continue;
+            $history->push([
+                'type' => 'administrative',
+                'stage' => 'industry_liaison',
+                'label' => $label,
+                'occurred_at' => $event->occurred_at?->toISOString(),
+                '_order' => 200000 + (int) $event->id,
+            ]);
+        }
+
+        $history = $history
+            ->sort(function (array $left, array $right): int {
+                $byDate = strcmp((string) ($left['occurred_at'] ?? ''), (string) ($right['occurred_at'] ?? ''));
+                return $byDate !== 0 ? $byDate : ($left['_order'] <=> $right['_order']);
+            })
+            ->values()
+            ->map(function (array $event): array {
+                unset($event['_order']);
+                return $event;
+            });
+
+        $statusLabel = $this->publicTrackingStatusLabel($proposal, $industryEvents);
+        $workflow = $this->publicTrackingWorkflow($proposal, $approvals, $industryEvents);
+        $current = collect($workflow)->firstWhere('state', 'current');
+        $rejected = $proposal->status === 'rejected';
+        $administrativeComplete = $proposal->status === 'approved'
+            && $industryEvents->contains(fn (ProposalIndustryEvent $event) =>
+                $event->event_type === 'final_result'
+                || in_array($event->administrative_status, ['completed', 'closed'], true)
+            );
 
         return response()->json([
             'success' => true,
             'tracking' => [
                 'tracking_code' => $proposal->tracking_code,
-                'title' => $proposal->title,
-                'status' => $proposal->status,
-                'status_label' => $labels[$proposal->status] ?? 'در حال بررسی',
-                'submitted_at' => $proposal->submitted_at,
-                'updated_at' => $proposal->updated_at,
-                'academic_semester' => $proposal->academic_semester,
-                'revision_stage' => $proposal->revision_stage,
-                'academic_year' => $proposal->academic_year,
+                'status' => $this->publicTrackingStatusCode($proposal),
+                'status_label' => $statusLabel,
+                'current_stage' => $current['stage'] ?? ($rejected ? 'final_decision' : null),
+                'current_stage_label' => $current['label'] ?? ($rejected ? 'رد نهایی — گردش‌کار متوقف شد' : $statusLabel),
+                'is_final' => $rejected || $administrativeComplete,
+                'workflow' => $workflow,
+                'history' => $history,
             ],
         ]);
+    }
+
+    private function trackingNotFound()
+    {
+        return response()->json([
+            'success' => false,
+            'message' => 'پروپوزالی با این کد رهگیری یافت نشد.',
+        ], 404);
+    }
+
+    private function publicTrackingStatusCode(Proposal $proposal): string
+    {
+        return match ($proposal->status) {
+            'draft' => 'draft',
+            'revision_requested' => 'revision_required',
+            'approved' => 'approved',
+            'rejected' => 'rejected',
+            default => 'in_review',
+        };
+    }
+
+    private function publicTrackingStatusLabel(Proposal $proposal, $industryEvents): string
+    {
+        return match ($proposal->status) {
+            'draft' => 'پیش‌نویس ثبت‌شده',
+            'submitted', 'supervisor_review' => 'در انتظار بررسی استاد راهنما',
+            'revision_requested' => $proposal->revision_stage === 'department_head'
+                ? 'درخواست اصلاح از مدیر گروه'
+                : 'درخواست اصلاح از استاد راهنما',
+            'supervisor_approved', 'department_review' => 'در انتظار بررسی مدیر گروه',
+            'rejected' => 'رد نهایی — گردش‌کار متوقف شده است',
+            'approved' => $this->publicAdministrativeStatusLabel($industryEvents),
+            default => 'در حال بررسی',
+        };
+    }
+
+    private function publicAdministrativeStatusLabel($industryEvents): string
+    {
+        $latest = $industryEvents
+            ->filter(fn (ProposalIndustryEvent $event) =>
+                $event->event_type === 'referral'
+                || $event->event_type === 'status'
+                || $event->event_type === 'final_result'
+            )
+            ->sortBy(fn (ProposalIndustryEvent $event) => [
+                $event->occurred_at?->getTimestamp() ?? 0,
+                (int) $event->id,
+            ])
+            ->last();
+
+        if (!$latest) return 'تأیید نهایی مدیر گروه — در انتظار ارجاع اداری';
+        if ($latest->event_type === 'final_result') return 'نتیجهٔ پیگیری اداری ثبت شده است';
+
+        return match ($latest->administrative_status) {
+            'referred' => 'در انتظار پیگیری مسئول ارتباط با صنعت',
+            'in_progress' => 'پیگیری اداری در جریان است',
+            'awaiting_response' => 'در انتظار پاسخ پیگیری اداری',
+            'completed' => 'پیگیری اداری تکمیل شده است',
+            'closed' => 'پیگیری اداری بسته شده است',
+            default => 'در انتظار پیگیری مسئول ارتباط با صنعت',
+        };
+    }
+
+    private function publicTrackingWorkflow(Proposal $proposal, $approvals, $industryEvents): array
+    {
+        $lastDecision = fn (string $stage) => $approvals->where('stage', $stage)->last()?->decision;
+        $supervisorDecision = $lastDecision('supervisor');
+        $departmentDecision = $lastDecision('department_head');
+        $rejectedStage = $supervisorDecision === 'rejected'
+            ? 'supervisor'
+            : ($departmentDecision === 'rejected'
+                ? 'department_head'
+                : ($proposal->status === 'rejected'
+                    ? ($departmentDecision !== null ? 'department_head' : 'supervisor')
+                    : null));
+        $workflow = [[
+            'stage' => 'registration',
+            'label' => 'ثبت پروپوزال',
+            'state' => $proposal->status === 'draft' ? 'current' : 'done',
+        ]];
+
+        if ($proposal->status === 'draft') {
+            $workflow[] = ['stage' => 'supervisor', 'label' => 'بررسی استاد راهنما', 'state' => 'upcoming'];
+            $workflow[] = ['stage' => 'department_head', 'label' => 'بررسی مدیر گروه', 'state' => 'upcoming'];
+            return $workflow;
+        }
+
+        $supervisorState = match (true) {
+            $rejectedStage === 'supervisor' => 'rejected',
+            $proposal->status === 'revision_requested' && $proposal->revision_stage === 'supervisor' => 'current',
+            in_array($proposal->status, ['submitted', 'supervisor_review'], true) => 'current',
+            in_array($proposal->status, ['supervisor_approved', 'department_review', 'approved'], true)
+                || ($proposal->status === 'revision_requested' && $proposal->revision_stage === 'department_head')
+                || $rejectedStage === 'department_head' => 'done',
+            default => 'upcoming',
+        };
+        $workflow[] = [
+            'stage' => 'supervisor',
+            'label' => $supervisorState === 'current' && $proposal->status === 'revision_requested'
+                ? 'اصلاح و ارسال مجدد نزد استاد راهنما'
+                : ($supervisorState === 'rejected' ? 'رد نهایی توسط استاد راهنما' : 'بررسی استاد راهنما'),
+            'state' => $supervisorState,
+        ];
+        if ($rejectedStage === 'supervisor') return $workflow;
+
+        $departmentState = match (true) {
+            $rejectedStage === 'department_head' => 'rejected',
+            $proposal->status === 'revision_requested' && $proposal->revision_stage === 'department_head' => 'current',
+            in_array($proposal->status, ['supervisor_approved', 'department_review'], true) => 'current',
+            $proposal->status === 'approved' => 'done',
+            default => 'upcoming',
+        };
+        $workflow[] = [
+            'stage' => 'department_head',
+            'label' => $departmentState === 'current' && $proposal->status === 'revision_requested'
+                ? 'اصلاح و ارسال مجدد نزد مدیر گروه'
+                : ($departmentState === 'rejected' ? 'رد نهایی توسط مدیر گروه' : 'بررسی مدیر گروه'),
+            'state' => $departmentState,
+        ];
+        if ($rejectedStage === 'department_head') return $workflow;
+        if ($proposal->status !== 'approved') return $workflow;
+
+        $workflow[] = ['stage' => 'academic_decision', 'label' => 'تأیید نهایی مدیر گروه', 'state' => 'done'];
+        $adminComplete = $industryEvents->contains(fn (ProposalIndustryEvent $event) =>
+            $event->event_type === 'final_result'
+            || in_array($event->administrative_status, ['completed', 'closed'], true)
+        );
+        $workflow[] = [
+            'stage' => 'industry_liaison',
+            'label' => 'پیگیری اداری توسط مسئول ارتباط با صنعت',
+            'state' => $adminComplete ? 'done' : 'current',
+        ];
+        return $workflow;
     }
 
     /**

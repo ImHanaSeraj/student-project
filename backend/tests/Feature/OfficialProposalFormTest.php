@@ -3,7 +3,10 @@
 namespace Tests\Feature;
 
 use App\Models\AcademicGroup;
+use App\Models\ActivityLog;
 use App\Models\Proposal;
+use App\Models\ProposalApproval;
+use App\Models\ProposalIndustryEvent;
 use App\Models\StudentProfile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -54,7 +57,7 @@ class OfficialProposalFormTest extends TestCase
         $this->getJson('/api/proposals/track/'.strtolower($trackingCode))
             ->assertOk()
             ->assertJsonPath('tracking.tracking_code', $trackingCode)
-            ->assertJsonPath('tracking.status', 'supervisor_review')
+            ->assertJsonPath('tracking.status', 'in_review')
             ->assertJsonPath('tracking.status_label', 'در انتظار بررسی استاد راهنما')
             ->assertJsonMissingPath('tracking.student')
             ->assertJsonMissingPath('tracking.supervisor')
@@ -152,6 +155,92 @@ class OfficialProposalFormTest extends TestCase
 
         $this->assertNotSame($first->tracking_code, $second->tracking_code);
         $this->getJson('/api/proposals/track/not-a-real-code')->assertNotFound();
+    }
+
+    public function test_public_tracking_is_anonymous_and_exposes_only_allowlisted_workflow_and_history(): void
+    {
+        [$student, $supervisor, $group] = $this->participants('public-tracking');
+        $proposal = $this->proposal($student, $supervisor, $group);
+        $proposal->update(['status' => 'revision_requested', 'revision_stage' => 'department_head']);
+
+        ProposalApproval::create([
+            'proposal_id' => $proposal->id,
+            'reviewer_id' => $supervisor->id,
+            'stage' => 'supervisor',
+            'decision' => 'approved',
+            'comments' => 'SECRET reviewer comment',
+            'reviewed_at' => now()->subDays(2),
+        ]);
+        ProposalApproval::create([
+            'proposal_id' => $proposal->id,
+            'reviewer_id' => $supervisor->id,
+            'stage' => 'department_head',
+            'decision' => 'revision_requested',
+            'comments' => 'SECRET department review comment',
+            'reviewed_at' => now()->subDay(),
+        ]);
+        ActivityLog::query()->forceCreate([
+            'actor_id' => $student->id,
+            'action' => 'proposal.submitted',
+            'description' => 'SECRET activity description',
+            'target_type' => 'proposal',
+            'target_id' => $proposal->id,
+            'target_label' => 'SECRET proposal title',
+            'created_at' => now()->subDays(3),
+            'updated_at' => now()->subDays(3),
+        ]);
+        ActivityLog::query()->forceCreate([
+            'actor_id' => $student->id,
+            'action' => 'proposal.resubmitted',
+            'description' => 'SECRET resubmission detail',
+            'target_type' => 'proposal',
+            'target_id' => $proposal->id,
+            'target_label' => 'SECRET proposal title',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        ProposalIndustryEvent::create([
+            'proposal_id' => $proposal->id,
+            'event_type' => 'follow_up',
+            'title' => 'SECRET industry event title',
+            'description' => 'SECRET liaison private note',
+            'related_party' => 'SECRET contact person',
+            'outcome' => 'SECRET outcome details',
+            'occurred_at' => now()->addMinute(),
+        ]);
+
+        $this->getJson('/api/proposals/track/'.strtolower($proposal->tracking_code))
+            ->assertOk()
+            ->assertJsonStructure(['tracking' => ['tracking_code', 'status', 'status_label', 'current_stage', 'current_stage_label', 'is_final', 'workflow', 'history']])
+            ->assertJsonPath('tracking.status', 'revision_required')
+            ->assertJsonPath('tracking.current_stage', 'department_head')
+            ->assertJsonPath('tracking.workflow.1.state', 'done')
+            ->assertJsonPath('tracking.workflow.2.state', 'current')
+            ->assertJsonPath('tracking.history.0.type', 'submission')
+            ->assertJsonPath('tracking.history.1.type', 'review')
+            ->assertJsonPath('tracking.history.2.type', 'review')
+            ->assertJsonPath('tracking.history.3.type', 'resubmission')
+            ->assertJsonMissingPath('tracking.title')
+            ->assertJsonMissingPath('tracking.submitted_at')
+            ->assertJsonMissingPath('tracking.academic_semester')
+            ->assertJsonMissingPath('tracking.student')
+            ->assertJsonMissingPath('tracking.approvals')
+            ->assertJsonMissingPath('tracking.files')
+            ->assertDontSee('SECRET');
+    }
+
+    public function test_invalid_tracking_code_has_the_same_public_not_found_response(): void
+    {
+        [$student, $supervisor, $group] = $this->participants('public-tracking-invalid');
+        $proposal = $this->proposal($student, $supervisor, $group);
+
+        $this->getJson('/api/proposals/track/not-a-code')
+            ->assertNotFound()
+            ->assertExactJson(['success' => false, 'message' => 'پروپوزالی با این کد رهگیری یافت نشد.']);
+        $this->getJson('/api/proposals/track/SP-AAAAAAAAAAAA')
+            ->assertNotFound()
+            ->assertExactJson(['success' => false, 'message' => 'پروپوزالی با این کد رهگیری یافت نشد.']);
+        $this->assertDatabaseHas('proposals', ['id' => $proposal->id]);
     }
 
     private function participants(string $prefix): array

@@ -11,6 +11,7 @@ function clearStoredAuth() {
 // =====================================================
 
 async function request(endpoint, options = {}) {
+  const { publicRequest = false, ...fetchOptions } = options;
   const token = localStorage.getItem('student_project_token');
 
   const headers = {
@@ -28,7 +29,7 @@ async function request(endpoint, options = {}) {
     headers['Content-Type'] = 'application/json';
   }
 
-  if (token) {
+  if (token && !publicRequest) {
     headers.Authorization = `Bearer ${token}`;
   }
 
@@ -36,7 +37,7 @@ async function request(endpoint, options = {}) {
 
   try {
     response = await fetch(`${API_BASE_URL}${endpoint}`, {
-      ...options,
+      ...fetchOptions,
       headers,
     });
   } catch {
@@ -204,9 +205,15 @@ export async function createProposal(proposalData) {
 }
 
 export async function getProposalTracking(trackingCode) {
-  const code = String(trackingCode || '').trim();
-  if (!code) throw new Error('کد رهگیری را وارد کنید.');
-  return request(`/proposals/track/${encodeURIComponent(code)}`, { method: 'GET', cache: 'no-store' });
+  const code = String(trackingCode || '').trim().toUpperCase();
+  if (!/^SP-[A-Z0-9]{12}$/.test(code)) {
+    throw new Error('کد رهگیری معتبر نیست.');
+  }
+  return request(`/proposals/track/${encodeURIComponent(code)}`, {
+    method: 'GET',
+    cache: 'no-store',
+    publicRequest: true,
+  });
 }
 
 export async function getProposals() {

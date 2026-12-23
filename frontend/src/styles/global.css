@@ -197,13 +197,21 @@ img, svg { max-width: 100%; }
 @media (max-width: 560px) { .student-account-settings { align-items: stretch; flex-direction: column; } }
 .notice { padding: 10px 14px; border-radius: 12px; background: rgba(95, 224, 168, 0.12); font-size: 0.9rem; color: var(--text-soft); }
 .notice.ok { color: var(--accent); }
-.track-result ul { display: grid; gap: 10px; margin-top: 12px; }
-.track-result li { display: flex; align-items: center; gap: 10px; color: var(--text-muted); }
-.track-result li span { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--border); font-size: 0.75rem; }
-.track-result li.done { color: var(--text); }
-.track-result li.done span { background: var(--accent); color: var(--on-pistachio); border-color: transparent; }
-.track-result li.current { color: var(--accent); }
-.track-result li.current span { border-color: var(--accent); }
+.track-result { display: grid; gap: 14px; }
+.track-result h3 { margin-top: 6px; font-size: 1rem; }
+.track-workflow, .track-history { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.track-workflow li { display: flex; align-items: center; gap: 10px; color: var(--text-muted); }
+.track-workflow li > span:first-child { flex: 0 0 26px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--border); font-size: 0.75rem; }
+.track-workflow li.done { color: var(--text); }
+.track-workflow li.done > span:first-child { background: var(--accent); color: var(--on-pistachio); border-color: transparent; }
+.track-workflow li.current { color: var(--accent); font-weight: 700; }
+.track-workflow li.current > span:first-child { border-color: var(--accent); }
+.track-workflow li.rejected { color: #d85858; font-weight: 700; }
+.track-workflow li.rejected > span:first-child { border-color: currentColor; }
+.track-history li { display: grid; gap: 3px; padding: 10px 12px; border-inline-start: 2px solid var(--border); color: var(--text-soft); }
+.track-history time, .track-history-empty { color: var(--text-muted); font-size: .82rem; }
+.track-history-empty { margin: 0; }
+@media (max-width: 560px) { .track-result { min-width: 0; } .track-history li { overflow-wrap: anywhere; } }
 
 /* ===== Responsive ===== */
 @media (max-width: 1024px) {
