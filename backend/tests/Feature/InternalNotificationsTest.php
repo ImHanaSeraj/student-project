@@ -38,6 +38,55 @@ class InternalNotificationsTest extends TestCase
         $this->assertDatabaseCount('internal_notifications', 2);
     }
 
+    public function test_notification_inbox_returns_json_401_for_missing_and_invalid_tokens_without_json_accept_header(): void
+    {
+        $this->get('/api/notifications', ['Accept' => 'text/html'])
+            ->assertUnauthorized()
+            ->assertHeader('content-type', 'application/json')
+            ->assertJsonPath('message', 'Unauthenticated.');
+
+        $this->app['auth']->forgetGuards();
+        $this->withToken('not-a-real-sanctum-token')
+            ->get('/api/notifications', ['Accept' => 'text/html'])
+            ->assertUnauthorized()
+            ->assertHeader('content-type', 'application/json')
+            ->assertJsonPath('message', 'Unauthenticated.');
+    }
+
+    public function test_valid_token_receives_the_json_notification_inbox_without_json_accept_header(): void
+    {
+        $owner = $this->user('notification.no-accept.owner@example.test', ['student']);
+        $notice = $this->notification($owner, 'no-accept-valid-token');
+        $token = $owner->createToken('notification-no-accept-test')->plainTextToken;
+
+        $this->withToken($token)
+            ->get('/api/notifications', ['Accept' => 'text/html'])
+            ->assertOk()
+            ->assertHeader('content-type', 'application/json')
+            ->assertJsonPath('unread_count', 1)
+            ->assertJsonPath('notifications.0.id', $notice->id);
+    }
+
+    public function test_marking_a_notification_read_requires_authentication_and_does_not_mutate_it(): void
+    {
+        $owner = $this->user('notification.no-auth-read.owner@example.test', ['student']);
+        $notice = $this->notification($owner, 'no-auth-read');
+
+        $this->post('/api/notifications/'.$notice->id.'/read', [], ['Accept' => 'text/html'])
+            ->assertUnauthorized()
+            ->assertHeader('content-type', 'application/json')
+            ->assertJsonPath('message', 'Unauthenticated.');
+
+        $this->assertNull($notice->fresh()->read_at);
+    }
+
+    public function test_root_web_page_keeps_its_normal_html_response(): void
+    {
+        $this->get('/', ['Accept' => 'text/html'])
+            ->assertOk()
+            ->assertHeader('content-type', 'text/html; charset=UTF-8');
+    }
+
     public function test_successful_proposal_submission_confirms_for_student_and_refers_to_assigned_supervisor(): void
     {
         $group = $this->group();
