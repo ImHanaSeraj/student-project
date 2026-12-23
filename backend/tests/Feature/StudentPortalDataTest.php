@@ -272,6 +272,40 @@ class StudentPortalDataTest extends TestCase
         $this->getJson('/api/proposals/'.$otherProposal->id.'/files')->assertOk()->assertJsonPath('files', []);
     }
 
+    public function test_student_upload_accepts_real_supported_formats_and_rejects_extension_spoofing(): void
+    {
+        Storage::fake('local');
+        $student = $this->user('portal.file-formats@example.test', ['student']);
+        $proposal = $this->proposal($student, 'draft');
+        Sanctum::actingAs($student);
+
+        foreach (['doc', 'docx', 'odt', 'rtf', 'jpg', 'png'] as $extension) {
+            $upload = $this->fixtureUpload($extension);
+            $this->postJson('/api/proposals/'.$proposal->id.'/files', ['file' => $upload])
+                ->assertCreated();
+
+            $spoofed = UploadedFile::fake()->createWithContent(
+                'spoofed.'.$extension,
+                'Plain text cannot be accepted as a '.$extension.' file.',
+            );
+            $this->postJson('/api/proposals/'.$proposal->id.'/files', ['file' => $spoofed])
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors('file');
+
+            if ($extension === 'doc') {
+                $malformedCompoundFile = file_get_contents(base_path('tests/Fixtures/proposal-files/valid.doc'));
+                $this->assertIsString($malformedCompoundFile);
+                $malformedCompoundFile = substr_replace($malformedCompoundFile, str_repeat("X\0", 12), 1024 + 128, 24);
+                $forgedDoc = UploadedFile::fake()->createWithContent('forged.doc', $malformedCompoundFile);
+                $this->postJson('/api/proposals/'.$proposal->id.'/files', ['file' => $forgedDoc])
+                    ->assertUnprocessable()
+                    ->assertJsonValidationErrors('file');
+            }
+        }
+
+        $this->assertDatabaseCount('proposal_files', 6);
+    }
+
     public function test_student_upload_rejects_unsupported_extensions_and_oversized_files(): void
     {
         Storage::fake('local');
@@ -292,6 +326,16 @@ class StudentPortalDataTest extends TestCase
             'file' => UploadedFile::fake()->create('too-large.pdf', 20481, 'application/pdf'),
         ])->assertUnprocessable()->assertJsonValidationErrors('file');
         $this->assertDatabaseCount('proposal_files', 0);
+    }
+
+    private function fixtureUpload(string $extension): UploadedFile
+    {
+        $path = base_path('tests/Fixtures/proposal-files/valid.'.$extension);
+        $this->assertFileExists($path);
+        $contents = file_get_contents($path);
+        $this->assertIsString($contents);
+
+        return UploadedFile::fake()->createWithContent('valid.'.$extension, $contents);
     }
 
     private function validPdfUpload(string $name): UploadedFile

@@ -821,6 +821,7 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
                 onChange={updateField}
                 placeholder="روش تحقیق، مراحل اجرا و شیوه جمع‌آوری اطلاعات را توضیح دهید..."
                 rows={4}
+                maxLength={10000}
                 required
               />
             </div>
@@ -884,6 +885,7 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
                   type="text"
                   value={form.beneficiary_community}
                   onChange={updateField}
+                  maxLength={255}
                   placeholder="افراد، سازمان‌ها یا گروه‌های بهره‌مند..."
                 />
               </div>
@@ -903,6 +905,7 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
                   type="text"
                   value={form.required_facilities}
                   onChange={updateField}
+                  maxLength={5000}
                   placeholder="تجهیزات، نرم‌افزارها و امکانات موردنیاز..."
                 />
               </div>
@@ -918,6 +921,7 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
                 name="additional_explanations"
                 value={form.additional_explanations}
                 onChange={updateField}
+                maxLength={5000}
                 placeholder="در صورت نیاز توضیحات بیشتری درباره پروژه بنویسید..."
                 rows={3}
               />
@@ -1185,6 +1189,7 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
                     updateKeyword(index, event.target.value)
                   }
                   placeholder={`کلیدواژه شماره ${index + 1}`}
+                  maxLength={100}
                   aria-label={`کلیدواژه شماره ${index + 1}`}
                 />
 

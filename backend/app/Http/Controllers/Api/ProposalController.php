@@ -81,6 +81,7 @@ class ProposalController extends Controller
             'methodology' => [
                 'required',
                 'string',
+                'max:10000',
             ],
 
             'start_date' => [
@@ -97,22 +98,26 @@ class ProposalController extends Controller
             'beneficiary_community' => [
                 'nullable',
                 'string',
+                'max:255',
             ],
 
             'required_facilities' => [
                 'nullable',
                 'string',
+                'max:5000',
             ],
 
             'additional_explanations' => [
                 'nullable',
                 'string',
+                'max:5000',
             ],
 
             'keywords' => [
                 'required',
                 'array',
                 'min:3',
+                'max:8',
             ],
 
             'keywords.*' => [
@@ -131,6 +136,11 @@ class ProposalController extends Controller
             'project_description.min' => 'شرح پروژه باید حداقل ۱۰۰ نویسه باشد.',
             'project_description.max' => 'شرح پروژه از محدوده حداکثر یک صفحه بیشتر است.',
             'methodology.required' => 'روش اجرای پروژه الزامی است.',
+            'methodology.max' => 'روش اجرای پروژه نباید از ۱۰٬۰۰۰ نویسه بیشتر باشد.',
+            'beneficiary_community.max' => 'جامعهٔ بهره‌مند نباید از ۲۵۵ نویسه بیشتر باشد.',
+            'required_facilities.max' => 'امکانات موردنیاز نباید از ۵٬۰۰۰ نویسه بیشتر باشد.',
+            'additional_explanations.max' => 'توضیحات تکمیلی نباید از ۵٬۰۰۰ نویسه بیشتر باشد.',
+            'keywords.max' => 'حداکثر هشت کلیدواژه وارد کنید.',
             'start_date.required' => 'تاریخ شروع پروژه را مشخص کنید.',
             'expected_end_date.required' => 'تاریخ تقریبی پایان و تحویل پروژه را مشخص کنید.',
             'expected_end_date.after_or_equal' => 'تاریخ پایان نمی‌تواند قبل از تاریخ شروع باشد.',

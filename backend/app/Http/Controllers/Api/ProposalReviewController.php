@@ -143,9 +143,8 @@ class ProposalReviewController extends Controller
 
         $proposals = $this->whereStudentAcademicGroup(
             Proposal::with([
-                'student:id,name,email',
-                'student.studentProfile',
-                'student.academicGroup',
+                'student:id,name',
+                'student.studentProfile:id,user_id,student_id,field_of_study,specialization,degree_level,education_system,admission_year,completed_credits',
                 'academicGroup',
                 'supervisor:id,name,email,academic_group_id',
                 'keywords',

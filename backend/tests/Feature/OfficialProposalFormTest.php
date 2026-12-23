@@ -91,6 +91,42 @@ class OfficialProposalFormTest extends TestCase
         $this->assertDatabaseCount('proposals', 0);
     }
 
+    public function test_submission_rejects_oversized_text_keyword_arrays_and_invalid_identifiers(): void
+    {
+        [$student, $supervisor] = $this->participants('official-bounds');
+        Sanctum::actingAs($student);
+
+        $oversizedValues = [
+            'methodology' => str_repeat('m', 10001),
+            'beneficiary_community' => str_repeat('c', 256),
+            'required_facilities' => str_repeat('f', 5001),
+            'additional_explanations' => str_repeat('a', 5001),
+        ];
+        foreach ($oversizedValues as $field => $value) {
+            $this->postJson('/api/proposals', $this->payload($supervisor, [$field => $value]))
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors($field);
+        }
+
+        $this->postJson('/api/proposals', $this->payload($supervisor, [
+            'keywords' => array_map(fn (int $index) => 'keyword-'.$index, range(1, 9)),
+        ]))->assertUnprocessable()->assertJsonValidationErrors('keywords');
+
+        $this->postJson('/api/proposals', $this->payload($supervisor, [
+            'keywords' => 'not-an-array',
+        ]))->assertUnprocessable()->assertJsonValidationErrors('keywords');
+
+        $this->postJson('/api/proposals', $this->payload($supervisor, [
+            'supervisor_id' => ['not-an-id'],
+        ]))->assertUnprocessable()->assertJsonValidationErrors('supervisor_id');
+
+        $this->postJson('/api/proposals', $this->payload($supervisor, [
+            'supervisor_id' => 999999999,
+        ]))->assertUnprocessable()->assertJsonValidationErrors('supervisor_id');
+
+        $this->assertDatabaseCount('proposals', 0);
+    }
+
     public function test_student_must_complete_official_profile_before_submission(): void
     {
         $group = $this->group();
