@@ -28,6 +28,29 @@ class ApiExceptionConfidentialityTest extends TestCase
             ->with('Unhandled API exception.', ['exception' => RuntimeException::class]);
     }
 
+    public function test_http_api_exception_does_not_expose_its_message_or_debug_trace(): void
+    {
+        config(['app.debug' => true]);
+        Log::spy();
+
+        Route::get('/api/security-http-exception-test', function () {
+            throw new \Symfony\Component\HttpKernel\Exception\HttpException(
+                404,
+                'SECRET_INTERNAL_PATH_AND_RECORD_DATA',
+            );
+        });
+
+        $this->getJson('/api/security-http-exception-test')
+            ->assertNotFound()
+            ->assertExactJson(['message' => 'منبع موردنظر یافت نشد.'])
+            ->assertDontSee('SECRET_INTERNAL_PATH_AND_RECORD_DATA')
+            ->assertJsonMissingPath('exception')
+            ->assertJsonMissingPath('trace')
+            ->assertJsonMissingPath('file');
+
+        Log::shouldNotHaveReceived('error');
+    }
+
     public function test_protected_api_rejects_requests_without_a_bearer_token(): void
     {
         $this->getJson('/api/user')->assertUnauthorized();

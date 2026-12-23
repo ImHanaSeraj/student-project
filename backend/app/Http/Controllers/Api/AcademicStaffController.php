@@ -298,6 +298,7 @@ class AcademicStaffController extends Controller
         $proposals = $this->whereStudentAcademicGroups(
             Proposal::with([
                 'student:id,name,email',
+                'student.studentProfile:id,user_id,student_id,academic_group,academic_group_id',
                 'student.studentProfile.academicGroup:id,name',
                 'student.academicGroup:id,name',
                 'supervisor:id,name,email',

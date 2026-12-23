@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use App\Models\AcademicGroup;
 use App\Models\StudentProfile;
+use App\Support\ActivityLogger;
 
 class StudentProfileController extends Controller
 {
@@ -103,6 +104,22 @@ class StudentProfileController extends Controller
             $user->academic_group = $group->name;
             $user->academic_group_id = $group->id;
             $user->save();
+
+            $updatedFields = array_values(array_intersect(
+                array_keys($profile->getChanges()),
+                array_keys($validated),
+            ));
+            if ($updatedFields !== []) {
+                ActivityLogger::record(
+                    $user,
+                    'student.profile.updated',
+                    'اطلاعات پروفایل تحصیلی به‌روزرسانی شد.',
+                    'student_profile',
+                    (int) $profile->id,
+                    'پروفایل تحصیلی',
+                    ['fields' => $updatedFields],
+                );
+            }
 
             return $profile;
         });

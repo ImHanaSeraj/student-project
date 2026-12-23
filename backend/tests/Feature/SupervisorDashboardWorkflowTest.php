@@ -52,10 +52,32 @@ class SupervisorDashboardWorkflowTest extends TestCase
             ->assertJsonPath('proposals.0.academic_year', 1405)
             ->assertJsonPath('proposals.0.approvals.0.comments', 'Please expand the methodology.')
             ->assertJsonPath('reviewHistory.0.id', $approval->id)
-            ->assertJsonPath('reviewHistory.0.proposal.title', 'Complete workflow proposal');
+            ->assertJsonPath('reviewHistory.0.proposal.title', 'Complete workflow proposal')
+            ->assertJsonPath('proposals.0.student.student_profile.student_id', $student->studentProfile->student_id)
+            ->assertJsonPath('proposals.0.student.student_profile.specialization', 'Information Systems')
+            ->assertJsonMissingPath('proposals.0.student.student_profile.mobile')
+            ->assertJsonMissingPath('proposals.0.student.student_profile.landline')
+            ->assertJsonMissingPath('proposals.0.student.student_profile.postal_address');
 
         $this->assertSame([], $response->json('proposals.0.files'));
         $this->assertSame('Group One', $response->json('proposals.0.academic_group.name'));
+    }
+
+    public function test_supervisor_revision_queue_omits_student_contact_details(): void
+    {
+        $group = $this->group('Revision privacy group');
+        $student = $this->student('revision.privacy.student@example.test', $group);
+        $supervisor = $this->staff('revision.privacy.supervisor@example.test', ['supervisor'], $group);
+        $proposal = $this->proposal($student, $supervisor, 'revision_requested');
+        Sanctum::actingAs($supervisor);
+
+        $this->getJson('/api/supervisor/proposals')
+            ->assertOk()
+            ->assertJsonPath('revisionRequests.0.id', $proposal->id)
+            ->assertJsonPath('revisionRequests.0.student.student_profile.student_id', $student->studentProfile->student_id)
+            ->assertJsonMissingPath('revisionRequests.0.student.student_profile.mobile')
+            ->assertJsonMissingPath('revisionRequests.0.student.student_profile.landline')
+            ->assertJsonMissingPath('revisionRequests.0.student.student_profile.postal_address');
     }
 
     public function test_assigned_supervisor_can_read_proposal_files_but_another_supervisor_cannot(): void

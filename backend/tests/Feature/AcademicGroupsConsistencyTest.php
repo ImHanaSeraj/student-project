@@ -326,7 +326,7 @@ class AcademicGroupsConsistencyTest extends TestCase
         Sanctum::actingAs($admin);
 
         $created = $this->postJson('/api/admin/users', [
-            'name' => 'Multi Role Supervisor',
+            'name' => 'Shared Academic Staff',
             'email' => 'multi.role@example.test',
             'password' => 'test-only-password',
             'roles' => ['supervisor', 'department_head'],
@@ -343,7 +343,7 @@ class AcademicGroupsConsistencyTest extends TestCase
         ]);
 
         $this->putJson('/api/admin/users/'.$createdId, [
-            'name' => 'Multi Role Supervisor',
+            'name' => 'Shared Academic Staff',
             'email' => 'multi.role@example.test',
             'roles' => ['supervisor', 'department_head'],
             'academic_group' => $groupTwo->name,
@@ -352,32 +352,30 @@ class AcademicGroupsConsistencyTest extends TestCase
             ->assertJsonPath('user.roles', ['supervisor', 'department_head']);
 
         $updated = User::findOrFail($createdId);
-
         $this->assertSame(['supervisor', 'department_head'], $updated->roleNames());
+        $this->assertTrue($updated->hasRole('supervisor'));
+        $this->assertTrue($updated->hasRole('department_head'));
         $this->assertSame($groupTwo->id, $updated->academic_group_id);
     }
 
     public function test_admin_rejects_industry_liaison_combined_with_either_academic_decision_role(): void
     {
-        $group = $this->createGroup('گروه امنیت نقش‌ها');
+        $group = $this->createGroup('گروه نقش‌های ناسازگار');
         $admin = $this->createUser('role.guard.admin@example.test', ['admin'], $group);
         Sanctum::actingAs($admin);
 
         foreach (['supervisor', 'department_head'] as $academicRole) {
-            $email = 'invalid.'.$academicRole.'@example.test';
-
+            $email = "liaison.{$academicRole}@example.test";
             $this->postJson('/api/admin/users', [
-                'name' => 'Invalid Role Combination',
+                'name' => 'Invalid Liaison Role Combination',
                 'email' => $email,
                 'password' => 'test-only-password',
                 'roles' => ['industry_liaison', $academicRole],
                 'academic_group' => $group->name,
-            ])->assertUnprocessable()
-                ->assertJsonValidationErrors('roles');
+                'managed_group_ids' => [$group->id],
+            ])->assertUnprocessable()->assertJsonValidationErrors('roles');
 
-            $this->assertDatabaseMissing('users', [
-                'email' => $email,
-            ]);
+            $this->assertDatabaseMissing('users', ['email' => $email]);
         }
     }
 

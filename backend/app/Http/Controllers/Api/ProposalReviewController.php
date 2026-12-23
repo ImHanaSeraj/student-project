@@ -30,7 +30,7 @@ class ProposalReviewController extends Controller
 
         $proposals = Proposal::with([
             'student:id,name,email',
-            'student.studentProfile',
+            'student.studentProfile:id,user_id,student_id,academic_group,academic_group_id,field_of_study,specialization',
             'academicGroup',
             'keywords',
             'files:id,proposal_id,original_name,mime_type,file_size,file_type,created_at',
@@ -85,7 +85,7 @@ class ProposalReviewController extends Controller
 
         $revisionRequests = Proposal::with([
             'student:id,name,email',
-            'student.studentProfile',
+            'student.studentProfile:id,user_id,student_id,academic_group,academic_group_id,field_of_study,specialization',
             'academicGroup',
             'keywords',
             'files:id,proposal_id,original_name,mime_type,file_size,file_type,created_at',

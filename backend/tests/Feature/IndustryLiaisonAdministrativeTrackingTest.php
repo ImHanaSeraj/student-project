@@ -40,8 +40,12 @@ class IndustryLiaisonAdministrativeTrackingTest extends TestCase
             ->assertOk()
             ->assertJsonPath('total', 1)
             ->assertJsonPath('proposals.0.id', $visible->id)
+            ->assertJsonPath('proposals.0.student.student_profile.student_id', $student->studentProfile->student_id)
             ->assertJsonPath('proposals.0.approvals.0.comments', 'Approved with immutable notes.')
-            ->assertJsonPath('proposals.0.industry_events.0.event_type', 'referral');
+            ->assertJsonPath('proposals.0.industry_events.0.event_type', 'referral')
+            ->assertJsonMissingPath('proposals.0.student.student_profile.mobile')
+            ->assertJsonMissingPath('proposals.0.student.student_profile.landline')
+            ->assertJsonMissingPath('proposals.0.student.student_profile.postal_address');
 
         $this->postJson("/api/industry-liaison/proposals/{$visible->id}/tracking-events", [
             'event_type' => 'status',
@@ -241,7 +245,15 @@ class IndustryLiaisonAdministrativeTrackingTest extends TestCase
         $liaison = $this->user("tracking.{$suffix}.liaison@example.test", ['industry_liaison']);
         $liaison->managedAcademicGroups()->sync([$group->id]);
         $student = $this->user("tracking.{$suffix}.student@example.test", ['student'], $group);
-        StudentProfile::create(['user_id' => $student->id, 'academic_group_id' => $group->id, 'student_id' => "ST-{$suffix}"]);
+        StudentProfile::create([
+            'user_id' => $student->id,
+            'academic_group' => $group->name,
+            'academic_group_id' => $group->id,
+            'student_id' => "ST-{$suffix}",
+            'mobile' => '09120000000',
+            'landline' => '02112345678',
+            'postal_address' => 'Private residential address',
+        ]);
         $supervisor = $this->user("tracking.{$suffix}.supervisor@example.test", ['supervisor'], $group);
         $head = $this->user("tracking.{$suffix}.head@example.test", ['department_head'], $group);
 

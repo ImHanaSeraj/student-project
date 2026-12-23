@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Tests\TestCase;
 
 class CaseInsensitiveLoginTest extends TestCase
@@ -43,6 +44,7 @@ class CaseInsensitiveLoginTest extends TestCase
 
     public function test_wrong_password_still_returns_the_standard_credentials_error(): void
     {
+        Log::spy();
         User::create([
             'name' => 'Test Student',
             'email' => 'STUDENT@EXAMPLE.TEST',
@@ -58,6 +60,10 @@ class CaseInsensitiveLoginTest extends TestCase
         ])
             ->assertUnprocessable()
             ->assertJsonPath('errors.email.0', 'The provided credentials are incorrect.');
+
+        Log::shouldHaveReceived('warning')
+            ->once()
+            ->with('Failed API login attempt.');
     }
 
     public function test_non_student_roles_can_still_authenticate(): void

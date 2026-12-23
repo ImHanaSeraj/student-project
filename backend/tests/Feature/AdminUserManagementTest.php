@@ -40,7 +40,9 @@ class AdminUserManagementTest extends TestCase
         ])->assertCreated()
             ->assertJsonPath('user.roles', ['industry_liaison'])
             ->assertJsonPath('user.academic_group_id', null)
-            ->assertJsonPath('user.managed_group_ids', [$first->id, $second->id]);
+            ->assertJsonPath('user.managed_group_ids', [$first->id, $second->id])
+            ->assertJsonMissingPath('user.password')
+            ->assertJsonMissingPath('user.remember_token');
 
         $liaisonId = $created->json('user.id');
         $this->assertDatabaseHas('industry_liaison_academic_group', [

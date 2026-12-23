@@ -96,6 +96,8 @@ class AuthController extends Controller
             ->first();
 
         if (!$user || !Hash::check($credentials['password'], $user->password)) {
+            Log::warning('Failed API login attempt.');
+
             throw ValidationException::withMessages([
                 'email' => ['The provided credentials are incorrect.'],
             ]);

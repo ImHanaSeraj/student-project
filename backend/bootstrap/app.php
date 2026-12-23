@@ -36,14 +36,17 @@ return Application::configure(basePath: dirname(__DIR__))
         // data, or stack traces that may contain credentials or personal information.
         $exceptions->report(function (\Throwable $exception) {
             $request = request();
+            if (! $request->is('api/*')) {
+                return null;
+            }
 
-            if (! $request->is('api/*') || $exception instanceof \Illuminate\Validation\ValidationException
+            if ($exception instanceof \Illuminate\Validation\ValidationException
                 || $exception instanceof \Illuminate\Http\Exceptions\HttpResponseException
                 || $exception instanceof \Illuminate\Auth\AuthenticationException
                 || $exception instanceof \Illuminate\Auth\Access\AuthorizationException
                 || $exception instanceof \Illuminate\Database\Eloquent\ModelNotFoundException
                 || $exception instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface) {
-                return null;
+                return false;
             }
 
             Log::error('Unhandled API exception.', ['exception' => $exception::class]);
@@ -52,18 +55,35 @@ return Application::configure(basePath: dirname(__DIR__))
         });
 
         // Never expose exception details or stack traces in API responses, even when
-        // APP_DEBUG is enabled. Known client-facing exceptions keep Laravel's normal
-        // responses; unexpected server errors receive a deliberately generic payload.
+        // APP_DEBUG is enabled. Validation responses and explicitly constructed API
+        // responses retain their existing contracts; all other exceptions are reduced
+        // to a safe status and message.
         $exceptions->render(function (\Throwable $exception, Request $request) {
             if (! $request->is('api/*') || $exception instanceof \Illuminate\Validation\ValidationException
-                || $exception instanceof \Illuminate\Http\Exceptions\HttpResponseException
-                || $exception instanceof \Illuminate\Auth\AuthenticationException
-                || $exception instanceof \Illuminate\Auth\Access\AuthorizationException
-                || $exception instanceof \Illuminate\Database\Eloquent\ModelNotFoundException
-                || $exception instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface) {
+                || $exception instanceof \Illuminate\Http\Exceptions\HttpResponseException) {
                 return null;
             }
 
-            return response()->json(['message' => 'خطای داخلی سرور.'], 500);
+            $status = match (true) {
+                $exception instanceof \Illuminate\Auth\AuthenticationException => 401,
+                $exception instanceof \Illuminate\Auth\Access\AuthorizationException => 403,
+                $exception instanceof \Illuminate\Database\Eloquent\ModelNotFoundException => 404,
+                $exception instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface => $exception->getStatusCode(),
+                default => 500,
+            };
+
+            $message = match ($status) {
+                401 => 'Unauthenticated.',
+                403 => 'شما اجازه دسترسی به این بخش را ندارید.',
+                404 => 'منبع موردنظر یافت نشد.',
+                409 => 'درخواست با وضعیت فعلی سازگار نیست.',
+                429 => 'تعداد درخواست‌ها بیش از حد مجاز است.',
+                default => $status >= 500 ? 'خطای داخلی سرور.' : 'درخواست قابل پردازش نیست.',
+            };
+            $headers = $exception instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface
+                ? $exception->getHeaders()
+                : [];
+
+            return response()->json(['message' => $message], $status, $headers);
         });
     })->create();

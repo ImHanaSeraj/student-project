@@ -47,7 +47,8 @@ class IndustryLiaisonWorkspaceTest extends TestCase
 
         $this->get("/api/industry-liaison/proposals/{$proposal->id}/files/{$file->id}/download")
             ->assertOk()
-            ->assertDownload('proposal-'.$proposal->id.'-Final proposal.pdf');
+            ->assertDownload('proposal-'.$proposal->id.'-Final proposal.pdf')
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
     }
 
     public function test_liaison_cannot_download_another_group_proposal_or_an_unapproved_proposal(): void

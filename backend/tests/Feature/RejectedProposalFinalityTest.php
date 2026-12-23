@@ -212,7 +212,16 @@ class RejectedProposalFinalityTest extends TestCase
 
         $this->putJson('/api/proposals/'.$proposal->id, $this->validProposalPayload([
             'title' => 'Revised after supervisor feedback',
+            'status' => 'approved',
+            'revision_stage' => 'department_head',
+            'supervisor_id' => $head->id,
         ]))->assertOk()->assertJsonPath('proposal.status', 'supervisor_review');
+        $this->assertDatabaseHas('proposals', [
+            'id' => $proposal->id,
+            'status' => 'supervisor_review',
+            'revision_stage' => null,
+            'supervisor_id' => $supervisor->id,
+        ]);
         $this->assertDatabaseHas('proposal_approvals', [
             'id' => $oldSupervisorRequest->id,
             'decision' => 'revision_requested',

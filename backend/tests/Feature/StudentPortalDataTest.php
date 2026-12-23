@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\AcademicGroup;
+use App\Models\ActivityLog;
 use App\Models\Proposal;
 use App\Models\ProposalApproval;
 use App\Models\StudentProfile;
@@ -89,6 +90,31 @@ class StudentPortalDataTest extends TestCase
             'user_id' => $student->id,
             'student_id' => 'IDENTITY-GUARD-1',
         ]);
+    }
+
+    public function test_profile_updates_are_audited_without_copying_private_values_into_metadata(): void
+    {
+        $student = $this->user('portal.profile-audit@example.test', ['student']);
+        Sanctum::actingAs($student);
+
+        $this->putJson('/api/student-profile', [
+            'academic_group' => $this->group()->name,
+            'student_id' => 'AUDIT-PRIVATE-1',
+            'mobile' => '09129998877',
+            'postal_address' => 'Private profile audit address',
+        ])->assertOk();
+
+        $profile = StudentProfile::query()->where('user_id', $student->id)->firstOrFail();
+        $audit = ActivityLog::query()->where('action', 'student.profile.updated')->firstOrFail();
+
+        $this->assertSame($student->id, $audit->actor_id);
+        $this->assertSame('student_profile', $audit->target_type);
+        $this->assertSame($profile->id, $audit->target_id);
+        $this->assertContains('student_id', $audit->metadata['fields']);
+        $this->assertContains('mobile', $audit->metadata['fields']);
+        $this->assertContains('postal_address', $audit->metadata['fields']);
+        $this->assertStringNotContainsString('09129998877', $audit->toJson());
+        $this->assertStringNotContainsString('Private profile audit address', $audit->toJson());
     }
 
     public function test_profile_survives_logout_and_a_new_login_session(): void
@@ -240,7 +266,10 @@ class StudentPortalDataTest extends TestCase
             'file' => UploadedFile::fake()->create('malware.exe', 10, 'application/octet-stream'),
         ])->assertUnprocessable()->assertJsonValidationErrors('file');
         $this->postJson('/api/proposals/'.$proposal->id.'/files', [
-            'file' => UploadedFile::fake()->create('forged.exe', 10, 'application/pdf'),
+            'file' => UploadedFile::fake()->createWithContent('forged.exe', "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n"),
+        ])->assertUnprocessable()->assertJsonValidationErrors('file');
+        $this->postJson('/api/proposals/'.$proposal->id.'/files', [
+            'file' => UploadedFile::fake()->createWithContent('text-as-pdf.pdf', 'plain text, not a PDF document'),
         ])->assertUnprocessable()->assertJsonValidationErrors('file');
         $this->postJson('/api/proposals/'.$proposal->id.'/files', [
             'file' => UploadedFile::fake()->create('too-large.pdf', 20481, 'application/pdf'),

@@ -41,6 +41,21 @@ class AuthLifecycleTest extends TestCase
         $this->assertDatabaseCount('personal_access_tokens', 0);
     }
 
+    public function test_login_is_rate_limited_after_five_attempts_per_minute(): void
+    {
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $this->postJson('/api/login', [
+                'email' => 'unknown@example.test',
+                'password' => 'incorrect-password',
+            ])->assertUnprocessable();
+        }
+
+        $this->postJson('/api/login', [
+            'email' => 'unknown@example.test',
+            'password' => 'incorrect-password',
+        ])->assertStatus(429);
+    }
+
     public function test_inactive_account_can_still_revoke_its_token(): void
     {
         $user = $this->makeUser(['is_active' => false]);
@@ -84,7 +99,9 @@ class AuthLifecycleTest extends TestCase
             ->assertJsonPath('user.email', 'auth-test@example.test')
             ->assertJsonPath('user.role', 'student')
             ->assertJsonPath('user.roles', ['student', 'supervisor'])
-            ->assertJsonPath('user.is_active', true);
+            ->assertJsonPath('user.is_active', true)
+            ->assertJsonMissingPath('user.password')
+            ->assertJsonMissingPath('user.remember_token');
         $this->getAuthenticatedJson($token, '/api/supervisor/proposals')->assertOk();
 
         $user->update(['name' => 'Updated Account Name', 'roles' => ['admin', 'department_head']]);

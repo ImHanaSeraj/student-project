@@ -108,7 +108,10 @@ class IndustryLiaisonWorkspaceController extends Controller
         return $disk->download(
             $file->file_path,
             $this->safeDownloadName($file->original_name, $proposal, $file),
-            array_filter(['Content-Type' => $file->mime_type]),
+            array_filter([
+                'Content-Type' => $file->mime_type,
+                'X-Content-Type-Options' => 'nosniff',
+            ]),
         );
     }
 
@@ -162,7 +165,10 @@ class IndustryLiaisonWorkspaceController extends Controller
             return response()->download(
                 $temporaryPath,
                 $this->proposalArchiveName($proposal),
-                ['Content-Type' => 'application/zip'],
+                [
+                    'Content-Type' => 'application/zip',
+                    'X-Content-Type-Options' => 'nosniff',
+                ],
             )->deleteFileAfterSend(true);
         } catch (\Throwable $exception) {
             @unlink($temporaryPath);
