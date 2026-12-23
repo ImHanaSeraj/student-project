@@ -26,11 +26,11 @@
 .admin-sidebar { width: 242px; position: fixed; inset: 0 0 0 auto; z-index: 30; display: flex; flex-direction: column; padding: 28px 20px 14px; overflow: hidden; color: #f5fff9; background: linear-gradient(180deg,#00543d 0%,#004a36 100%); }
 .admin-sidebar::after { content: ''; position: absolute; z-index: 0; right: 0; bottom: 0; left: 0; height: 185px; background: linear-gradient(180deg,rgba(0,84,61,0) 0%,rgba(0,74,54,.2) 100%),url('../assets/department-head-sidebar-leaves.jpg') center bottom / cover no-repeat; opacity: .62; -webkit-mask-image: linear-gradient(180deg,transparent 0%,#000 28%,#000 100%); mask-image: linear-gradient(180deg,transparent 0%,#000 28%,#000 100%); pointer-events: none; }
 .admin-sidebar > * { position: relative; z-index: 1; }
-.admin-brand { display: flex; flex-direction: column; align-items: center; gap: 9px; min-height: 159px; padding: 0 8px 18px; border-bottom: 1px solid rgba(220,244,230,.12); text-align: center; }
+.admin-brand { display: flex; flex: 0 0 auto; flex-direction: column; align-items: center; gap: 9px; min-height: 159px; padding: 0 8px 18px; border-bottom: 1px solid rgba(220,244,230,.12); text-align: center; }
 .admin-brand-logo { display: grid; flex: 0 0 88px; place-items: center; width: 88px; height: 88px; overflow: hidden; background: #fff; border: 2px solid rgba(255,255,255,.8); border-radius: 50%; box-shadow: 0 4px 20px rgba(0,0,0,.12); margin: 0; }.admin-brand-logo img { display: block; width: 100%; height: 100%; padding: 4px; object-fit: contain; }
 .admin-brand strong { color: #f5fff9; font-size: 13px; font-weight: 800; white-space: nowrap; }
 .admin-brand small { color: #c6e3d1; font-size: 10px; margin-top: 0; }
-.admin-navigation { display: flex; flex-direction: column; gap: 15px; margin-top: 32px; }
+.admin-navigation { display: flex; flex: 1 1 auto; flex-direction: column; gap: 15px; min-height: 0; margin-top: 32px; overflow-y: auto; overscroll-behavior: contain; }
 .admin-navigation button { border: 0; background: transparent; color: rgba(247,255,250,.88); display: flex; align-items: center; gap: 12px; width: 100%; min-height: 55px; padding: 0 15px; text-align: right; border-radius: 28px; font-size: 13px; font-weight: 650; transition: background .18s ease, color .18s ease, transform .18s ease; }
 .admin-navigation button > svg:first-child { flex: 0 0 22px; opacity: .9; }
 .admin-navigation button > span { flex: 1; min-width: 0; }
@@ -38,7 +38,7 @@
 .admin-navigation button.active { color: #fff; background: linear-gradient(100deg,#0bb77c,#08a96f); box-shadow: 0 8px 20px rgba(0,196,126,.19); font-weight: 800; }
 .admin-navigation button.active > svg { opacity: 1; }
 .admin-navigation button.active > :last-child { margin-right: auto; }
-.admin-sidebar-bottom { display: flex; flex-direction: column; gap: 9px; margin-top: auto; padding: 9px 0; }
+.admin-sidebar-bottom { display: flex; flex: 0 0 auto; flex-direction: column; gap: 9px; margin-top: auto; padding: 9px 0; }
 .admin-sidebar-bottom button { border: 1px solid rgba(224,247,233,.16); background: rgba(255,255,255,.07); color: #eefaf2; display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; min-height: 50px; padding: 9px 12px; text-align: center; border-radius: 16px; font-size: 12px; font-weight: 700; transition: background .18s ease; }
 .admin-sidebar-bottom button:hover { color: #fff; background: rgba(255,255,255,.14); }
 .admin-sidebar-bottom .admin-logout { color: #eefaf2; }
@@ -156,6 +156,15 @@
   .admin-brand-logo { flex-basis: 76px; width: 76px; height: 76px; }
   .admin-navigation { gap: 10px; margin-top: 22px; }
   .admin-navigation button { min-height: 49px; }
+}
+@media (max-height: 520px) {
+  .admin-sidebar { padding-top: 10px; padding-bottom: 8px; }
+  .admin-brand { min-height: 0; gap: 4px; padding-bottom: 8px; }
+  .admin-brand-logo { flex-basis: 60px; width: 60px; height: 60px; }
+  .admin-navigation { gap: 8px; margin-top: 12px; }
+  .admin-navigation button { min-height: 42px; }
+  .admin-sidebar-bottom { gap: 6px; padding: 5px 0; }
+  .admin-sidebar-bottom button { min-height: 40px; padding-top: 6px; padding-bottom: 6px; }
 }
 
 .admin-proposal-reset-panel { max-width: 940px; }
