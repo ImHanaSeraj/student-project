@@ -72,6 +72,24 @@ export function formatPersianDateTime(value) {
   return Number.isNaN(date.getTime()) ? 'ثبت نشده' : persianDateTimeFormatter.format(date);
 }
 
+/** Place the shared calendar wholly inside the visible viewport. */
+export function calculateCalendarPosition(trigger, calendar, viewport, margin = 12, gap = 8) {
+  const rightAligned = trigger.right - calendar.width;
+  const leftAligned = trigger.left;
+  let left = rightAligned >= margin
+    ? rightAligned
+    : (leftAligned + calendar.width <= viewport.width - margin ? leftAligned : viewport.width - calendar.width - margin);
+  left = Math.max(margin, Math.min(left, viewport.width - calendar.width - margin));
+
+  const below = trigger.bottom + gap;
+  const above = trigger.top - calendar.height - gap;
+  const top = below + calendar.height <= viewport.height - margin
+    ? below
+    : (above >= margin ? above : Math.max(margin, viewport.height - calendar.height - margin));
+
+  return { left, top };
+}
+
 /** Convert local date and time fields to a standards-compliant UTC ISO timestamp. */
 export function localDateTimeToIso(date, time) {
   if (!parseGregorianIsoDate(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time || '')) return null;

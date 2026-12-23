@@ -87,6 +87,18 @@ test('admin report export serializes filters and returns CSV as a blob', async (
   assert.match(await blob.text(), /SP-1,Proposal/);
 });
 
+test('admin activity filters send Persian-calendar selections as standard Gregorian ISO dates', async () => {
+  localStorage.setItem('student_project_token', 'admin-token');
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url, '/api/admin/activity?from=2026-12-01&to=2026-12-31');
+    assert.equal(options.method, 'GET');
+    assert.equal(options.cache, 'no-store');
+    assert.equal(options.headers.Authorization, 'Bearer admin-token');
+    return Response.json({ success: true, activities: [], pagination: { total: 0 } });
+  };
+  assert.equal((await api.getAdminActivity({ from: '2026-12-01', to: '2026-12-31' })).pagination.total, 0);
+});
+
 test('admin settings read and update use protected API endpoints and payload', async () => {
   localStorage.setItem('student_project_token', 'admin-token');
   let call = 0;

@@ -33,7 +33,10 @@
   z-index: 100;
   top: calc(100% + 8px);
   right: 0;
-  width: min(350px,calc(100vw - 36px));
+  width: min(350px,calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 14px;
   border: 1px solid #dce9e2;
   border-radius: 17px;

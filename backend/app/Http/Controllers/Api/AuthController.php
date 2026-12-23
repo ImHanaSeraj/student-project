@@ -92,6 +92,7 @@ class AuthController extends Controller
         // column collation treats uppercase and lowercase as different.
         $user = User::query()
             ->whereRaw('LOWER(email) = ?', [$credentials['email']])
+            ->where('is_anonymized', false)
             ->first();
 
         if (!$user || !Hash::check($credentials['password'], $user->password)) {

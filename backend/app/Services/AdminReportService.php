@@ -108,12 +108,13 @@ class AdminReportService
         $groups = $this->groupBreakdown($filters);
         $trend = $this->trend($filters);
         $roleCounts = array_fill_keys(User::ROLES, 0);
-        foreach (User::query()->select(['role', 'roles'])->cursor() as $account) {
+        foreach (User::query()->where('is_anonymized', false)->select(['role', 'roles'])->cursor() as $account) {
             foreach (User::ROLES as $role) {
                 if ($account->hasRole($role)) $roleCounts[$role]++;
             }
         }
         $reportUsers = User::query()
+            ->where('is_anonymized', false)
             ->select(['id', 'name', 'role', 'roles', 'is_active'])
             ->orderBy('name')
             ->get()
@@ -129,9 +130,9 @@ class AdminReportService
             'success' => true,
             'filters' => $filters,
             'stats' => [
-                'users' => User::count(),
-                'active_users' => User::where('is_active', true)->count(),
-                'inactive_users' => User::where('is_active', false)->count(),
+                'users' => User::where('is_anonymized', false)->count(),
+                'active_users' => User::where('is_anonymized', false)->where('is_active', true)->count(),
+                'inactive_users' => User::where('is_anonymized', false)->where('is_active', false)->count(),
                 'proposals' => (int) ($proposalStats->proposals ?? 0),
                 'pending_proposals' => (int) ($proposalStats->pending_proposals ?? 0),
                 'approved_proposals' => (int) ($proposalStats->approved_proposals ?? 0),

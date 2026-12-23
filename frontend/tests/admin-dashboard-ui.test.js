@@ -29,11 +29,14 @@ test('admin navigation exposes proposal oversight, reports, activity and general
 
 test('admin report range filters use the Persian calendar and keep ordered Gregorian ISO API values', () => {
   assert.match(dashboard, /import PersianDatePicker from '\.\/PersianDatePicker\.jsx'/);
-  assert.match(dashboard, /className="admin-report-date">از تاریخ<PersianDatePicker id="admin-report-from"/);
-  assert.match(dashboard, /className="admin-report-date">تا تاریخ<PersianDatePicker id="admin-report-to" value=\{reportFilters\.to\} min=\{reportFilters\.from\}/);
+  assert.match(dashboard, /className="admin-report-date">از تاریخ<PersianDatePicker id="admin-report-from" calendarClassName="admin-report-calendar"/);
+  assert.match(dashboard, /className="admin-report-date">تا تاریخ<PersianDatePicker id="admin-report-to" calendarClassName="admin-report-calendar" value=\{reportFilters\.to\} min=\{reportFilters\.from\}/);
   assert.match(dashboard, /reportFilters\.to < value\) setReportFilter\('to', ''\)/);
-  assert.match(css, /\.admin-report-date \.persian-calendar/);
-  assert.match(css, /\.admin-dark \.admin-report-date \.persian-calendar/);
+  assert.match(css, /\.admin-report-date \.persian-date-trigger/);
+  assert.match(css, /\.admin-report-calendar/);
+  assert.match(css, /\.admin-shell\.admin-dark \.persian-calendar\.admin-report-calendar/);
+  assert.match(dashboard, /id="admin-activity-from" calendarClassName="admin-report-calendar"/);
+  assert.match(dashboard, /id="admin-activity-to" calendarClassName="admin-report-calendar" value=\{activityFilters\.to\} min=\{activityFilters\.from\}/);
 });
 
 test('admin proposal details are read-only and present workflow, activity, student, group and files', () => {

@@ -8,6 +8,9 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\HasApiTokens;
 
 class User extends Authenticatable
@@ -44,8 +47,27 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'is_anonymized' => 'boolean',
             'roles' => 'array',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saving(function (User $user): void {
+            if ($user->isDirty('email') && self::isBlockedEmail((string) $user->email)) {
+                throw ValidationException::withMessages([
+                    'email' => ['این نشانی برای یک حساب حذف‌شده رزرو شده و قابل استفادهٔ مجدد نیست.'],
+                ]);
+            }
+        });
+    }
+
+    public static function isBlockedEmail(string $email): bool
+    {
+        if (!Schema::hasTable('blocked_account_emails')) return false;
+        $emailHash = hash('sha256', strtolower(trim($email)));
+        return DB::table('blocked_account_emails')->where('email_hash', $emailHash)->exists();
     }
 
     /**

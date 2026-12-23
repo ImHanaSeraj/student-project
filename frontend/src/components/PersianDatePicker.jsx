@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import {
+  calculateCalendarPosition,
   formatPersianIsoDate,
   gregorianIsoDateFromUtc,
   parseGregorianIsoDate,
@@ -23,12 +25,14 @@ function getTodayIso() {
   return gregorianIsoDateFromUtc(new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())));
 }
 
-export default function PersianDatePicker({ id, name, value, onChange, min }) {
+export default function PersianDatePicker({ id, name, value, onChange, min, calendarClassName = '' }) {
   const rootRef = useRef(null);
   const buttonRef = useRef(null);
+  const calendarRef = useRef(null);
   const initialDate = parseGregorianIsoDate(value) || parseGregorianIsoDate(getTodayIso());
   const initialParts = persianDateParts(initialDate);
   const [open, setOpen] = useState(false);
+  const [calendarPosition, setCalendarPosition] = useState(null);
   const [viewYear, setViewYear] = useState(initialParts.year);
   const [viewMonth, setViewMonth] = useState(initialParts.month);
   const selectedDate = parseGregorianIsoDate(value);
@@ -47,10 +51,36 @@ export default function PersianDatePicker({ id, name, value, onChange, min }) {
     setViewMonth(parts.month);
   }, [value]);
 
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    const updatePosition = () => {
+      const trigger = buttonRef.current?.getBoundingClientRect();
+      const calendar = calendarRef.current;
+      if (!trigger || !calendar) return;
+
+      const bounds = calendar.getBoundingClientRect();
+      const viewport = {
+        width: window.visualViewport?.width || window.innerWidth,
+        height: window.visualViewport?.height || window.innerHeight,
+      };
+      setCalendarPosition(calculateCalendarPosition(trigger, bounds, viewport));
+    };
+
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.visualViewport?.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.visualViewport?.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [open, viewYear, viewMonth]);
+
   useEffect(() => {
     if (!open) return undefined;
     const closeOnOutsideClick = (event) => {
-      if (!rootRef.current?.contains(event.target)) setOpen(false);
+      if (!rootRef.current?.contains(event.target) && !calendarRef.current?.contains(event.target)) setOpen(false);
     };
     const closeOnEscape = (event) => {
       if (event.key === 'Escape') {
@@ -86,6 +116,10 @@ export default function PersianDatePicker({ id, name, value, onChange, min }) {
     setOpen(false);
   };
 
+  const portalTarget = typeof document === 'undefined'
+    ? null
+    : (rootRef.current?.closest('.admin-shell') || document.body);
+
   return (
     <div className="persian-date-picker" ref={rootRef} dir="rtl">
       <button
@@ -104,8 +138,15 @@ export default function PersianDatePicker({ id, name, value, onChange, min }) {
       </button>
       <input type="hidden" name={name} value={selectedIso} />
 
-      {open && (
-        <div className="persian-calendar" id={`${id}-calendar`} role="dialog" aria-label="انتخاب تاریخ فارسی">
+      {open && portalTarget && createPortal(
+        <div
+          ref={calendarRef}
+          className={`persian-calendar ${calendarClassName}`.trim()}
+          id={`${id}-calendar`}
+          role="dialog"
+          aria-label="انتخاب تاریخ فارسی"
+          style={{ position: 'fixed', left: calendarPosition?.left ?? 12, top: calendarPosition?.top ?? 12, right: 'auto', visibility: calendarPosition ? 'visible' : 'hidden' }}
+        >
           <div className="persian-calendar-header">
             <button type="button" aria-label="ماه بعد" onClick={() => moveMonth(1)}><ChevronRight size={19} /></button>
             <strong>{monthTitle}</strong>
@@ -140,8 +181,7 @@ export default function PersianDatePicker({ id, name, value, onChange, min }) {
             <button type="button" disabled={Boolean(minIso && todayIso < minIso)} onClick={() => chooseDate(parseGregorianIsoDate(todayIso))}>امروز</button>
             {selectedDate && <button type="button" onClick={() => { onChange(''); setOpen(false); }}>پاک کردن</button>}
           </div>
-        </div>
-      )}
+        </div>, portalTarget)}
     </div>
   );
 }

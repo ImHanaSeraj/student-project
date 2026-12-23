@@ -228,26 +228,26 @@
 .admin-report-date .persian-date-trigger > svg:first-child { width: 15px; height: 15px; color: var(--admin-green); }
 .admin-report-date .persian-date-chevron { width: 14px; height: 14px; color: var(--admin-muted); }
 .admin-report-date .persian-date-trigger:focus-visible { outline: 3px solid rgba(20,157,109,.25); outline-offset: 2px; }
-.admin-report-date .persian-calendar { z-index: 150; width: min(330px,calc(100vw - 40px)); border-color: var(--admin-line); color: var(--admin-ink); background: var(--admin-surface); font-family: 'Vazirmatn', Tahoma, sans-serif; box-shadow: var(--admin-shadow); }
-.admin-report-date .persian-calendar-header strong { color: var(--admin-green-deep); }
-.admin-report-date .persian-calendar-header button { border-color: var(--admin-line); color: var(--admin-green-deep); background: var(--admin-green-soft); }
-.admin-report-date .persian-calendar-day { color: var(--admin-ink); }
-.admin-report-date .persian-calendar-day.selected { color: #fff; background: var(--admin-green); border-color: var(--admin-green); }
-.admin-report-date .persian-calendar-day.today:not(.selected) { border-color: var(--admin-green); color: var(--admin-green-deep); }
-.admin-report-date .persian-calendar-footer { border-color: var(--admin-line); }
-.admin-report-date .persian-calendar-footer button { color: var(--admin-green-deep); background: var(--admin-green-soft); }
+.admin-report-calendar { z-index: 150; width: min(330px,calc(100vw - 40px)); border-color: var(--admin-line); color: var(--admin-ink); background: var(--admin-surface); font-family: 'Vazirmatn', Tahoma, sans-serif; box-shadow: var(--admin-shadow); }
+.admin-report-calendar .persian-calendar-header strong { color: var(--admin-green-deep); }
+.admin-report-calendar .persian-calendar-header button { border-color: var(--admin-line); color: var(--admin-green-deep); background: var(--admin-green-soft); }
+.admin-report-calendar .persian-calendar-day { color: var(--admin-ink); }
+.admin-report-calendar .persian-calendar-day.selected { color: #fff; background: var(--admin-green); border-color: var(--admin-green); }
+.admin-report-calendar .persian-calendar-day.today:not(.selected) { border-color: var(--admin-green); color: var(--admin-green-deep); }
+.admin-report-calendar .persian-calendar-footer { border-color: var(--admin-line); }
+.admin-report-calendar .persian-calendar-footer button { color: var(--admin-green-deep); background: var(--admin-green-soft); }
 .admin-dark .admin-report-date .persian-date-trigger { border-color: var(--admin-line); color: var(--admin-ink); background: var(--admin-surface-soft); }
-.admin-dark .admin-report-date .persian-calendar { border-color: var(--admin-line); color: var(--admin-ink); background: var(--admin-surface); }
-.admin-dark .admin-report-date .persian-calendar-header strong { color: var(--admin-green-deep); }
-.admin-dark .admin-report-date .persian-calendar-header button { border-color: var(--admin-line); color: var(--admin-green-deep); background: var(--admin-green-soft); }
-.admin-dark .admin-report-date .persian-calendar-weekday { color: var(--admin-muted); }
-.admin-dark .admin-report-date .persian-calendar-day { color: var(--admin-ink); }
-.admin-dark .admin-report-date .persian-calendar-day:hover:not(:disabled) { color: var(--admin-ink); background: var(--admin-green-soft); }
-.admin-dark .admin-report-date .persian-calendar-day.today:not(.selected) { color: var(--admin-green-deep); }
-.admin-dark .admin-report-date .persian-calendar-day.selected { color: #fff; background: var(--admin-green); }
-.admin-dark .admin-report-date .persian-calendar-day:disabled { color: #63766a; }
-.admin-dark .admin-report-date .persian-calendar-footer { border-color: var(--admin-line); }
-.admin-dark .admin-report-date .persian-calendar-footer button { color: var(--admin-green-deep); background: var(--admin-green-soft); }
+.admin-shell.admin-dark .persian-calendar.admin-report-calendar { border-color: var(--admin-line); color: var(--admin-ink); background: var(--admin-surface); }
+.admin-shell.admin-dark .persian-calendar.admin-report-calendar .persian-calendar-header strong { color: var(--admin-green-deep); }
+.admin-shell.admin-dark .persian-calendar.admin-report-calendar .persian-calendar-header button { border-color: var(--admin-line); color: var(--admin-green-deep); background: var(--admin-green-soft); }
+.admin-shell.admin-dark .persian-calendar.admin-report-calendar .persian-calendar-weekday { color: var(--admin-muted); }
+.admin-shell.admin-dark .persian-calendar.admin-report-calendar .persian-calendar-day { color: var(--admin-ink); }
+.admin-shell.admin-dark .persian-calendar.admin-report-calendar .persian-calendar-day:hover:not(:disabled) { color: var(--admin-ink); background: var(--admin-green-soft); }
+.admin-shell.admin-dark .persian-calendar.admin-report-calendar .persian-calendar-day.today:not(.selected) { color: var(--admin-green-deep); }
+.admin-shell.admin-dark .persian-calendar.admin-report-calendar .persian-calendar-day.selected { color: #fff; background: var(--admin-green); }
+.admin-shell.admin-dark .persian-calendar.admin-report-calendar .persian-calendar-day:disabled { color: #63766a; }
+.admin-shell.admin-dark .persian-calendar.admin-report-calendar .persian-calendar-footer { border-color: var(--admin-line); }
+.admin-shell.admin-dark .persian-calendar.admin-report-calendar .persian-calendar-footer button { color: var(--admin-green-deep); background: var(--admin-green-soft); }
 .admin-report-loading { margin: 10px 0 0; color: var(--admin-muted); font-size: 10px; }
 .admin-report-visual-grid { align-items: stretch; }
 .admin-report-trend-chart { overflow: visible; }

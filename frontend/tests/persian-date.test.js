@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
+  calculateCalendarPosition,
   formatPersianDateTime,
   formatPersianIsoDate,
   gregorianIsoDateFromUtc,
@@ -24,11 +25,39 @@ test('the reusable calendar exposes Persian weekdays, a Persian label and RTL di
   }
   assert.match(component, /dir="rtl"/);
   assert.match(component, /انتخاب تاریخ فارسی/);
+  assert.match(component, /createPortal\(/);
+  assert.match(component, /getBoundingClientRect\(\)/);
+  assert.match(component, /visualViewport/);
   assert.match(component, /formatPersianIsoDate\(selectedIso\)/);
   assert.match(component, /if \(minIso && iso < minIso\) return/);
   assert.match(component, /disabled=\{Boolean\(minIso && todayIso < minIso\)\}/);
   assert.match(styles, /\.persian-calendar\s*\{/);
   assert.match(styles, /:root\[data-theme='dark'\] \.persian-calendar/);
+});
+
+test('calendar placement flips around both viewport edges and remains within desktop and compact viewports', () => {
+  const popup = { width: 330, height: 390 };
+  const farLeft = calculateCalendarPosition(
+    { left: 38, right: 118, top: 120, bottom: 160 }, popup, { width: 1280, height: 800 },
+  );
+  const farRight = calculateCalendarPosition(
+    { left: 1110, right: 1190, top: 120, bottom: 160 }, popup, { width: 1280, height: 800 },
+  );
+  const nearBottom = calculateCalendarPosition(
+    { left: 760, right: 840, top: 730, bottom: 770 }, popup, { width: 900, height: 800 },
+  );
+  const compact = calculateCalendarPosition(
+    { left: 10, right: 90, top: 180, bottom: 220 }, { width: 336, height: 300 }, { width: 360, height: 400 },
+  );
+
+  assert.ok(farLeft.left >= 12);
+  assert.ok(farLeft.left + popup.width <= 1280 - 12);
+  assert.ok(farRight.left >= 12);
+  assert.ok(farRight.left + popup.width <= 1280 - 12);
+  assert.ok(nearBottom.top + popup.height <= 800 - 12);
+  assert.ok(compact.left >= 12);
+  assert.ok(compact.left + 336 <= 360 - 12);
+  assert.ok(compact.top >= 12);
 });
 
 test('Gregorian ISO calendar values validate strictly and preserve UTC civil dates', () => {

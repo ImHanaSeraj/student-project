@@ -123,7 +123,7 @@ class AdminDashboardController extends Controller
     public function overview()
     {
         $roleCounts = array_fill_keys(self::ROLES, 0);
-        foreach (User::query()->select(['role', 'roles'])->cursor() as $user) {
+        foreach (User::query()->where('is_anonymized', false)->select(['role', 'roles'])->cursor() as $user) {
             foreach (self::ROLES as $role) {
                 if ($user->hasRole($role)) {
                     $roleCounts[$role]++;
@@ -144,6 +144,7 @@ class AdminDashboardController extends Controller
             ->groupBy('activity_date')
             ->pluck('total', 'activity_date');
         $userTrend = User::query()
+            ->where('is_anonymized', false)
             ->where('created_at', '>=', $firstDay)
             ->selectRaw('DATE(created_at) as activity_date, COUNT(*) as total')
             ->groupBy('activity_date')
@@ -168,9 +169,9 @@ class AdminDashboardController extends Controller
         return response()->json([
             'success' => true,
             'stats' => [
-                'users' => User::count(),
-                'active_users' => User::where('is_active', true)->count(),
-                'inactive_users' => User::where('is_active', false)->count(),
+                'users' => User::where('is_anonymized', false)->count(),
+                'active_users' => User::where('is_anonymized', false)->where('is_active', true)->count(),
+                'inactive_users' => User::where('is_anonymized', false)->where('is_active', false)->count(),
                 'proposals' => Proposal::count(),
                 'pending_proposals' => Proposal::whereIn('status', [
                     'submitted', 'supervisor_review', 'supervisor_approved',
@@ -537,10 +538,12 @@ class AdminDashboardController extends Controller
             'per_page' => ['nullable', 'integer', 'min:5', 'max:50'],
         ]);
 
-        $query = User::query()->select([
-            'id', 'name', 'email', 'role', 'roles', 'academic_group', 'academic_group_id',
-            'is_active', 'created_at', 'updated_at',
-        ]);
+        $query = User::query()
+            ->where('is_anonymized', false)
+            ->select([
+                'id', 'name', 'email', 'role', 'roles', 'academic_group', 'academic_group_id',
+                'is_active', 'created_at', 'updated_at',
+            ]);
 
         if (!empty($filters['q'])) {
             $search = trim($filters['q']);
@@ -702,6 +705,7 @@ class AdminDashboardController extends Controller
 
     public function updateUser(Request $request, User $user)
     {
+        abort_if($user->is_anonymized, 404);
         if ($this->isProtectedAdmin($user)) {
             throw ValidationException::withMessages([
                 'user' => ['حساب مدیر اصلیِ پیکربندی‌شده از ویرایش، تغییر نقش، تغییر گروه و تغییر گذرواژه محافظت شده است.'],
@@ -843,6 +847,7 @@ class AdminDashboardController extends Controller
     public function deleteUser(Request $request, User $user)
     {
         $this->assertSystemAdmin($request);
+        abort_if($user->is_anonymized, 404);
 
         if ((int) $request->user()->id === (int) $user->id) {
             throw ValidationException::withMessages(['user' => ['مدیر واردشده نمی‌تواند حساب خودش را حذف یا غیرفعال کند.']]);
@@ -941,11 +946,12 @@ class AdminDashboardController extends Controller
     public function groups()
     {
         $groups = AcademicGroup::query()
-            ->with('industryLiaisons:id,name,email,role,roles,is_active')
+            ->with(['industryLiaisons' => fn ($query) => $query->where('is_anonymized', false)])
             ->orderBy('name')
             ->get()
             ->map(function (AcademicGroup $group) {
                 $usersCount = User::query()
+                    ->where('is_anonymized', false)
                     ->where(function ($query) use ($group) {
                         $query->where('academic_group_id', $group->id)
                             ->orWhere('academic_group', $group->name)
