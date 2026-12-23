@@ -15,6 +15,7 @@ export default function InternalNotifications({ theme = 'light' }) {
   const initialLoadComplete = useRef(false);
   const mounted = useRef(true);
   const [error, setError] = useState('');
+  const [initialLoadFailed, setInitialLoadFailed] = useState(false);
 
   const refresh = async () => {
     if (refreshInFlight.current) return;
@@ -31,14 +32,18 @@ export default function InternalNotifications({ theme = 'light' }) {
       setItems(Array.isArray(result.notifications) ? result.notifications : []);
       setUnread(Number(result.unread_count) || 0);
       setError('');
+      setInitialLoadFailed(false);
+      initialLoadComplete.current = true;
     } catch (err) {
-      if (mounted.current && !isApiAbortError(err)) setError(err.message || 'دریافت اعلان‌ها انجام نشد.');
+      if (mounted.current && !isApiAbortError(err)) {
+        setError(err.message || 'دریافت اعلان‌ها انجام نشد.');
+        if (isInitial) setInitialLoadFailed(true);
+      }
     } finally {
       if (refreshController.current === controller) {
         refreshInFlight.current = false;
         refreshController.current = null;
         if (mounted.current) {
-          initialLoadComplete.current = true;
           setInitialLoading(false);
           setRefreshing(false);
         }
@@ -80,9 +85,9 @@ export default function InternalNotifications({ theme = 'light' }) {
       </button>
       {open && <section className="internal-notifications-popover" aria-label="فهرست اعلان‌ها">
         <header><div><strong>اعلان‌های داخلی</strong><small>{unread.toLocaleString('fa-IR')} خوانده‌نشده</small></div><button type="button" onClick={refresh} disabled={initialLoading || refreshing} aria-busy={initialLoading || refreshing} aria-label="به‌روزرسانی اعلان‌ها"><LoaderCircle size={17} className={initialLoading || refreshing ? 'internal-notifications-spin' : ''} /></button></header>
-        {error && <p className="internal-notifications-error" role="alert">{error}</p>}
+        {error && !initialLoadFailed && items.length > 0 && <p className="internal-notifications-error" role="alert">{error}</p>}
         {refreshing && <p className="internal-notifications-refreshing" role="status" aria-live="polite"><LoaderCircle size={14} className="internal-notifications-spin" aria-hidden="true" /> در حال به‌روزرسانی اعلان‌ها…</p>}
-        {initialLoading ? <p className="internal-notifications-empty" role="status" aria-live="polite">در حال دریافت اعلان‌ها…</p> : items.length === 0 ? <p className="internal-notifications-empty">اعلانی برای نمایش وجود ندارد.</p> : <ul>{items.map((item) => <li key={item.id} className={item.read_at ? '' : 'unread'}>
+        {initialLoading ? <p className="internal-notifications-empty" role="status" aria-live="polite">در حال دریافت اعلان‌ها…</p> : initialLoadFailed || (error && items.length === 0) ? <div className="internal-notifications-initial-error" role="alert"><p>{error || 'دریافت اعلان‌ها انجام نشد.'}</p><button type="button" onClick={refresh} disabled={initialLoading || refreshing}>تلاش مجدد</button></div> : items.length === 0 ? <p className="internal-notifications-empty">اعلانی برای نمایش وجود ندارد.</p> : <ul>{items.map((item) => <li key={item.id} className={item.read_at ? '' : 'unread'}>
           <button type="button" className="internal-notification-item" onClick={() => readNotification(item)}>
             <span className="internal-notification-copy"><strong>{item.title}</strong><span>{item.message}</span><time>{formatPersianDateTime(item.created_at)}</time></span>
             {!item.read_at && <span className="internal-notification-unread" aria-label="خوانده‌نشده" />}

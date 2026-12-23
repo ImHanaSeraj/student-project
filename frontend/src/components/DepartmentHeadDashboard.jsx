@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import ThemeToggle from './ThemeToggle.jsx';
 import InternalNotifications from './InternalNotifications.jsx';
+import { getEmptyListMessage } from '../lib/emptyListMessage.js';
 import SkeletonCards from './SkeletonCards.jsx';
 import useModalAccessibility from '../hooks/useModalAccessibility.js';
 import SuccessMark from './SuccessMark.jsx';
@@ -313,7 +314,14 @@ export default function DepartmentHeadDashboard({
     );
   };
 
-  const renderProposalList = () => (
+  const renderProposalList = () => {
+    const emptyMessage = getEmptyListMessage({
+      total: proposals.length,
+      filters: { query: proposalSearch, status: proposalStatus },
+      empty: 'پروپوزالی در صف بررسی نیست.',
+      filtered: 'با جست‌وجو یا فیلتر فعلی نتیجه‌ای پیدا نشد.',
+    });
+    return (
     <section className="dh-section-page">
       <div className="dh-page-heading">
         <div><h1>پروپوزال‌های گروه</h1><p>پروپوزال‌هایی که در مرحله بررسی مدیر گروه قرار دارند.</p></div>
@@ -326,7 +334,7 @@ export default function DepartmentHeadDashboard({
         <label>مرتب‌سازی بر اساس<select aria-label="مرتب‌سازی پروپوزال‌های گروه بر اساس" value={proposalSort.by} onChange={(event) => setProposalSort((current) => ({ ...current, by: event.target.value }))}><option value="date">تاریخ ارسال</option><option value="title">عنوان</option><option value="student">دانشجو</option><option value="status">وضعیت</option></select></label>
         <button type="button" aria-label={`تغییر جهت مرتب‌سازی: ${proposalSort.direction === 'asc' ? 'صعودی' : 'نزولی'}`} onClick={() => setProposalSort((current) => ({ ...current, direction: current.direction === 'asc' ? 'desc' : 'asc' }))}>{proposalSort.direction === 'asc' ? 'صعودی' : 'نزولی'}</button>
       </div>}
-      <p className="dh-filter-announcement" role="status" aria-live="polite">{visibleProposals.length ? `${visibleProposals.length} نتیجه از ${proposals.length} پروپوزال` : proposals.length ? 'با جست‌وجو یا فیلتر فعلی نتیجه‌ای پیدا نشد.' : 'پروپوزالی در صف بررسی نیست.'}</p>
+      <p className="dh-filter-announcement" role="status" aria-live="polite">{visibleProposals.length ? `${visibleProposals.length} نتیجه از ${proposals.length} پروپوزال` : emptyMessage}</p>
       {visibleProposals.length ? (
         <section className="dh-proposal-list">
           {visibleProposals.map((proposal) => (
@@ -342,9 +350,10 @@ export default function DepartmentHeadDashboard({
             </article>
           ))}
         </section>
-      ) : <EmptyState text="در حال حاضر پروپوزال ارجاع‌شده‌ای برای بررسی وجود ندارد." />}
+      ) : <EmptyState text={emptyMessage} />}
     </section>
-  );
+    );
+  };
 
   const renderReports = () => {
     const rate = statisticsReady

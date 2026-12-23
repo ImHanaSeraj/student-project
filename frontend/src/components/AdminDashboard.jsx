@@ -45,6 +45,7 @@ import {
   updateAdminUser,
 } from '../services/api.js';
 import adminDashboardBanner from '../assets/admin-dashboard-banner.jpg';
+import { getEmptyListMessage } from '../lib/emptyListMessage.js';
 import logo from '../assets/logo.png';
 import ThemeToggle from './ThemeToggle.jsx';
 import SkeletonCards from './SkeletonCards.jsx';
@@ -106,14 +107,20 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
   const [mobileNav, setMobileNav] = useState(false);
   const [overview, setOverview] = useState(null);
   const [overviewLoading, setOverviewLoading] = useState(true);
+  const [overviewRequestError, setOverviewRequestError] = useState('');
   const [users, setUsers] = useState([]);
   const [userPagination, setUserPagination] = useState({ current_page: 1, last_page: 1, total: 0 });
   const [usersLoading, setUsersLoading] = useState(false);
+  const [usersRequestError, setUsersRequestError] = useState('');
+  const [userRetryKey, setUserRetryKey] = useState(0);
   const [groups, setGroups] = useState([]);
   const [groupsLoading, setGroupsLoading] = useState(false);
+  const [groupsRequestError, setGroupsRequestError] = useState('');
   const [activities, setActivities] = useState([]);
   const [activityPagination, setActivityPagination] = useState({ current_page: 1, last_page: 1, total: 0 });
   const [activityLoading, setActivityLoading] = useState(false);
+  const [activityRequestError, setActivityRequestError] = useState('');
+  const [activityRetryKey, setActivityRetryKey] = useState(0);
   const [activitySearch, setActivitySearch] = useState('');
   const [activityFilters, setActivityFilters] = useState({ action: '', from: '', to: '' });
   const [activityPage, setActivityPage] = useState(1);
@@ -133,6 +140,8 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
   const [reportFilters, setReportFilters] = useState({ status: '', group_id: '', from: '', to: '', user_id: '', q: '' });
   const [reportData, setReportData] = useState(null);
   const [reportLoading, setReportLoading] = useState(false);
+  const [reportRequestError, setReportRequestError] = useState('');
+  const [reportRetryKey, setReportRetryKey] = useState(0);
   const [exportingReport, setExportingReport] = useState(false);
   const [error, setError] = useState('');
   const [modalError, setModalError] = useState('');
@@ -163,8 +172,10 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
     try {
       const result = await getAdminOverview();
       setOverview(result);
+      setOverviewRequestError('');
       setError('');
     } catch (requestError) {
+      setOverviewRequestError(requestError.message || 'دریافت آمار سامانه ممکن نشد.');
       setError(requestError.message || 'دریافت آمار سامانه ممکن نشد.');
     } finally {
       setOverviewLoading(false);
@@ -172,11 +183,13 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
   };
   const refreshGroups = async () => {
     setGroupsLoading(true);
+    setGroupsRequestError('');
     try {
       const result = await getAdminGroups();
       setGroups(result.groups || []);
+      setGroupsRequestError('');
     } catch (requestError) {
-      setError(requestError.message || 'دریافت گروه‌ها ممکن نشد.');
+      setGroupsRequestError(requestError.message || 'دریافت گروه‌ها ممکن نشد.');
     } finally {
       setGroupsLoading(false);
     }
@@ -193,50 +206,55 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
     if (activePage !== 'users') return undefined;
     let cancelled = false;
     setUsersLoading(true);
+    setUsersRequestError('');
     const timer = window.setTimeout(() => {
       getAdminUsers({ q: search, role: roleFilter, group: groupFilter, status: statusFilter, sort_by: userSort.by, sort_direction: userSort.direction, page: userPage, per_page: 12 })
         .then((result) => {
           if (cancelled) return;
           setUsers(result.users || []);
           setUserPagination(result.pagination || { current_page: 1, last_page: 1, total: 0 });
+          setUsersRequestError('');
           setError('');
         })
-        .catch((requestError) => { if (!cancelled) setError(requestError.message || 'دریافت کاربران ممکن نشد.'); })
+        .catch((requestError) => { if (!cancelled) setUsersRequestError(requestError.message || 'دریافت کاربران ممکن نشد.'); })
         .finally(() => { if (!cancelled) setUsersLoading(false); });
     }, search ? 220 : 0);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [activePage, search, roleFilter, groupFilter, statusFilter, userPage, userSort]);
+  }, [activePage, search, roleFilter, groupFilter, statusFilter, userPage, userSort, userRetryKey]);
 
   useEffect(() => {
     if (activePage !== 'activity') return undefined;
     let cancelled = false;
     setActivityLoading(true);
+    setActivityRequestError('');
     const timer = window.setTimeout(() => {
       getAdminActivity({ q: activitySearch, ...activityFilters, page: activityPage, per_page: 20 })
         .then((result) => {
           if (cancelled) return;
           setActivities(result.activities || []);
           setActivityPagination(result.pagination || { current_page: 1, last_page: 1, total: 0 });
+          setActivityRequestError('');
           setError('');
         })
-        .catch((requestError) => { if (!cancelled) setError(requestError.message || 'دریافت گزارش فعالیت ممکن نشد.'); })
+        .catch((requestError) => { if (!cancelled) setActivityRequestError(requestError.message || 'دریافت گزارش فعالیت ممکن نشد.'); })
         .finally(() => { if (!cancelled) setActivityLoading(false); });
     }, activitySearch ? 220 : 0);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [activePage, activitySearch, activityFilters, activityPage]);
+  }, [activePage, activitySearch, activityFilters, activityPage, activityRetryKey]);
 
   useEffect(() => {
     if (activePage !== 'reports') return undefined;
     let cancelled = false;
     setReportLoading(true);
+    setReportRequestError('');
     const timer = window.setTimeout(() => {
       getAdminReport(reportFilters)
-        .then((result) => { if (!cancelled) { setReportData(result); setError(''); } })
-        .catch((requestError) => { if (!cancelled) setError(requestError.message || 'دریافت آمار فیلترشده ناموفق بود.'); })
+        .then((result) => { if (!cancelled) { setReportData(result); setReportRequestError(''); setError(''); } })
+        .catch((requestError) => { if (!cancelled) setReportRequestError(requestError.message || 'دریافت آمار فیلترشده ناموفق بود.'); })
         .finally(() => { if (!cancelled) setReportLoading(false); });
     }, reportFilters.q ? 220 : 0);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [activePage, reportFilters]);
+  }, [activePage, reportFilters, reportRetryKey]);
 
   const changePage = (page) => { setActivePage(page); setMobileNav(false); setError(''); };
   const changeUserFilter = (setter, value) => { setter(value); setUserPage(1); };
@@ -463,11 +481,11 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
       <div className="admin-overview-grid">
         <section className="admin-panel admin-trend-panel">
           <PanelTitle icon={Activity} title="روند فعالیت سامانه" caption="بر پایه داده‌های واقعی هفت روز اخیر" />
-          <ActivityChart data={overview?.trend || []} />
+          <ActivityChart data={overview?.trend || []} requestError={!overview ? overviewRequestError : ''} onRetry={refreshOverview} />
         </section>
         <section className="admin-panel admin-status-panel">
           <PanelTitle icon={BookOpenCheck} title="وضعیت پروپوزال‌ها" caption="توزیع فعلی از پایگاه داده" />
-          <StatusDonut data={proposalStatusData} total={stats.proposals || 0} />
+          <StatusDonut data={proposalStatusData} total={stats.proposals || 0} requestError={!overview ? overviewRequestError : ''} onRetry={refreshOverview} />
         </section>
       </div>
 
@@ -492,7 +510,15 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
     </>
   );
 
-  const renderUsers = () => (
+  const renderUsers = () => {
+    const emptyMessage = getEmptyListMessage({
+      total: userPagination.total,
+      filters: { search, roleFilter, groupFilter, statusFilter },
+      empty: 'هنوز کاربری در سامانه ثبت نشده است.',
+      filtered: 'کاربری با جست‌وجو یا فیلترهای انتخاب‌شده پیدا نشد.',
+      pageEmpty: 'در این صفحه کاربری برای نمایش وجود ندارد؛ صفحه‌بندی را بررسی کنید.',
+    });
+    return (
     <section className="admin-panel admin-users-panel">
       <div className="admin-section-toolbar">
         <PanelTitle icon={Users} title="همه کاربران" caption={`${faNumber(userPagination.total)} حساب، با نمایش نقش‌های چندگانه`} />
@@ -507,6 +533,7 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
         <button type="button" className="admin-secondary-button" aria-label={`تغییر جهت مرتب‌سازی کاربران: ${userSort.direction === 'asc' ? 'صعودی' : 'نزولی'}`} onClick={() => setUserSort((current) => ({ ...current, direction: current.direction === 'asc' ? 'desc' : 'asc' }))}>{userSort.direction === 'asc' ? 'صعودی' : 'نزولی'}</button>
       </div>
       <p className="admin-muted" role="status" aria-live="polite">{faNumber(userPagination.total)} کاربر؛ صفحه {faNumber(userPage)} از {faNumber(userPagination.last_page || 1)}</p>
+      {usersRequestError && <RequestNotice message={usersRequestError} onRetry={() => setUserRetryKey((value) => value + 1)} disabled={usersLoading} />}
       {usersLoading ? <SkeletonCards count={4} /> : users.length ? (
         <div className="admin-table-wrap">
           <table className="admin-users-table">
@@ -529,10 +556,11 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
             ))}</tbody>
           </table>
         </div>
-      ) : <EmptyState icon={Users} text="کاربری مطابق فیلترهای انتخاب‌شده پیدا نشد." />}
+      ) : usersRequestError ? null : <EmptyState icon={Users} text={emptyMessage} />}
       <Pagination pagination={userPagination} onPage={setUserPage} />
     </section>
-  );
+    );
+  };
 
   const renderRoles = () => (
     <section className="admin-role-page">
@@ -553,6 +581,7 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
   const renderGroups = () => (
     <section className="admin-panel admin-groups-panel">
       <div className="admin-section-toolbar"><PanelTitle icon={Building2} title="گروه‌های آموزشی" caption={`${faNumber(groups.length)} گروه در پایگاه داده`} /><button className="admin-primary-button" type="button" onClick={() => openGroupEditor()}><Plus size={17} /> افزودن گروه</button></div>
+      {groupsRequestError && <RequestNotice message={groupsRequestError} onRetry={refreshGroups} disabled={groupsLoading} />}
       {groupsLoading ? <SkeletonCards count={3} /> : groups.length ? (
         <div className="admin-group-grid">{groups.map((group) => (
           <article className={`admin-group-card ${group.is_active ? '' : 'is-inactive'}`} key={group.id}>
@@ -565,7 +594,7 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
             </div>
           </article>
         ))}</div>
-      ) : <EmptyState icon={Building2} text="هنوز گروه آموزشی در پایگاه داده ثبت نشده است." />}
+      ) : groupsRequestError ? null : <EmptyState icon={Building2} text="هنوز گروه آموزشی در پایگاه داده ثبت نشده است." />}
     </section>
   );
 
@@ -617,14 +646,14 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
           {reportLoading && reportData && <p className="admin-report-loading" role="status">در حال به‌روزرسانی گزارش‌های فیلترشده…</p>}
         </section>
 
-        {reportLoading && !reportData ? <SkeletonCards count={4} /> : (
+        {reportRequestError && !reportData ? <RequestNotice message={reportRequestError} onRetry={() => setReportRetryKey((value) => value + 1)} disabled={reportLoading} /> : reportLoading && !reportData ? <SkeletonCards count={4} /> : <>
+          {reportRequestError && reportData && <RequestNotice message={reportRequestError} onRetry={() => setReportRetryKey((value) => value + 1)} disabled={reportLoading} />}
           <div className="admin-report-summary-grid">
             <StatCard label="پروپوزال‌های منطبق" value={reportStats.proposals} icon={FileText} tone="violet" note={`${faNumber(reportStats.approved_proposals)} تأیید نهایی`} />
             <StatCard label="اقدامات بررسی ثبت‌شده" value={reportStats.review_actions} icon={ShieldCheck} tone="blue" note={`${faNumber(reportStats.revision_requests)} درخواست اصلاح`} />
             <StatCard label="پیگیری‌های ارتباط با صنعت" value={reportStats.liaison_follow_ups} icon={Activity} tone="mint" note={`${faNumber(reportStats.liaison_actions)} کل اقدامات اداری`} />
             <StatCard label="گروه‌های دارای پرونده" value={reportStats.groups} icon={Building2} tone="gold" note={`${faNumber(reportStats.pending_proposals)} پروپوزال در گردش`} />
           </div>
-        )}
 
         <div className="admin-overview-grid admin-report-visual-grid">
           <section className="admin-panel admin-trend-panel">
@@ -676,18 +705,29 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
         </div>
 
         <section className="admin-panel admin-report-roles"><PanelTitle icon={Shield} title="ترکیب نقش‌های کاربران" caption="نمای کلی کاربران سامانه؛ حساب‌های چندنقشی در هر نقش محاسبه شده‌اند" /><div className="admin-role-count-list">{roleData.map(({ key, label, icon: Icon, count, tone }) => <div key={key} className={`admin-role-count-row ${tone}`}><span><Icon size={18} />{label}</span><strong>{faNumber(count)}</strong></div>)}</div></section>
+        </>}
       </>
     );
   };
 
-  const renderActivity = () => (
+  const renderActivity = () => {
+    const emptyMessage = getEmptyListMessage({
+      total: activityPagination.total,
+      filters: { search: activitySearch, ...activityFilters },
+      empty: 'هنوز رویدادی در سامانه ثبت نشده است. فعالیت‌های واقعی از این پس در این بخش ثبت می‌شوند.',
+      filtered: 'برای جست‌وجو یا فیلترهای انتخاب‌شده رویدادی پیدا نشد.',
+      pageEmpty: 'در این صفحه رویدادی برای نمایش وجود ندارد.',
+    });
+    return (
     <section className="admin-panel admin-activity-panel">
       <div className="admin-section-toolbar"><PanelTitle icon={Activity} title="گزارش فعالیت سامانه" caption={`${faNumber(activityPagination.total)} رویداد ثبت‌شده در پایگاه داده`} /><label className="admin-search admin-activity-search"><Search size={17} /><input value={activitySearch} onChange={(event) => { setActivitySearch(event.target.value); setActivityPage(1); }} placeholder="جستجو در فعالیت‌ها..." /></label></div>
       <div className="admin-activity-filter-controls"><label>نوع عملیات<select value={activityFilters.action} onChange={(event) => { setActivityFilters({ ...activityFilters, action: event.target.value }); setActivityPage(1); }}><option value="">همه عملیات</option>{['user.created', 'user.updated', 'user.deactivated', 'user.deleted', 'group.created', 'group.updated', 'group.deleted', 'settings.updated', 'proposal.deleted', 'admin.proposals.reset'].map((action) => <option key={action} value={action}>{action}</option>)}</select></label><label className="admin-report-date">از تاریخ<PersianDatePicker id="admin-activity-from" calendarClassName="admin-report-calendar" value={activityFilters.from} onChange={(value) => { setActivityFilters((current) => ({ ...current, from: value, ...(value && current.to && current.to < value ? { to: '' } : {}) })); setActivityPage(1); }} /></label><label className="admin-report-date">تا تاریخ<PersianDatePicker id="admin-activity-to" calendarClassName="admin-report-calendar" value={activityFilters.to} min={activityFilters.from} onChange={(value) => { setActivityFilters((current) => ({ ...current, to: value })); setActivityPage(1); }} /></label></div>
-      {activityLoading ? <SkeletonCards count={4} layout="list" /> : activities.length ? <ActivityList items={activities} /> : <EmptyState icon={Activity} text={activitySearch.trim() || activityFilters.action || activityFilters.from || activityFilters.to ? 'برای فیلترهای انتخاب‌شده رویدادی پیدا نشد.' : activityPagination.total === 0 ? 'هنوز رویدادی ثبت نشده است. فعالیت‌های واقعی از این پس در این بخش ثبت می‌شوند.' : 'در این صفحه رویدادی برای نمایش وجود ندارد.'} />}
+      {activityRequestError && <RequestNotice message={activityRequestError} onRetry={() => setActivityRetryKey((value) => value + 1)} disabled={activityLoading} />}
+      {activityLoading ? <SkeletonCards count={4} layout="list" /> : activities.length ? <ActivityList items={activities} /> : activityRequestError ? null : <EmptyState icon={Activity} text={emptyMessage} />}
       <Pagination pagination={activityPagination} onPage={setActivityPage} />
     </section>
-  );
+    );
+  };
 
   const renderContent = () => {
     if (activePage === 'users') return renderUsers();
@@ -725,7 +765,7 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
         <main className="admin-content">
           {notice && <div className="admin-success-toast" role="status"><SuccessMark /><span>{notice}</span><button type="button" onClick={() => setNotice('')} aria-label="بستن"><X size={16} /></button></div>}
           {error && <div className="admin-error-banner" role="alert"><span>{error}</span><button type="button" onClick={() => setError('')} aria-label="بستن"><X size={16} /></button></div>}
-          {activePage !== 'overview' && <div className="admin-page-heading"><div><span>مدیریت و گزارش</span><h1>{activeMenu.label}</h1></div><button className="admin-refresh-button" type="button" onClick={() => { if (activePage === 'users') setUserPage((page) => page); else if (activePage === 'groups') refreshGroups(); else if (activePage === 'activity') setActivityPage((page) => page); refreshOverview(); }}><RefreshCw size={16} /> به‌روزرسانی</button></div>}
+          {activePage !== 'overview' && <div className="admin-page-heading"><div><span>مدیریت و گزارش</span><h1>{activeMenu.label}</h1></div><button className="admin-refresh-button" type="button" onClick={() => { if (activePage === 'users') setUserRetryKey((value) => value + 1); else if (activePage === 'groups') refreshGroups(); else if (activePage === 'activity') setActivityRetryKey((value) => value + 1); else if (activePage === 'reports') setReportRetryKey((value) => value + 1); refreshOverview(); }}><RefreshCw size={16} /> به‌روزرسانی</button></div>}
           {activePage === 'overview' && overviewLoading && !overview ? <div className="admin-overview-loading"><SkeletonCards count={4} /><SkeletonCards count={2} /></div> : renderContent()}
         </main>
       </div>
@@ -745,13 +785,15 @@ function PanelTitle({ icon: Icon, title, caption, actionLabel, onAction }) {
   return <header className="admin-panel-heading"><div className="admin-panel-title"><span><Icon size={18} /></span><div><h2>{title}</h2>{caption && <p>{caption}</p>}</div></div>{actionLabel && <button type="button" onClick={onAction}>{actionLabel}<ChevronLeft size={15} /></button>}</header>;
 }
 
-function ActivityChart({ data }) {
+function ActivityChart({ data, requestError = '', onRetry }) {
   const width = 720;
   const height = 210;
   const padding = { top: 20, right: 20, bottom: 38, left: 36 };
   const proposals = data.map((item) => Number(item.proposals || 0));
   const users = data.map((item) => Number(item.users || 0));
   const max = Math.max(1, ...proposals, ...users);
+  if (requestError) return <ChartEmptyState text={`دریافت داده‌های نمودار ناموفق بود: ${requestError}`} onRetry={onRetry} error />;
+  if (!data.length || ![...proposals, ...users].some((value) => value > 0)) return <ChartEmptyState text="در این بازه زمانی داده‌ای برای نمایش نمودار ثبت نشده است." />;
   const xFor = (index) => padding.left + (data.length < 2 ? 0 : index * (width - padding.left - padding.right) / (data.length - 1));
   const yFor = (value) => padding.top + (1 - value / max) * (height - padding.top - padding.bottom);
   const pathFor = (values) => values.map((value, index) => `${index ? 'L' : 'M'}${xFor(index)},${yFor(value)}`).join(' ');
@@ -776,6 +818,7 @@ function ReportTrendChart({ data, granularity }) {
   const yFor = (value) => padding.top + (1 - value / max) * (height - padding.top - padding.bottom);
   const pathFor = (points) => points.map((value, index) => `${index ? 'L' : 'M'}${xFor(index)},${yFor(value)}`).join(' ');
   const showDate = (index) => data.length <= 8 || index === 0 || index === data.length - 1 || index % Math.ceil(data.length / 6) === 0;
+  if (!data.length || !Object.values(values).flat().some((value) => value > 0)) return <ChartEmptyState text="در بازهٔ انتخاب‌شده رویدادی برای نمایش در نمودار روند ثبت نشده است." />;
 
   return <div className="admin-chart-wrap"><svg className="admin-activity-chart admin-report-trend-chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="روند پروپوزال‌ها، بررسی‌ها و اقدامات ارتباط با صنعت">
     {[0, .33, .66, 1].map((ratio) => { const y = padding.top + ratio * (height - padding.top - padding.bottom); return <g key={ratio}><line x1={padding.left} x2={width - padding.right} y1={y} y2={y} /><text x={padding.left - 9} y={y + 4} textAnchor="end">{faNumber(Math.round(max * (1 - ratio)))}</text></g>; })}
@@ -784,7 +827,8 @@ function ReportTrendChart({ data, granularity }) {
   </svg><div className="admin-chart-legend admin-report-trend-legend">{series.map(({ key, label, className }) => <span key={key}><i className={className} />{label}</span>)}</div></div>;
 }
 
-function StatusDonut({ data, total }) {
+function StatusDonut({ data, total, requestError = '', onRetry }) {
+  if (requestError) return <ChartEmptyState text={`دریافت داده‌های وضعیت ناموفق بود: ${requestError}`} onRetry={onRetry} error />;
   let cursor = 0;
   const segments = data.filter((item) => item.count > 0).map((item) => {
     const start = cursor;
@@ -792,7 +836,7 @@ function StatusDonut({ data, total }) {
     return `${item.color} ${start}% ${cursor}%`;
   });
   const background = segments.length ? `conic-gradient(${segments.join(',')})` : 'conic-gradient(#9eaaa3 0 100%)';
-  return <div className="admin-status-donut-wrap"><div className="admin-status-donut" style={{ '--donut-bg': background }}><div><strong>{faNumber(total)}</strong><span>پروپوزال</span></div></div><ul className="admin-status-legend">{data.length ? data.map((item) => <li key={item.status}><span><i style={{ background: item.color }} />{item.label}</span><strong>{faNumber(item.count)}</strong></li>) : <li className="admin-muted">داده‌ای ثبت نشده است.</li>}</ul></div>;
+  return <div className="admin-status-donut-wrap"><div className="admin-status-donut" style={{ '--donut-bg': background }}><div><strong>{faNumber(total)}</strong><span>پروپوزال</span></div></div><ul className="admin-status-legend">{Number(total) === 0 ? <li className="admin-muted">در بازهٔ انتخاب‌شده پروپوزالی ثبت نشده است.</li> : data.length ? data.map((item) => <li key={item.status}><span><i style={{ background: item.color }} />{item.label}</span><strong>{faNumber(item.count)}</strong></li>) : <li className="admin-muted">جزئیات توزیع وضعیت در دسترس نیست.</li>}</ul></div>;
 }
 
 function ActivityList({ items, emptyText = 'فعالیتی برای نمایش وجود ندارد.' }) {
@@ -808,6 +852,14 @@ function Pagination({ pagination, onPage }) {
 }
 
 function EmptyState({ icon: Icon, text }) { return <div className="admin-empty-state"><span><Icon size={24} /></span><p>{text}</p></div>; }
+
+function RequestNotice({ message, onRetry, disabled = false }) {
+  return <div className="admin-request-error" role="alert"><span>{message}</span><button className="admin-secondary-button" type="button" onClick={onRetry} disabled={disabled}>{disabled ? 'در حال تلاش…' : 'تلاش مجدد'}</button></div>;
+}
+
+function ChartEmptyState({ text, onRetry, error = false }) {
+  return <div className="admin-empty-state admin-chart-empty" role={error ? 'alert' : 'status'}><span><BarChart3 size={24} /></span><p>{text}</p>{onRetry && <button className="admin-secondary-button" type="button" onClick={onRetry}>تلاش مجدد</button>}</div>;
+}
 
 function UserModal({ mode, form, setForm, groups, saving, error, onClose, onSubmit, onToggleRole, onToggleManagedGroup }) {
   const dialogRef = useRef(null);

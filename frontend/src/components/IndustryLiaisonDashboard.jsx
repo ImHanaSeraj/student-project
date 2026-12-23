@@ -8,6 +8,7 @@ import InternalNotifications from './InternalNotifications.jsx';
 import PersianDatePicker from './PersianDatePicker.jsx';
 import { academicGroupName } from '../lib/academicGroupName.js';
 import { filterProposalRecords, filterStaffRecords, getAdministrativeStatus, sortList } from '../lib/dataListControls.js';
+import { hasActiveFilters } from '../lib/emptyListMessage.js';
 import { formatPersianDateTime, localDateTimeToIso } from '../lib/persianDate.js';
 import { Activity, Sun, Moon, ArrowLeft, Leaf,
   LayoutDashboard,
@@ -733,6 +734,12 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
     });
   }, [proposals, trackingSearch, trackingStatusFilter, trackingSort]);
 
+  const staffEmptyMessage = staff.length === 0
+    ? 'هنوز عضوی از کادر آموزشی در سامانه ثبت نشده است.'
+    : hasActiveFilters({ query: search, role: roleFilter !== 'all' ? roleFilter : '', status: staffStatusFilter !== 'all' ? staffStatusFilter : '' })
+      ? 'عضوی با این جست‌وجو یا فیلتر پیدا نشد.'
+      : 'در این صفحه عضوی برای نمایش وجود ندارد.';
+
   const supervisors = staff.filter((member) =>
     getMemberRoles(member).includes('supervisor')
   );
@@ -1154,7 +1161,7 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
         <select className="il-filter" aria-label="مرتب‌سازی اعضای کادر آموزشی بر اساس" value={staffSort.by} onChange={(event) => setStaffSort((current) => ({ ...current, by: event.target.value }))}><option value="name">نام</option><option value="email">ایمیل</option><option value="group">گروه آموزشی</option><option value="status">وضعیت</option></select>
         <button type="button" className="il-filter" aria-label={`تغییر جهت مرتب‌سازی کادر آموزشی: ${staffSort.direction === 'asc' ? 'صعودی' : 'نزولی'}`} onClick={() => setStaffSort((current) => ({ ...current, direction: current.direction === 'asc' ? 'desc' : 'asc' }))}>{staffSort.direction === 'asc' ? 'صعودی' : 'نزولی'}</button>
       </div>
-      <p className="il-filter-announcement" role="status" aria-live="polite">{filteredStaff.length ? `${filteredStaff.length} عضو مطابق فیلتر` : 'عضوی با این جست‌وجو یا فیلتر پیدا نشد.'}</p>
+      <p className="il-filter-announcement" role="status" aria-live="polite">{filteredStaff.length ? `${filteredStaff.length} عضو مطابق فیلتر` : staffEmptyMessage}</p>
 
       <div className="il-table-wrap">
         <table className="il-table">
@@ -1217,7 +1224,7 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
         </table>
 
         {filteredStaff.length === 0 && (
-          <EmptyState text="عضوی با این مشخصات پیدا نشد." />
+          <EmptyState text={staffEmptyMessage} />
         )}
       </div>
     </section>

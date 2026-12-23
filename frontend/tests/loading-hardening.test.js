@@ -122,7 +122,8 @@ test('notification refresh is separate from first load, deduplicated, cancellabl
   assert.match(component, /const \[refreshing, setRefreshing\]/);
   assert.match(component, /if \(refreshInFlight\.current\) return/);
   assert.match(component, /getInternalNotifications\(\{ signal: controller\.signal \}\)/);
-  assert.match(component, /if \(mounted\.current && !isApiAbortError\(err\)\) setError/);
+  assert.match(component, /if \(mounted\.current && !isApiAbortError\(err\)\) \{\s*setError/);
+  assert.match(component, /if \(isInitial\) setInitialLoadFailed\(true\)/);
   assert.match(component, /role="status" aria-live="polite">\s*<LoaderCircle[^>]*\/?>\s* در حال به‌روزرسانی اعلان‌ها/);
   assert.match(component, /items\.length === 0 \? <p/);
   assert.doesNotMatch(component, /catch \(err\)[\s\S]*?setItems\(\[\]\)/);

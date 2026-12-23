@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Clock3, Download, ExternalLink, FileText, Filter, Search, X } from 'lucide-react';
 import { downloadAdminProposalFile, getAdminProposal, getAdminProposals } from '../services/api.js';
 import useModalAccessibility from '../hooks/useModalAccessibility.js';
+import { getEmptyListMessage } from '../lib/emptyListMessage.js';
 
 const STATUS = {
   draft: 'پیش‌نویس', submitted: 'ثبت‌شده', supervisor_review: 'در انتظار استاد',
@@ -18,6 +19,9 @@ export default function AdminProposalWorkspace({ groups = [] }) {
   const [sort, setSort] = useState({ by: 'created_at', direction: 'desc' });
   const [result, setResult] = useState({ proposals: [], pagination: { current_page: 1, last_page: 1, total: 0 } });
   const [loading, setLoading] = useState(true);
+  const [hasLoadedResult, setHasLoadedResult] = useState(false);
+  const [retryKey, setRetryKey] = useState(0);
+  const [listError, setListError] = useState('');
   const [error, setError] = useState('');
   const [selected, setSelected] = useState(null);
   const detailDialogRef = useRef(null);
@@ -36,12 +40,12 @@ export default function AdminProposalWorkspace({ groups = [] }) {
     const timer = window.setTimeout(() => {
       setLoading(true);
       getAdminProposals({ ...filters, sort_by: sort.by, sort_direction: sort.direction, page, per_page: 15 })
-        .then((data) => { if (!cancelled) { setResult(data); setError(''); } })
-        .catch((requestError) => { if (!cancelled) setError(requestError.message || 'دریافت پروپوزال‌ها ناموفق بود.'); })
+        .then((data) => { if (!cancelled) { setResult(data); setHasLoadedResult(true); setListError(''); } })
+        .catch((requestError) => { if (!cancelled) setListError(requestError.message || 'دریافت پروپوزال‌ها ناموفق بود.'); })
         .finally(() => { if (!cancelled) setLoading(false); });
     }, filters.q ? 220 : 0);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [filters, page, sort]);
+  }, [filters, page, sort, retryKey]);
 
   useEffect(() => {
     if (!selected) return undefined;
@@ -76,6 +80,13 @@ export default function AdminProposalWorkspace({ groups = [] }) {
     catch (requestError) { setError(requestError.message || 'دریافت فایل ناموفق بود.'); }
     finally { setFileBusy(null); }
   };
+  const emptyMessage = getEmptyListMessage({
+    total: result.pagination.total,
+    filters,
+    empty: 'هنوز پروپوزالی در سامانه ثبت نشده است.',
+    filtered: 'پروپوزالی با جست‌وجو یا فیلترهای انتخاب‌شده یافت نشد.',
+    pageEmpty: 'در این صفحه پرونده‌ای برای نمایش وجود ندارد؛ صفحه‌بندی را بررسی کنید.',
+  });
 
   return (
     <section className="admin-panel admin-proposal-workspace">
@@ -90,11 +101,12 @@ export default function AdminProposalWorkspace({ groups = [] }) {
         <select aria-label="فیلتر گروه آموزشی" value={filters.group_id} onChange={(event) => changeFilter('group_id', event.target.value)}><option value="">همه گروه‌ها</option>{groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}</select>
       </div>
       {error && <div className="admin-inline-error" role="alert">{error}<button type="button" onClick={() => setError('')} aria-label="بستن"><X size={15} /></button></div>}
-      {loading ? <div className="admin-empty-state" role="status">در حال دریافت پرونده‌ها…</div> : result.proposals.length ? (
+      {listError && <div className="admin-inline-error" role="alert"><span>{listError}</span><button className="admin-secondary-button" type="button" onClick={() => setRetryKey((value) => value + 1)} disabled={loading}>تلاش مجدد</button></div>}
+      {loading && !hasLoadedResult ? <div className="admin-empty-state" role="status">در حال دریافت پرونده‌ها…</div> : result.proposals.length ? (
         <div className="admin-table-wrap"><table className="admin-proposal-table"><caption className="sr-only">پرونده‌های پروپوزال سامانه، صفحه {page}</caption><thead><tr><th scope="col" aria-sort={['title', 'tracking_code'].includes(sort.by) ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>پروپوزال / کد رهگیری</th><th scope="col" aria-sort={sort.by === 'student' ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>دانشجو</th><th scope="col" aria-sort={sort.by === 'supervisor' ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>استاد راهنما</th><th scope="col" aria-sort={sort.by === 'academic_group' ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>گروه آموزشی</th><th scope="col" aria-sort={sort.by === 'status' ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>وضعیت</th><th scope="col" aria-sort={['created_at', 'submitted_at', 'approved_at'].includes(sort.by) ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>ثبت</th><th scope="col">جزئیات</th></tr></thead>
           <tbody>{result.proposals.map((item) => <tr key={item.id}><td><strong>{item.title}</strong><small dir="ltr">{item.tracking_code || '—'}</small></td><td>{item.student?.name || '—'}</td><td>{item.supervisor?.name || 'تخصیص‌نیافته'}</td><td>{item.academic_group || '—'}</td><td><span className={`admin-proposal-status status-${item.status}`}>{STATUS[item.status] || item.status}</span></td><td>{dateTime(item.created_at)}</td><td><button className="admin-secondary-button" type="button" aria-label={`مشاهده جزئیات ${item.title}`} onClick={() => openDetails(item)}><ExternalLink size={15} /> مشاهده</button></td></tr>)}</tbody>
         </table></div>
-      ) : <div className="admin-empty-state"><span><FileText size={24} /></span><p>پروپوزالی با این فیلترها یافت نشد.</p></div>}
+      ) : loading ? <div className="admin-empty-state" role="status">در حال به‌روزرسانی پرونده‌ها…</div> : listError ? null : <div className="admin-empty-state"><span><FileText size={24} /></span><p>{emptyMessage}</p></div>}
       <div className="admin-pagination"><span>{faNumber(result.pagination.total)} پرونده · صفحهٔ {faNumber(page)} از {faNumber(result.pagination.last_page || 1)}</span><div><button type="button" disabled={page <= 1 || loading} onClick={() => setPage((value) => value - 1)} aria-label="صفحه قبل">›</button><button type="button" disabled={page >= result.pagination.last_page || loading} onClick={() => setPage((value) => value + 1)} aria-label="صفحه بعد">‹</button></div></div>
       {selected && <div className="admin-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelected(null); }}><section ref={detailDialogRef} className="admin-modal admin-proposal-detail" role="dialog" aria-modal="true" aria-labelledby="admin-proposal-detail-title" tabIndex={-1}><header><div><span><FileText size={18} /></span><div><h2 id="admin-proposal-detail-title" tabIndex={-1} data-dialog-initial-focus>{proposal?.title || selected.title || 'جزئیات پروپوزال'}</h2><p><bdi dir="ltr">{proposal?.tracking_code || selected.tracking_code}</bdi> · {STATUS[proposal?.status || selected.status] || selected.status}</p></div></div><button type="button" onClick={() => setSelected(null)} aria-label="بستن جزئیات"><X size={19} /></button></header>
           {detailLoading ? <div className="admin-empty-state" role="status">در حال بارگذاری جزئیات…</div> : proposal && <div className="admin-proposal-detail-body">
