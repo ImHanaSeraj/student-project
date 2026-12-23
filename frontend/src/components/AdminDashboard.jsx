@@ -53,6 +53,7 @@ import { buildAdminUserPayload, toggleUserRole } from '../lib/adminUserManagemen
 import AdminProposalWorkspace from './AdminProposalWorkspace.jsx';
 import AdminSettingsPanel from './AdminSettingsPanel.jsx';
 import InternalNotifications from './InternalNotifications.jsx';
+import PersianDatePicker from './PersianDatePicker.jsx';
 
 const ROLE_INFO = {
   student: { label: 'دانشجو', icon: GraduationCap, tone: 'mint', description: 'ثبت و پیگیری پروپوزال‌ها' },
@@ -596,8 +597,8 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
             <label>وضعیت پروپوزال<select value={reportFilters.status} onChange={(event) => setReportFilter('status', event.target.value)}><option value="">همه وضعیت‌ها</option>{Object.entries(STATUS_INFO).map(([key, value]) => <option key={key} value={key}>{value.label}</option>)}</select></label>
             <label>گروه آموزشی<select value={reportFilters.group_id} onChange={(event) => setReportFilter('group_id', event.target.value)}><option value="">همه گروه‌ها</option>{groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}</select></label>
             <label>کاربر / مسئول<select value={reportFilters.user_id} onChange={(event) => setReportFilter('user_id', event.target.value)}><option value="">همه کاربران</option>{reportUsers.map((account) => <option key={account.id} value={account.id}>{account.name} — {account.roles.map((role) => ROLE_INFO[role]?.label || role).join('، ')}{!account.is_active ? ' (غیرفعال)' : ''}</option>)}</select></label>
-            <label>از تاریخ<input type="date" value={reportFilters.from} onChange={(event) => setReportFilter('from', event.target.value)} /></label>
-            <label>تا تاریخ<input type="date" value={reportFilters.to} onChange={(event) => setReportFilter('to', event.target.value)} /></label>
+            <label className="admin-report-date">از تاریخ<PersianDatePicker id="admin-report-from" value={reportFilters.from} onChange={(value) => { setReportFilter('from', value); if (value && reportFilters.to && reportFilters.to < value) setReportFilter('to', ''); }} /></label>
+            <label className="admin-report-date">تا تاریخ<PersianDatePicker id="admin-report-to" value={reportFilters.to} min={reportFilters.from} onChange={(value) => setReportFilter('to', value)} /></label>
           </div>
           {reportLoading && reportData && <p className="admin-report-loading" role="status">در حال به‌روزرسانی گزارش‌های فیلترشده…</p>}
         </section>

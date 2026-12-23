@@ -25,6 +25,8 @@ test('the reusable calendar exposes Persian weekdays, a Persian label and RTL di
   assert.match(component, /dir="rtl"/);
   assert.match(component, /انتخاب تاریخ فارسی/);
   assert.match(component, /formatPersianIsoDate\(selectedIso\)/);
+  assert.match(component, /if \(minIso && iso < minIso\) return/);
+  assert.match(component, /disabled=\{Boolean\(minIso && todayIso < minIso\)\}/);
   assert.match(styles, /\.persian-calendar\s*\{/);
   assert.match(styles, /:root\[data-theme='dark'\] \.persian-calendar/);
 });

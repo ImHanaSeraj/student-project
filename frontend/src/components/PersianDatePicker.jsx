@@ -80,6 +80,8 @@ export default function PersianDatePicker({ id, name, value, onChange, min }) {
   };
 
   const chooseDate = (date) => {
+    const iso = gregorianIsoDateFromUtc(date);
+    if (minIso && iso < minIso) return;
     selectPersianCalendarDate(date, onChange);
     setOpen(false);
   };
@@ -135,7 +137,7 @@ export default function PersianDatePicker({ id, name, value, onChange, min }) {
             })}
           </div>
           <div className="persian-calendar-footer">
-            <button type="button" onClick={() => chooseDate(parseGregorianIsoDate(todayIso))}>امروز</button>
+            <button type="button" disabled={Boolean(minIso && todayIso < minIso)} onClick={() => chooseDate(parseGregorianIsoDate(todayIso))}>امروز</button>
             {selectedDate && <button type="button" onClick={() => { onChange(''); setOpen(false); }}>پاک کردن</button>}
           </div>
         </div>
