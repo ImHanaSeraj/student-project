@@ -8,6 +8,7 @@ use App\Models\ActivityLog;
 use App\Models\Proposal;
 use App\Models\User;
 use App\Support\ActivityLogger;
+use App\Support\InternalNotificationWriter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -27,6 +28,20 @@ class AdminDashboardController extends Controller
     {
         if (!$request->user() || !$request->user()->hasRole('admin')) {
             abort(403, 'فقط مدیر سامانه اجازه انجام این عملیات را دارد.');
+        }
+    }
+
+    private function notifyOtherAdmins(User $actor, string $title, string $message, int $activityId): void
+    {
+        foreach (InternalNotificationWriter::activeAdminsExcept((int) $actor->id) as $recipient) {
+            InternalNotificationWriter::send(
+                $recipient,
+                'admin_activity',
+                $title,
+                $message,
+                null,
+                'admin-activity-'.$activityId,
+            );
         }
     }
 
@@ -227,7 +242,7 @@ class AdminDashboardController extends Controller
                 ->delete();
             Proposal::query()->whereIn('id', $proposalIds)->delete();
 
-            ActivityLogger::record(
+            $activity = ActivityLogger::record(
                 $request->user(),
                 'admin.proposals.reset',
                 'مدیر سامانه پروپوزال‌های غیرردنهاییِ فاقد تاریخچه اداری را بازنشانی کرد؛ ردهای نهایی و پرونده‌های دارای سابقه دائمی ارتباط با صنعت حفظ شدند.',
@@ -236,6 +251,9 @@ class AdminDashboardController extends Controller
                 null,
                 $counts,
             );
+            if ($counts['proposals'] > 0) {
+                $this->notifyOtherAdmins($request->user(), 'بازنشانی پروپوزال‌ها', 'مدیر سامانه پروپوزال‌های واجد شرایط را بازنشانی کرد.', (int) $activity->id);
+            }
 
             return $counts + ['file_paths' => $filePaths];
         });
@@ -489,7 +507,7 @@ class AdminDashboardController extends Controller
                 }
             }
             if ($before !== $after) {
-                ActivityLogger::record(
+                $activity = ActivityLogger::record(
                     $request->user(),
                     'settings.updated',
                     'تنظیمات عمومی سامانه به‌روزرسانی شد.',
@@ -498,6 +516,7 @@ class AdminDashboardController extends Controller
                     'تنظیمات عمومی',
                     ['before' => $before, 'after' => $after],
                 );
+                $this->notifyOtherAdmins($request->user(), 'تنظیمات سامانه تغییر کرد', 'تنظیمات عمومی سامانه توسط مدیر دیگری به‌روزرسانی شد.', (int) $activity->id);
             }
         });
         return response()->json(['success' => true, 'settings' => $after]);
@@ -715,7 +734,7 @@ class AdminDashboardController extends Controller
                 ]);
             }
 
-            ActivityLogger::record(
+            $activity = ActivityLogger::record(
                 $actor,
                 'user.created',
                 "حساب کاربری {$user->name} ایجاد شد.",
@@ -728,6 +747,7 @@ class AdminDashboardController extends Controller
                     'managed_group_ids' => $managedGroupIds,
                 ],
             );
+            $this->notifyOtherAdmins($actor, 'حساب کاربری جدید ایجاد شد', "حساب کاربری {$user->name} ایجاد شد.", (int) $activity->id);
 
             return $user;
         });
@@ -859,7 +879,7 @@ class AdminDashboardController extends Controller
                 'is_active' => $user->is_active,
             ];
             if ($oldState !== $newState) {
-                ActivityLogger::record(
+                $activity = ActivityLogger::record(
                     $actor,
                     'user.updated',
                     "اطلاعات حساب {$user->name} به‌روزرسانی شد.",
@@ -868,6 +888,7 @@ class AdminDashboardController extends Controller
                     $user->name,
                     ['before' => $oldState, 'after' => $newState],
                 );
+                $this->notifyOtherAdmins($actor, 'حساب کاربری ویرایش شد', "اطلاعات حساب {$user->name} به‌روزرسانی شد.", (int) $activity->id);
             }
         });
 
@@ -931,7 +952,7 @@ class AdminDashboardController extends Controller
                 $target->is_active = false;
                 $target->save();
                 $target->tokens()->delete();
-                ActivityLogger::record(
+                $activity = ActivityLogger::record(
                     $request->user(),
                     'user.deactivated',
                     "حساب {$target->name} به‌جای حذف فیزیکی غیرفعال شد تا سوابق وابسته حفظ شوند.",
@@ -940,6 +961,7 @@ class AdminDashboardController extends Controller
                     $target->name,
                     ['mode' => $mode, 'dependencies' => $dependencies],
                 );
+                $this->notifyOtherAdmins($request->user(), 'حساب کاربری غیرفعال شد', "حساب {$target->name} غیرفعال شد.", (int) $activity->id);
             } else {
                 // Sessions and reset tokens are transient credentials, not audit history.
                 if (\Illuminate\Support\Facades\Schema::hasTable('sessions')) {
@@ -949,7 +971,7 @@ class AdminDashboardController extends Controller
                     DB::table('password_reset_tokens')->where('email', $target->email)->delete();
                 }
                 $target->tokens()->delete();
-                ActivityLogger::record(
+                $activity = ActivityLogger::record(
                     $request->user(),
                     'user.deleted',
                     "حساب بدون وابستگی «{$target->name}» حذف فیزیکی شد.",
@@ -958,6 +980,7 @@ class AdminDashboardController extends Controller
                     $target->name,
                     ['mode' => $mode, 'dependencies' => $dependencies],
                 );
+                $this->notifyOtherAdmins($request->user(), 'حساب کاربری حذف شد', "حساب {$target->name} حذف شد.", (int) $activity->id);
                 $target->delete();
             }
 
@@ -1021,7 +1044,7 @@ class AdminDashboardController extends Controller
                 'name' => trim($validated['name']),
                 'is_active' => true,
             ]);
-            ActivityLogger::record(
+            $activity = ActivityLogger::record(
                 $request->user(),
                 'group.created',
                 "گروه آموزشی «{$group->name}» ایجاد شد.",
@@ -1029,6 +1052,7 @@ class AdminDashboardController extends Controller
                 $group->id,
                 $group->name,
             );
+            $this->notifyOtherAdmins($request->user(), 'گروه آموزشی ایجاد شد', "گروه آموزشی «{$group->name}» ایجاد شد.", (int) $activity->id);
             return $group;
         });
 
@@ -1076,15 +1100,19 @@ class AdminDashboardController extends Controller
             $group->name = $newName;
             $group->is_active = $validated['is_active'];
             $group->save();
-            ActivityLogger::record(
-                $request->user(),
-                'group.updated',
-                "گروه آموزشی «{$group->name}» ویرایش شد.",
-                'academic_group',
-                $group->id,
-                $group->name,
-                ['before' => $before, 'after' => ['name' => $group->name, 'is_active' => $group->is_active]],
-            );
+            $after = ['name' => $group->name, 'is_active' => $group->is_active];
+            if ($before !== $after) {
+                $activity = ActivityLogger::record(
+                    $request->user(),
+                    'group.updated',
+                    "گروه آموزشی «{$group->name}» ویرایش شد.",
+                    'academic_group',
+                    $group->id,
+                    $group->name,
+                    ['before' => $before, 'after' => $after],
+                );
+                $this->notifyOtherAdmins($request->user(), 'گروه آموزشی ویرایش شد', "گروه آموزشی «{$group->name}» ویرایش شد.", (int) $activity->id);
+            }
         });
 
         return response()->json([
@@ -1123,7 +1151,7 @@ class AdminDashboardController extends Controller
                 return ['blocked' => true, 'references' => $references, 'name' => $target->name];
             }
 
-            ActivityLogger::record(
+            $activity = ActivityLogger::record(
                 $request->user(),
                 'group.deleted',
                 "گروه آموزشی بدون وابستگی فعال «{$target->name}» حذف شد.",
@@ -1132,6 +1160,7 @@ class AdminDashboardController extends Controller
                 $target->name,
                 ['references' => $references],
             );
+            $this->notifyOtherAdmins($request->user(), 'گروه آموزشی حذف شد', "گروه آموزشی «{$target->name}» حذف شد.", (int) $activity->id);
             $target->delete();
 
             return ['blocked' => false, 'references' => $references, 'name' => $target->name];

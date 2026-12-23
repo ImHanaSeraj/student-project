@@ -17,6 +17,12 @@ class InternalNotificationWriter
         );
     }
 
+    public static function activeAdminsExcept(int $excludedUserId): iterable
+    {
+        return User::query()->where('is_active', true)->get(['id', 'role', 'roles'])
+            ->filter(fn (User $user) => (int) $user->id !== $excludedUserId && $user->hasRole('admin'));
+    }
+
     public static function departmentHeads(Proposal $proposal): iterable
     {
         $groupId = $proposal->academic_group_id

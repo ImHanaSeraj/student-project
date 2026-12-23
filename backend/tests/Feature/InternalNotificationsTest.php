@@ -60,6 +60,45 @@ class InternalNotificationsTest extends TestCase
         ]);
     }
 
+    public function test_admin_activity_notifies_only_other_active_admins_and_read_state_is_persistent(): void
+    {
+        $group = $this->group('گروه اعلان مدیر');
+        $actor = $this->user('notification.admin.actor@example.test', ['admin'], $group);
+        $multiRoleAdmin = $this->user('notification.admin.multi@example.test', ['department_head', 'admin'], $group);
+        $unrelatedHead = $this->user('notification.admin.head@example.test', ['department_head'], $group);
+        $inactiveAdmin = $this->user('notification.admin.inactive@example.test', ['admin'], $group);
+        $inactiveAdmin->update(['is_active' => false]);
+
+        Sanctum::actingAs($actor);
+        $this->postJson('/api/admin/groups', ['name' => 'گروه تازه برای اعلان مدیر'])->assertCreated();
+
+        $this->assertDatabaseCount('internal_notifications', 1);
+        $notification = InternalNotification::query()->firstOrFail();
+        $this->assertSame($multiRoleAdmin->id, $notification->recipient_id);
+        $this->assertSame('admin_activity', $notification->type);
+        $this->assertNull($notification->proposal_id);
+        $this->assertDatabaseMissing('internal_notifications', ['recipient_id' => $actor->id]);
+        $this->assertDatabaseMissing('internal_notifications', ['recipient_id' => $unrelatedHead->id]);
+        $this->assertDatabaseMissing('internal_notifications', ['recipient_id' => $inactiveAdmin->id]);
+
+        Sanctum::actingAs($multiRoleAdmin);
+        $this->getJson('/api/notifications')->assertOk()->assertJsonPath('unread_count', 1);
+        $this->postJson('/api/notifications/'.$notification->id.'/read')->assertOk();
+        $this->getJson('/api/notifications')->assertOk()->assertJsonPath('unread_count', 0);
+        $this->assertNotNull($notification->fresh()->read_at);
+
+        InternalNotificationWriter::send(
+            $multiRoleAdmin,
+            $notification->type,
+            $notification->title,
+            $notification->message,
+            null,
+            $notification->dedupe_key,
+        );
+        $this->assertDatabaseCount('internal_notifications', 1);
+        $this->assertNotNull($notification->fresh()->read_at);
+    }
+
     public function test_supervisor_revision_notification_names_the_stage_without_exposing_private_comments(): void
     {
         $group = $this->group();

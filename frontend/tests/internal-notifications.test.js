@@ -35,6 +35,22 @@ test('notification inbox uses the authenticated no-cache endpoint and marks a se
   ]);
 });
 
+test('admin, department head, and industry liaison expose the shared inbox in their top bars', async () => {
+  const dashboardCases = [
+    ['AdminDashboard.jsx', /admin-topbar-actions"><InternalNotifications theme=\{theme\} \/>/],
+    ['DepartmentHeadDashboard.jsx', /dh-topbar-tools">\s*<InternalNotifications theme=\{theme\} \/>/],
+    ['IndustryLiaisonDashboard.jsx', /il-topbar-actions">\s*<InternalNotifications theme=\{theme\} \/>/],
+  ];
+  for (const [path, headerPattern] of dashboardCases) {
+    const source = await readFile(new URL(`../src/components/${path}`, import.meta.url), 'utf8');
+    assert.match(source, /import InternalNotifications from '\.\/InternalNotifications\.jsx';/, `${path} imports shared notifications`);
+    assert.match(source, headerPattern, `${path} renders themed notifications in the header`);
+  }
+  const styles = await readFile(new URL('../src/components/internal-notifications.css', import.meta.url), 'utf8');
+  assert.match(styles, /\.internal-notifications-dark \.internal-notifications-popover/);
+  assert.match(styles, /@media\(max-width:520px\)/);
+});
+
 test('all five role dashboards share the internal notification center and dark palette', async () => {
   const dashboardPaths = [
     'AdminDashboard.jsx', 'Dashboard.jsx', 'DepartmentHeadDashboard.jsx',
