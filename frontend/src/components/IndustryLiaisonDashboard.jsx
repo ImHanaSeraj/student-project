@@ -1676,7 +1676,7 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
 
         <div className="il-content page-transition" key={activePage}>
           {error && (
-            <div className="il-alert il-alert-error">
+            <div className="il-alert il-alert-error" role="alert">
               <AlertCircle size={18} />
               {error}
               <button onClick={() => setError('')}>
@@ -1686,7 +1686,7 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
           )}
 
           {success && (
-            <div className="il-alert il-alert-success">
+            <div className="il-alert il-alert-success" role="status">
               <SuccessMark />
               {success}
               <button onClick={() => setSuccess('')}>
