@@ -257,9 +257,9 @@
 .dh-timeline-icon { display: grid; flex: 0 0 40px; width: 40px; height: 40px; place-items: center; border: 4px solid #eef7f2; border-radius: 50%; color: #11946b; background: #d9f0e4; }
 .dh-status-rejected, .dh-status-revision_requested { color: #db7e33; background: #fff0dc; border-color: #fff7e9; }
 .dh-timeline-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 3px; }
-.dh-timeline-copy strong, .dh-timeline-copy span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dh-timeline-copy strong { color: #27343a; font-size: 10px; }
-.dh-timeline-copy span, .dh-timeline-copy time { color: #78827e; font-size: 9px; }
+.dh-timeline-copy strong, .dh-timeline-copy span { overflow-wrap: anywhere; line-height: 1.6; }
+.dh-timeline-copy strong { color: #27343a; font-size: 12px; }
+.dh-timeline-copy span, .dh-timeline-copy time { color: #78827e; font-size: 11px; }
 .dh-timeline-dot { flex: 0 0 9px; width: 9px; height: 9px; border-radius: 50%; background: #21b67b; }
 .dh-empty-state { display: flex; min-height: 165px; align-items: center; justify-content: center; flex-direction: column; gap: 10px; color: #89938e; text-align: center; }
 .dh-empty-state p { margin: 0; font-size: 12px; line-height: 1.8; }
@@ -412,15 +412,15 @@
   .dh-hero::after { background: linear-gradient(90deg,#d9eee2 0%,rgba(217,238,226,.97) 40%,rgba(217,238,226,.72) 62%,rgba(217,238,226,.1) 100%); }
   .dh-hero-copy { width: 70%; padding: 15px 4%; }
   .dh-hero-copy h1 { font-size: 17px; }
-  .dh-hero-copy p { max-width: 290px; margin-bottom: 11px; font-size: 9px; }
-  .dh-guide-button { min-height: 37px; padding: 0 13px; font-size: 9px; }
+  .dh-hero-copy p { max-width: 290px; margin-bottom: 11px; font-size: 10px; }
+  .dh-guide-button { min-height: 37px; padding: 0 13px; font-size: 10px; }
   .dh-guide-button svg { width: 15px; }
   .dh-stats-grid { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; margin-bottom: 13px; }
   .dh-stat-card { min-height: 107px; padding: 13px 9px; border-radius: 13px; }
   .dh-stat-icon { top: 11px; right: 11px; width: 37px; height: 37px; }
   .dh-stat-icon svg { width: 18px; height: 18px; }
   .dh-stat-value { margin: 9px 0 5px; font-size: 22px; }
-  .dh-stat-title { max-width: 82%; font-size: 9px; }
+  .dh-stat-title { max-width: 82%; font-size: 10px; }
   .dh-stat-wave { bottom: -50px; }
   .dh-overview-grid { grid-template-columns: 1fr; gap: 12px; }
   .dh-panel { min-height: auto; padding: 14px; border-radius: 14px; }
@@ -436,7 +436,7 @@
   .dh-report-ring { flex-basis: 90px; width: 90px; height: 90px; }
   .dh-report-ring::before { width: 68px; height: 68px; }
   .dh-report-ring strong { font-size: 16px; }
-  .dh-report-ring span { font-size: 8px; }
+  .dh-report-ring span { font-size: 10px; }
   .dh-modal { padding: 15px; }
   .dh-modal-details { grid-template-columns: 1fr; }
   .dh-modal-details > div:nth-last-child(-n+2) { grid-column: auto; }
