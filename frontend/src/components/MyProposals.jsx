@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FileText,
   Plus,
@@ -35,6 +35,7 @@ import {
 import '../styles/my-proposals.css';
 import '../styles/student-proposal-files.css';
 import SkeletonCards from './SkeletonCards.jsx';
+import { filterListByText, sortList } from '../lib/dataListControls.js';
 
 const statusLabels = {
   draft: 'پیش‌نویس',
@@ -74,6 +75,18 @@ export default function MyProposals({ onCreateNew, onEditProposal }) {
   const [deletingProposalId, setDeletingProposalId] = useState(null);
   const [fileBusy, setFileBusy] = useState(false);
   const [fileError, setFileError] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+
+  const visibleProposals = useMemo(() => {
+    const searched = filterListByText(proposals, searchQuery, (proposal) => [proposal.title, proposal.tracking_code]);
+    const filtered = statusFilter ? searched.filter((proposal) => proposal.status === statusFilter) : searched;
+
+    return sortList(filtered, {
+      direction: 'desc',
+      getValue: (proposal) => proposal.submitted_at || proposal.created_at,
+    });
+  }, [proposals, searchQuery, statusFilter]);
 
   const [selectedProposal, setSelectedProposal] = useState(null);
   const detailDialogRef = useRef(null);
@@ -574,8 +587,32 @@ export default function MyProposals({ onCreateNew, onEditProposal }) {
 
       {/* فهرست پروپوزال‌ها */}
       {!loading && !error && proposals.length > 0 && (
+        <>
+          <div className="my-proposals-filters">
+            <label>
+              <span>جست‌وجو در پروپوزال‌های من</span>
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                placeholder="عنوان یا کد رهگیری"
+                aria-label="جست‌وجوی عنوان یا کد رهگیری پروپوزال‌های من"
+              />
+            </label>
+            <label>
+              <span>فیلتر وضعیت پروپوزال‌ها</span>
+              <select aria-label="فیلتر وضعیت پروپوزال‌ها" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+                <option value="">همه وضعیت‌ها</option>
+                {Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
+          </div>
+          <p className="my-proposals-result-count" role="status" aria-live="polite">
+            {`تعداد نتایج: ${visibleProposals.length.toLocaleString('fa-IR')}`}
+          </p>
+          {visibleProposals.length > 0 ? (
         <div className="my-proposals-list">
-          {proposals.map((proposal) => (
+          {visibleProposals.map((proposal) => (
             <article
               className="my-proposal-card"
               key={proposal.id}
@@ -638,6 +675,13 @@ export default function MyProposals({ onCreateNew, onEditProposal }) {
             </article>
           ))}
         </div>
+          ) : (
+            <div className="my-proposals-state" role="status">
+              <FileSearch size={30} />
+              <p>با جست‌وجو یا فیلتر فعلی نتیجه‌ای پیدا نشد.</p>
+            </div>
+          )}
+        </>
       )}
 
       {/* وضعیت دریافت یا خطای جزئیات، در همان لایهٔ modal و با چرخهٔ فوکوس ثابت */}

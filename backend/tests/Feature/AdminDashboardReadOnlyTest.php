@@ -201,6 +201,33 @@ class AdminDashboardReadOnlyTest extends TestCase
         $this->putJson('/api/admin/settings', [])->assertForbidden();
     }
 
+    public function test_admin_lists_sort_whitelisted_columns_before_server_side_pagination(): void
+    {
+        $admin = $this->user('sort.admin@example.test', ['admin']);
+        $student = $this->user('sort.student@example.test', ['student']);
+        for ($index = 1; $index <= 6; $index++) {
+            $this->proposal($student, 'submitted', sprintf('Project %02d', 7 - $index));
+            $this->user(sprintf('sort.user.%02d@example.test', 7 - $index), ['student']);
+        }
+        Sanctum::actingAs($admin);
+
+        $this->getJson('/api/admin/proposals?sort_by=title&sort_direction=asc&status=submitted&page=2&per_page=5')
+            ->assertOk()
+            ->assertJsonPath('pagination.current_page', 2)
+            ->assertJsonPath('pagination.total', 6)
+            ->assertJsonPath('proposals.0.title', 'Project 06');
+
+        $this->getJson('/api/admin/users?role=student&sort_by=email&sort_direction=desc&page=2&per_page=5')
+            ->assertOk()
+            ->assertJsonPath('pagination.current_page', 2)
+            ->assertJsonPath('pagination.total', 7)
+            ->assertJsonPath('users.0.email', 'sort.user.01@example.test');
+
+        $this->getJson('/api/admin/users?sort_by=password&sort_direction=desc')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['sort_by']);
+    }
+
     private function user(string $email, array $roles, bool $active = true): User
     {
         return User::create([

@@ -28,6 +28,20 @@ test('admin proposal list forwards filters and sends the current authenticated s
   assert.equal((await api.getAdminProposals({ q: 'SP-123', status: 'approved', group_id: 7, page: 2, per_page: 15 })).pagination.total, 0);
 });
 
+test('admin list API serializes server-side sorting without discarding page and active filters', async () => {
+  localStorage.setItem('student_project_token', 'admin-token');
+  let call = 0;
+  globalThis.fetch = async (url, options) => {
+    call += 1;
+    assert.equal(options.headers.Authorization, 'Bearer admin-token');
+    if (call === 1) assert.equal(url, '/api/admin/proposals?status=approved&sort_by=student&sort_direction=desc&page=2&per_page=15');
+    else assert.equal(url, '/api/admin/users?q=ali&role=student&sort_by=email&sort_direction=asc&page=3&per_page=12');
+    return Response.json({ success: true, proposals: [], users: [], pagination: { current_page: 2, total: 0 } });
+  };
+  await api.getAdminProposals({ status: 'approved', sort_by: 'student', sort_direction: 'desc', page: 2, per_page: 15 });
+  await api.getAdminUsers({ q: 'ali', role: 'student', sort_by: 'email', sort_direction: 'asc', page: 3, per_page: 12 });
+});
+
 test('admin proposal details and secure file download use proposal-scoped routes', async () => {
   localStorage.setItem('student_project_token', 'admin-token');
   globalThis.fetch = async (url, options) => {

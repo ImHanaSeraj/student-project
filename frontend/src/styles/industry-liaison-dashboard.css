@@ -2271,3 +2271,6 @@
   .il-tracking-current-summary { display: grid; gap: 8px; }
   .il-tracking-form { padding: 12px; }
 }
+
+.il-filter-announcement { margin: 4px 0 12px; color: var(--il-muted, #66766d); font-size: 12px; }
+.il-toolbar .il-filter { min-height: 40px; }

@@ -64,6 +64,43 @@
   box-shadow: 0 10px 22px rgba(22, 131, 106, 0.25);
 }
 
+.my-proposals-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 14px;
+  margin: 0 0 8px;
+  padding: 18px;
+  border: 1px solid var(--mp-border);
+  border-radius: 16px;
+  background: var(--mp-light);
+}
+
+.my-proposals-filters label {
+  display: grid;
+  gap: 6px;
+  min-width: min(100%, 230px);
+  color: var(--mp-dark);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.my-proposals-filters input,
+.my-proposals-filters select {
+  min-height: 42px;
+  padding: 8px 12px;
+  border: 1px solid var(--mp-border);
+  border-radius: 10px;
+  background: white;
+  color: var(--mp-text);
+}
+
+.my-proposals-result-count {
+  margin: 0 0 12px;
+  color: var(--mp-muted);
+  font-size: 13px;
+}
+
 .my-proposals-summary {
   display: flex;
   align-items: center;

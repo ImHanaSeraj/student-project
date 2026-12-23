@@ -296,6 +296,8 @@ class AdminDashboardController extends Controller
             'to' => ['nullable', 'date', 'after_or_equal:from'],
             'page' => ['nullable', 'integer', 'min:1'],
             'per_page' => ['nullable', 'integer', 'min:5', 'max:50'],
+            'sort_by' => ['nullable', Rule::in(['title', 'tracking_code', 'student', 'supervisor', 'academic_group', 'status', 'created_at', 'submitted_at', 'approved_at'])],
+            'sort_direction' => ['nullable', Rule::in(['asc', 'desc'])],
         ]);
 
         $query = Proposal::query()->with([
@@ -318,7 +320,26 @@ class AdminDashboardController extends Controller
         if (!empty($filters['from'])) $query->whereDate('created_at', '>=', $filters['from']);
         if (!empty($filters['to'])) $query->whereDate('created_at', '<=', $filters['to']);
 
-        $proposals = $query->latest('created_at')->paginate((int) ($filters['per_page'] ?? 15))->withQueryString();
+        $proposalSortColumns = [
+            'title' => 'proposals.title',
+            'tracking_code' => 'proposals.tracking_code',
+            'status' => 'proposals.status',
+            'created_at' => 'proposals.created_at',
+            'submitted_at' => 'proposals.submitted_at',
+            'approved_at' => 'proposals.approved_at',
+        ];
+        $sortBy = $filters['sort_by'] ?? 'created_at';
+        $sortDirection = $filters['sort_direction'] ?? 'desc';
+        if (isset($proposalSortColumns[$sortBy])) {
+            $query->orderBy($proposalSortColumns[$sortBy], $sortDirection);
+        } elseif ($sortBy === 'student') {
+            $query->orderBy(User::query()->select('name')->whereColumn('users.id', 'proposals.student_id'), $sortDirection);
+        } elseif ($sortBy === 'supervisor') {
+            $query->orderBy(User::query()->select('name')->whereColumn('users.id', 'proposals.supervisor_id'), $sortDirection);
+        } elseif ($sortBy === 'academic_group') {
+            $query->orderBy(AcademicGroup::query()->select('name')->whereColumn('academic_groups.id', 'proposals.academic_group_id'), $sortDirection);
+        }
+        $proposals = $query->orderBy('proposals.id', 'desc')->paginate((int) ($filters['per_page'] ?? 15))->withQueryString();
         $proposals->through(fn (Proposal $proposal) => $this->serializeAdminProposal($proposal));
 
         return response()->json([
@@ -535,6 +556,8 @@ class AdminDashboardController extends Controller
             'status' => ['nullable', Rule::in(['active', 'inactive'])],
             'page' => ['nullable', 'integer', 'min:1'],
             'per_page' => ['nullable', 'integer', 'min:5', 'max:50'],
+            'sort_by' => ['nullable', Rule::in(['name', 'email', 'role', 'academic_group', 'is_active', 'created_at', 'updated_at'])],
+            'sort_direction' => ['nullable', Rule::in(['asc', 'desc'])],
         ]);
 
         $query = User::query()
@@ -584,10 +607,28 @@ class AdminDashboardController extends Controller
         }
 
         $perPage = (int) ($filters['per_page'] ?? 12);
-        $users = $query->with([
+        $query->with([
             'studentProfile:user_id,academic_group,academic_group_id',
             'managedAcademicGroups:id,name,is_active',
-        ])->orderBy('name')->paginate($perPage)->withQueryString();
+        ]);
+        $userSortColumns = [
+            'name' => 'users.name',
+            'email' => 'users.email',
+            'role' => 'users.role',
+            'academic_group' => 'users.academic_group',
+            'is_active' => 'users.is_active',
+            'created_at' => 'users.created_at',
+            'updated_at' => 'users.updated_at',
+        ];
+        $userSortBy = $filters['sort_by'] ?? 'name';
+        $userSortDirection = $filters['sort_direction'] ?? 'asc';
+        if ($userSortBy === 'academic_group') {
+            $query->orderBy(DB::raw("COALESCE((SELECT name FROM academic_groups WHERE academic_groups.id = users.academic_group_id), (SELECT COALESCE(academic_groups.name, student_profiles.academic_group) FROM student_profiles LEFT JOIN academic_groups ON academic_groups.id = student_profiles.academic_group_id WHERE student_profiles.user_id = users.id), users.academic_group)"), $userSortDirection);
+        } else {
+            $query->orderBy($userSortColumns[$userSortBy], $userSortDirection);
+        }
+        $query->orderBy('users.id');
+        $users = $query->paginate($perPage)->withQueryString();
         $users->through(fn (User $user) => $this->serializeUser($user));
 
         return response()->json([

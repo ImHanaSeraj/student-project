@@ -296,6 +296,11 @@
 .supx-page-heading p { margin: 0; color: var(--sx-muted); font-size: 10px; }
 .supx-page-heading > button { display: inline-flex; align-items: center; gap: 6px; padding: 9px 12px; border: 1px solid var(--sx-border); border-radius: 9px; color: #08654a; background: var(--sx-card); font-size: 10px; }
 .supx-page-count { display: flex; align-items: center; gap: 8px; margin: 12px 0; color: var(--sx-muted); font-size: 10px; }
+.supx-data-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin: 14px 0 8px; padding: 14px; border: 1px solid var(--sx-border); border-radius: 12px; background: var(--sx-card); }
+.supx-data-controls label { display: grid; gap: 5px; min-width: min(100%, 190px); color: var(--sx-muted); font-size: 11px; font-weight: 700; }
+.supx-data-controls input, .supx-data-controls select, .supx-data-controls button { min-height: 38px; padding: 7px 10px; border: 1px solid var(--sx-border); border-radius: 9px; background: var(--sx-card); color: inherit; font: inherit; }
+.supx-data-controls button { cursor: pointer; }
+.supx-filter-announcement { margin: 0 0 10px; color: var(--sx-muted); font-size: 11px; }
 .supx-section-page > .supx-panel { margin-top: 14px; }
 .supx-student-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
 .supx-student-card { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 13px; border: 1px solid var(--sx-border); border-radius: 12px; background: var(--sx-page); }

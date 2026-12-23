@@ -41,7 +41,8 @@ class ProposalReviewController extends Controller
                 'supervisor_review',
                 'submitted',
             ])
-            ->latest()
+            ->latest('created_at')
+            ->latest('id')
             ->get();
 
         $proposalStatistics = Proposal::query()
@@ -70,6 +71,7 @@ class ProposalReviewController extends Controller
         $recentActivity = Proposal::with('student:id,name')
             ->where('supervisor_id', $supervisor->id)
             ->latest('updated_at')
+            ->latest('id')
             ->limit(5)
             ->get(['id', 'student_id', 'title', 'status', 'revision_stage', 'submitted_at', 'updated_at']);
 
@@ -155,7 +157,7 @@ class ProposalReviewController extends Controller
                 'department_review',
             ]),
             $academicGroupId,
-        )->latest()->get();
+        )->latest('created_at')->latest('id')->get();
 
         $reviewHistory = ProposalApproval::with([
             'reviewer:id,name,role,roles',
@@ -185,6 +187,7 @@ class ProposalReviewController extends Controller
             Proposal::with('student:id,name'),
             $academicGroupId,
         )->latest('updated_at')
+            ->latest('id')
             ->limit(3)
             ->get(['id', 'student_id', 'title', 'status', 'updated_at']);
 

@@ -442,5 +442,10 @@
   .dh-modal-details > div:nth-last-child(-n+2) { grid-column: auto; }
 }
 
+.dh-data-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin: 12px 0 8px; padding: 14px; border: 1px solid var(--dh-line); border-radius: 14px; background: var(--dh-card); }
+.dh-data-controls label { display: grid; gap: 5px; min-width: min(100%, 190px); color: var(--dh-muted); font-size: 12px; font-weight: 700; }
+.dh-data-controls input, .dh-data-controls select, .dh-data-controls button { min-height: 40px; padding: 7px 10px; border: 1px solid var(--dh-line); border-radius: 9px; background: var(--dh-card); color: var(--dh-text); font: inherit; }
+.dh-data-controls button { cursor: pointer; }
+.dh-filter-announcement { margin: 0 0 10px; color: var(--dh-muted); font-size: 12px; }
 .workflow-final-rejection-note { margin: 0; padding: 10px 12px; border: 1px solid #db9a9a; border-radius: 9px; color: #7a2929; background: #fff2f2; font-size: 11px; line-height: 1.8; }
 .dh-dark .workflow-final-rejection-note { color: #ffdede; border-color: #874d4d; background: #482b2b; }

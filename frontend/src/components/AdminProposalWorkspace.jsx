@@ -15,6 +15,7 @@ const dateTime = (value) => value ? new Intl.DateTimeFormat('fa-IR', { dateStyle
 export default function AdminProposalWorkspace({ groups = [] }) {
   const [filters, setFilters] = useState({ q: '', status: '', group_id: '' });
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState({ by: 'created_at', direction: 'desc' });
   const [result, setResult] = useState({ proposals: [], pagination: { current_page: 1, last_page: 1, total: 0 } });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -34,13 +35,13 @@ export default function AdminProposalWorkspace({ groups = [] }) {
     let cancelled = false;
     const timer = window.setTimeout(() => {
       setLoading(true);
-      getAdminProposals({ ...filters, page, per_page: 15 })
+      getAdminProposals({ ...filters, sort_by: sort.by, sort_direction: sort.direction, page, per_page: 15 })
         .then((data) => { if (!cancelled) { setResult(data); setError(''); } })
         .catch((requestError) => { if (!cancelled) setError(requestError.message || 'دریافت پروپوزال‌ها ناموفق بود.'); })
         .finally(() => { if (!cancelled) setLoading(false); });
     }, filters.q ? 220 : 0);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [filters, page]);
+  }, [filters, page, sort]);
 
   useEffect(() => {
     if (!selected) return undefined;
@@ -82,14 +83,16 @@ export default function AdminProposalWorkspace({ groups = [] }) {
         <div className="admin-panel-heading"><div className="admin-panel-title"><span><FileText size={18} /></span><div><h2>پروپوزال‌ها و گردش‌کار</h2><p>{faNumber(result.pagination.total)} پرونده · فقط مشاهده، بدون تغییر تصمیم‌های علمی</p></div></div></div>
       </div>
       <div className="admin-filters admin-proposal-filters">
-        <label className="admin-search"><Search size={18} /><input value={filters.q} onChange={(event) => changeFilter('q', event.target.value)} placeholder="عنوان، کد رهگیری، دانشجو یا استاد..." /></label>
-        <label><Filter size={15} /><select value={filters.status} onChange={(event) => changeFilter('status', event.target.value)}><option value="">همه وضعیت‌ها</option>{Object.entries(STATUS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+        <label className="admin-search"><Search size={18} /><input type="search" aria-label="جست‌وجوی پرونده‌های پروپوزال با عنوان، کد رهگیری، دانشجو یا استاد" value={filters.q} onChange={(event) => changeFilter('q', event.target.value)} placeholder="عنوان، کد رهگیری، دانشجو یا استاد..." /></label>
+        <label><Filter size={15} /><select aria-label="فیلتر وضعیت پروپوزال‌ها" value={filters.status} onChange={(event) => changeFilter('status', event.target.value)}><option value="">همه وضعیت‌ها</option>{Object.entries(STATUS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+        <select aria-label="مرتب‌سازی پروپوزال‌های سامانه بر اساس" value={sort.by} onChange={(event) => setSort((current) => ({ ...current, by: event.target.value }))}><option value="created_at">تاریخ ثبت</option><option value="submitted_at">تاریخ ارسال</option><option value="approved_at">تاریخ تأیید</option><option value="title">عنوان</option><option value="tracking_code">کد رهگیری</option><option value="student">دانشجو</option><option value="supervisor">استاد راهنما</option><option value="academic_group">گروه آموزشی</option><option value="status">وضعیت</option></select>
+        <button className="admin-secondary-button" type="button" aria-label={`تغییر جهت مرتب‌سازی: اکنون ${sort.direction === 'asc' ? 'صعودی' : 'نزولی'}`} onClick={() => setSort((current) => ({ ...current, direction: current.direction === 'asc' ? 'desc' : 'asc' }))}>{sort.direction === 'asc' ? 'صعودی' : 'نزولی'}</button>
         <select aria-label="فیلتر گروه آموزشی" value={filters.group_id} onChange={(event) => changeFilter('group_id', event.target.value)}><option value="">همه گروه‌ها</option>{groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}</select>
       </div>
       {error && <div className="admin-inline-error" role="alert">{error}<button type="button" onClick={() => setError('')} aria-label="بستن"><X size={15} /></button></div>}
       {loading ? <div className="admin-empty-state" role="status">در حال دریافت پرونده‌ها…</div> : result.proposals.length ? (
-        <div className="admin-table-wrap"><table className="admin-proposal-table"><thead><tr><th>پروپوزال / کد رهگیری</th><th>دانشجو</th><th>استاد راهنما</th><th>گروه آموزشی</th><th>وضعیت</th><th>ثبت</th><th>جزئیات</th></tr></thead>
-          <tbody>{result.proposals.map((item) => <tr key={item.id}><td><strong>{item.title}</strong><small dir="ltr">{item.tracking_code || '—'}</small></td><td>{item.student?.name || '—'}</td><td>{item.supervisor?.name || 'تخصیص‌نیافته'}</td><td>{item.academic_group || '—'}</td><td><span className={`admin-proposal-status status-${item.status}`}>{STATUS[item.status] || item.status}</span></td><td>{dateTime(item.created_at)}</td><td><button className="admin-secondary-button" type="button" onClick={() => openDetails(item)}><ExternalLink size={15} /> مشاهده</button></td></tr>)}</tbody>
+        <div className="admin-table-wrap"><table className="admin-proposal-table"><caption className="sr-only">پرونده‌های پروپوزال سامانه، صفحه {page}</caption><thead><tr><th scope="col" aria-sort={['title', 'tracking_code'].includes(sort.by) ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>پروپوزال / کد رهگیری</th><th scope="col" aria-sort={sort.by === 'student' ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>دانشجو</th><th scope="col" aria-sort={sort.by === 'supervisor' ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>استاد راهنما</th><th scope="col" aria-sort={sort.by === 'academic_group' ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>گروه آموزشی</th><th scope="col" aria-sort={sort.by === 'status' ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>وضعیت</th><th scope="col" aria-sort={['created_at', 'submitted_at', 'approved_at'].includes(sort.by) ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>ثبت</th><th scope="col">جزئیات</th></tr></thead>
+          <tbody>{result.proposals.map((item) => <tr key={item.id}><td><strong>{item.title}</strong><small dir="ltr">{item.tracking_code || '—'}</small></td><td>{item.student?.name || '—'}</td><td>{item.supervisor?.name || 'تخصیص‌نیافته'}</td><td>{item.academic_group || '—'}</td><td><span className={`admin-proposal-status status-${item.status}`}>{STATUS[item.status] || item.status}</span></td><td>{dateTime(item.created_at)}</td><td><button className="admin-secondary-button" type="button" aria-label={`مشاهده جزئیات ${item.title}`} onClick={() => openDetails(item)}><ExternalLink size={15} /> مشاهده</button></td></tr>)}</tbody>
         </table></div>
       ) : <div className="admin-empty-state"><span><FileText size={24} /></span><p>پروپوزالی با این فیلترها یافت نشد.</p></div>}
       <div className="admin-pagination"><span>{faNumber(result.pagination.total)} پرونده · صفحهٔ {faNumber(page)} از {faNumber(result.pagination.last_page || 1)}</span><div><button type="button" disabled={page <= 1 || loading} onClick={() => setPage((value) => value - 1)} aria-label="صفحه قبل">›</button><button type="button" disabled={page >= result.pagination.last_page || loading} onClick={() => setPage((value) => value + 1)} aria-label="صفحه بعد">‹</button></div></div>

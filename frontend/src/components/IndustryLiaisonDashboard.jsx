@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import industryHero from '../assets/industry-dashboard-reference-hero.jpg';
 import industryActivityArt from '../assets/industry-dashboard-reference-activity-art.jpg';
 import industryCrest from '../assets/logo.png';
@@ -7,6 +7,7 @@ import SuccessMark from './SuccessMark.jsx';
 import InternalNotifications from './InternalNotifications.jsx';
 import PersianDatePicker from './PersianDatePicker.jsx';
 import { academicGroupName } from '../lib/academicGroupName.js';
+import { filterListByText, sortList } from '../lib/dataListControls.js';
 import { formatPersianDateTime, localDateTimeToIso } from '../lib/persianDate.js';
 import { Activity, Sun, Moon, ArrowLeft, Leaf,
   LayoutDashboard,
@@ -272,6 +273,11 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
 
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
+  const [staffStatusFilter, setStaffStatusFilter] = useState('all');
+  const [staffSort, setStaffSort] = useState({ by: 'name', direction: 'asc' });
+  const [trackingSearch, setTrackingSearch] = useState('');
+  const [trackingStatusFilter, setTrackingStatusFilter] = useState('all');
+  const [trackingSort, setTrackingSort] = useState({ by: 'approved_at', direction: 'desc' });
   const [showForm, setShowForm] = useState(false);
 
   const [newGroupName, setNewGroupName] = useState('');
@@ -696,18 +702,36 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
   // اطلاعات محاسباتی
   // =====================================================
 
-  const filteredStaff = staff.filter((member) => {
-    const matchesSearch =
-      member.name?.toLowerCase().includes(search.toLowerCase()) ||
-      member.email?.toLowerCase().includes(search.toLowerCase());
+  const filteredStaff = useMemo(() => {
+    const searched = filterListByText(staff, search, (member) => [member.name, member.email]);
+    const filtered = searched.filter((member) => {
+      const rolesMatch = roleFilter === 'all' || getMemberRoles(member).includes(roleFilter);
+      const statusMatch = staffStatusFilter === 'all' || Boolean(member.is_active) === (staffStatusFilter === 'active');
+      return rolesMatch && statusMatch;
+    });
+    return sortList(filtered, {
+      direction: staffSort.direction,
+      getValue: (member) => staffSort.by === 'email' ? member.email : staffSort.by === 'group' ? academicGroupName(member.academic_group) : staffSort.by === 'status' ? Boolean(member.is_active) : member.name,
+    });
+  }, [staff, search, roleFilter, staffStatusFilter, staffSort]);
 
-    const memberRoles = getMemberRoles(member);
-
-    const matchesRole =
-      roleFilter === 'all' || memberRoles.includes(roleFilter);
-
-    return matchesSearch && matchesRole;
-  });
+  const trackingProposals = useMemo(() => {
+    const searched = filterListByText(proposals, trackingSearch, (proposal) => [proposal.title, proposal.student?.name, proposal.tracking_code]);
+    const filtered = searched.filter((proposal) => {
+      if (trackingStatusFilter === 'all') return true;
+      const status = [...(proposal.industry_events || [])].reverse().find((event) => event.administrative_status)?.administrative_status || 'referred';
+      return status === trackingStatusFilter;
+    });
+    return sortList(filtered, {
+      direction: trackingSort.direction,
+      getValue: (proposal) => {
+        if (trackingSort.by === 'title') return proposal.title;
+        if (trackingSort.by === 'student') return proposal.student?.name;
+        if (trackingSort.by === 'status') return [...(proposal.industry_events || [])].reverse().find((event) => event.administrative_status)?.administrative_status || 'referred';
+        return proposal.approved_at;
+      },
+    });
+  }, [proposals, trackingSearch, trackingStatusFilter, trackingSort]);
 
   const supervisors = staff.filter((member) =>
     getMemberRoles(member).includes('supervisor')
@@ -722,9 +746,7 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
   // =====================================================
 
   const renderDashboard = () => {
-    const recentProposals = [...proposals]
-      .sort((a, b) => new Date(b.approved_at || b.updated_at || b.created_at || 0) - new Date(a.approved_at || a.updated_at || a.created_at || 0))
-      .slice(0, 5);
+    const recentProposals = sortList(proposals, { direction: 'desc', getValue: (proposal) => proposal.approved_at }).slice(0, 5);
     const activeRate = staff.length ? Math.round((activeStaff.length / staff.length) * 100) : 0;
     const formatCount = (value) => Number(value || 0).toLocaleString('fa-IR');
     const formatApprovalDate = (proposal) => {
@@ -753,7 +775,8 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
           {recentProposals.length ? (
             <div className="il-table-wrap il-reference-table-wrap">
               <table className="il-table il-reference-table">
-                <thead><tr><th>ردیف</th><th>نام دانشجو</th><th>موضوع پروپوزال</th><th>استاد راهنما</th><th>تاریخ تأیید</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+                <caption className="sr-only">پنج پروپوزال اخیر بر اساس تاریخ تأیید</caption>
+                <thead><tr><th scope="col">ردیف</th><th scope="col">نام دانشجو</th><th scope="col">موضوع پروپوزال</th><th scope="col">استاد راهنما</th><th scope="col">تاریخ تأیید</th><th scope="col">وضعیت</th><th scope="col">عملیات</th></tr></thead>
                 <tbody>
                   {recentProposals.map((proposal, index) => (
                     <tr key={proposal.id}>
@@ -763,7 +786,7 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
                       <td>{proposal.supervisor?.name || 'نامشخص'}</td>
                       <td>{formatApprovalDate(proposal)}</td>
                       <td><span className="il-reference-status-pill">آماده پیگیری</span></td>
-                      <td><button className="il-reference-row-action" type="button" onClick={() => { setSelectedProposal(proposal); setActivePage('proposals'); }}>مشاهده جزئیات</button></td>
+                      <td><button className="il-reference-row-action" type="button" aria-label={`مشاهده جزئیات ${proposal.title || 'بدون عنوان'} برای ${proposal.student?.name || 'دانشجوی نامشخص'}`} onClick={() => { setSelectedProposal(proposal); setActivePage('proposals'); }}>مشاهده جزئیات</button></td>
                     </tr>
                   ))}
                 </tbody>
@@ -1109,6 +1132,8 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
         <div className="il-search">
           <Search size={18} />
           <input
+            type="search"
+            aria-label="جست‌وجوی اعضای کادر آموزشی بر اساس نام یا ایمیل"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="جست‌وجوی نام یا ایمیل..."
@@ -1116,6 +1141,7 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
         </div>
 
         <select
+          aria-label="فیلتر نقش اعضای کادر آموزشی"
           value={roleFilter}
           onChange={(e) => setRoleFilter(e.target.value)}
           className="il-filter"
@@ -1124,18 +1150,23 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
           <option value="supervisor">استادان راهنما</option>
           <option value="department_head">مدیران گروه</option>
         </select>
+        <select className="il-filter" aria-label="فیلتر وضعیت حساب کادر آموزشی" value={staffStatusFilter} onChange={(event) => setStaffStatusFilter(event.target.value)}><option value="all">همه وضعیت‌ها</option><option value="active">فعال</option><option value="inactive">غیرفعال</option></select>
+        <select className="il-filter" aria-label="مرتب‌سازی اعضای کادر آموزشی بر اساس" value={staffSort.by} onChange={(event) => setStaffSort((current) => ({ ...current, by: event.target.value }))}><option value="name">نام</option><option value="email">ایمیل</option><option value="group">گروه آموزشی</option><option value="status">وضعیت</option></select>
+        <button type="button" className="il-filter" aria-label={`تغییر جهت مرتب‌سازی کادر آموزشی: ${staffSort.direction === 'asc' ? 'صعودی' : 'نزولی'}`} onClick={() => setStaffSort((current) => ({ ...current, direction: current.direction === 'asc' ? 'desc' : 'asc' }))}>{staffSort.direction === 'asc' ? 'صعودی' : 'نزولی'}</button>
       </div>
+      <p className="il-filter-announcement" role="status" aria-live="polite">{filteredStaff.length ? `${filteredStaff.length} عضو مطابق فیلتر` : 'عضوی با این جست‌وجو یا فیلتر پیدا نشد.'}</p>
 
       <div className="il-table-wrap">
         <table className="il-table">
+          <caption className="sr-only">اعضای کادر آموزشی و مشخصات حساب</caption>
           <thead>
             <tr>
-              <th>نام و نام خانوادگی</th>
-              <th>ایمیل</th>
-              <th>نقش‌ها</th>
-              <th>گروه آموزشی</th>
-              <th>وضعیت</th>
-              <th>عملیات</th>
+              <th scope="col" aria-sort={staffSort.by === 'name' ? (staffSort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>نام و نام خانوادگی</th>
+              <th scope="col" aria-sort={staffSort.by === 'email' ? (staffSort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>ایمیل</th>
+              <th scope="col">نقش‌ها</th>
+              <th scope="col" aria-sort={staffSort.by === 'group' ? (staffSort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>گروه آموزشی</th>
+              <th scope="col" aria-sort={staffSort.by === 'status' ? (staffSort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>وضعیت</th>
+              <th scope="col">عملیات</th>
             </tr>
           </thead>
 
@@ -1172,6 +1203,7 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
                     className={`il-action-button ${
                       member.is_active ? 'danger' : 'activate'
                     }`}
+                    aria-label={`${member.is_active ? 'غیرفعال‌سازی' : 'فعال‌سازی'} حساب ${member.name}`}
                     onClick={() => handleStatusChange(member)}
                     disabled={busyStatusMemberIds.has(String(member.id))}
                   >
@@ -1416,25 +1448,35 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
         </p>
       </div>
 
+      {proposals.length > 0 && <div className="il-toolbar il-tracking-controls">
+        <label className="il-search"><Search size={18} /><input type="search" aria-label="جست‌وجوی پیگیری بر اساس عنوان، دانشجو یا کد رهگیری" value={trackingSearch} onChange={(event) => setTrackingSearch(event.target.value)} placeholder="عنوان، نام دانشجو یا کد رهگیری" /></label>
+        <select className="il-filter" aria-label="فیلتر وضعیت اداری پیگیری" value={trackingStatusFilter} onChange={(event) => setTrackingStatusFilter(event.target.value)}><option value="all">همه وضعیت‌های اداری</option><option value="referred">ارجاع‌شده</option><option value="in_progress">در حال پیگیری</option><option value="awaiting_response">در انتظار پاسخ</option><option value="completed">انجام‌شده</option><option value="closed">مختومه</option></select>
+        <select className="il-filter" aria-label="مرتب‌سازی جدول پیگیری بر اساس" value={trackingSort.by} onChange={(event) => setTrackingSort((current) => ({ ...current, by: event.target.value }))}><option value="approved_at">تاریخ تأیید</option><option value="title">عنوان</option><option value="student">دانشجو</option><option value="status">وضعیت اداری</option></select>
+        <button type="button" className="il-filter" aria-label={`تغییر جهت مرتب‌سازی پیگیری: ${trackingSort.direction === 'asc' ? 'صعودی' : 'نزولی'}`} onClick={() => setTrackingSort((current) => ({ ...current, direction: current.direction === 'asc' ? 'desc' : 'asc' }))}>{trackingSort.direction === 'asc' ? 'صعودی' : 'نزولی'}</button>
+      </div>}
+      <p className="il-filter-announcement" role="status" aria-live="polite">{trackingProposals.length ? `${trackingProposals.length} پروندهٔ پیگیری` : proposals.length ? 'با جست‌وجو یا فیلتر فعلی پرونده‌ای پیدا نشد.' : 'پروندهٔ تأییدشده و ارجاع‌شده‌ای برای پیگیری ثبت نشده است.'}</p>
       {proposals.length === 0 ? (
         <EmptyState text="پروندهٔ تأییدشده و ارجاع‌شده‌ای برای پیگیری در گروه‌های شما وجود ندارد." />
+      ) : trackingProposals.length === 0 ? (
+        <EmptyState text="با جست‌وجو یا فیلتر فعلی پرونده‌ای پیدا نشد." />
       ) : (
         <>
           <div className="il-table-wrap">
             <table className="il-table">
+              <caption className="sr-only">فهرست پیگیری‌های اداری پروپوزال‌های تأییدشده</caption>
               <thead>
                 <tr>
-                  <th>عنوان پروپوزال</th>
-                  <th>دانشجو</th>
-                  <th>استاد راهنما</th>
-                  <th>تاریخ تأیید</th>
-                  <th>وضعیت اداری</th>
-                  <th>نتیجه نهایی</th>
-                  <th>عملیات</th>
+                  <th scope="col" aria-sort={trackingSort.by === 'title' ? (trackingSort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>عنوان پروپوزال</th>
+                  <th scope="col" aria-sort={trackingSort.by === 'student' ? (trackingSort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>دانشجو</th>
+                  <th scope="col">استاد راهنما</th>
+                  <th scope="col" aria-sort={trackingSort.by === 'approved_at' ? (trackingSort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>تاریخ تأیید</th>
+                  <th scope="col" aria-sort={trackingSort.by === 'status' ? (trackingSort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>وضعیت اداری</th>
+                  <th scope="col">نتیجه نهایی</th>
+                  <th scope="col">عملیات</th>
                 </tr>
               </thead>
               <tbody>
-                {proposals.map((proposal) => {
+                {trackingProposals.map((proposal) => {
                   const events = proposal.industry_events || [];
                   const currentStatus = [...events].reverse().find((item) => item.administrative_status)?.administrative_status || 'referred';
                   const finalResult = [...events].reverse().find((item) => item.event_type === 'final_result');
@@ -1450,6 +1492,7 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
                         <button
                           type="button"
                           className="il-proposal-details-button il-proposal-row-details"
+                          aria-label={`${Number(expandedTrackingId) === Number(proposal.id) ? 'بستن' : 'بازکردن'} پیگیری پرونده ${proposal.title || 'بدون عنوان'} برای ${proposal.student?.name || 'دانشجوی نامشخص'}`}
                           aria-expanded={Number(expandedTrackingId) === Number(proposal.id)}
                           onClick={() => {
                             if (Number(expandedTrackingId) === Number(proposal.id)) {
@@ -1472,7 +1515,7 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
             </table>
           </div>
 
-          {proposals.filter((proposal) => Number(proposal.id) === Number(expandedTrackingId)).map((proposal) => {
+          {trackingProposals.filter((proposal) => Number(proposal.id) === Number(expandedTrackingId)).map((proposal) => {
             const events = proposal.industry_events || [];
             const currentStatus = [...events].reverse().find((item) => item.administrative_status)?.administrative_status || 'referred';
             const finalResult = [...events].reverse().find((item) => item.event_type === 'final_result');

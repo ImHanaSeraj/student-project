@@ -121,6 +121,7 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
   const [roleFilter, setRoleFilter] = useState('');
   const [groupFilter, setGroupFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [userSort, setUserSort] = useState({ by: 'name', direction: 'asc' });
   const [userPage, setUserPage] = useState(1);
   const [userModal, setUserModal] = useState(null);
   const [userForm, setUserForm] = useState(initialUserForm());
@@ -193,7 +194,7 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
     let cancelled = false;
     setUsersLoading(true);
     const timer = window.setTimeout(() => {
-      getAdminUsers({ q: search, role: roleFilter, group: groupFilter, status: statusFilter, page: userPage, per_page: 12 })
+      getAdminUsers({ q: search, role: roleFilter, group: groupFilter, status: statusFilter, sort_by: userSort.by, sort_direction: userSort.direction, page: userPage, per_page: 12 })
         .then((result) => {
           if (cancelled) return;
           setUsers(result.users || []);
@@ -204,7 +205,7 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
         .finally(() => { if (!cancelled) setUsersLoading(false); });
     }, search ? 220 : 0);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [activePage, search, roleFilter, groupFilter, statusFilter, userPage]);
+  }, [activePage, search, roleFilter, groupFilter, statusFilter, userPage, userSort]);
 
   useEffect(() => {
     if (activePage !== 'activity') return undefined;
@@ -293,7 +294,7 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
       setNotice(result.message || 'عملیات حساب انجام شد.');
       setUserPage(1);
       const [userResult] = await Promise.all([
-        getAdminUsers({ q: search, role: roleFilter, group: groupFilter, status: statusFilter, page: 1, per_page: 12 }),
+        getAdminUsers({ q: search, role: roleFilter, group: groupFilter, status: statusFilter, sort_by: userSort.by, sort_direction: userSort.direction, page: 1, per_page: 12 }),
         refreshOverview(),
         refreshGroups(),
       ]);
@@ -498,15 +499,19 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
         <button className="admin-primary-button" type="button" onClick={openCreateUser}><Plus size={17} /> افزودن کاربر</button>
       </div>
       <div className="admin-filters">
-        <label className="admin-search"><Search size={18} /><input value={search} onChange={(event) => changeUserFilter(setSearch, event.target.value)} placeholder="جستجو با نام، ایمیل یا گروه..." /></label>
-        <label><Filter size={15} /><select value={roleFilter} onChange={(event) => changeUserFilter(setRoleFilter, event.target.value)}><option value="">همه نقش‌ها</option>{ROLE_KEYS.map((key) => <option key={key} value={key}>{ROLE_INFO[key].label}</option>)}</select></label>
-        <select value={groupFilter} onChange={(event) => changeUserFilter(setGroupFilter, event.target.value)}><option value="">همه گروه‌ها</option>{groups.map((group) => <option key={group.id} value={group.name}>{group.name}</option>)}</select>
-        <select value={statusFilter} onChange={(event) => changeUserFilter(setStatusFilter, event.target.value)}><option value="">همه وضعیت‌ها</option><option value="active">فعال</option><option value="inactive">غیرفعال</option></select>
+        <label className="admin-search"><Search size={18} /><input type="search" aria-label="جست‌وجوی کاربر با نام، ایمیل یا گروه آموزشی" value={search} onChange={(event) => changeUserFilter(setSearch, event.target.value)} placeholder="جستجو با نام، ایمیل یا گروه..." /></label>
+        <label><Filter size={15} /><select aria-label="فیلتر نقش کاربران" value={roleFilter} onChange={(event) => changeUserFilter(setRoleFilter, event.target.value)}><option value="">همه نقش‌ها</option>{ROLE_KEYS.map((key) => <option key={key} value={key}>{ROLE_INFO[key].label}</option>)}</select></label>
+        <select aria-label="فیلتر گروه کاربران" value={groupFilter} onChange={(event) => changeUserFilter(setGroupFilter, event.target.value)}><option value="">همه گروه‌ها</option>{groups.map((group) => <option key={group.id} value={group.name}>{group.name}</option>)}</select>
+        <select aria-label="فیلتر وضعیت کاربران" value={statusFilter} onChange={(event) => changeUserFilter(setStatusFilter, event.target.value)}><option value="">همه وضعیت‌ها</option><option value="active">فعال</option><option value="inactive">غیرفعال</option></select>
+        <label className="admin-sort-control"><span>مرتب‌سازی کاربران</span><select aria-label="مرتب‌سازی کاربران بر اساس" value={userSort.by} onChange={(event) => setUserSort((current) => ({ ...current, by: event.target.value }))}><option value="name">نام</option><option value="email">ایمیل</option><option value="role">نقش</option><option value="academic_group">گروه آموزشی</option><option value="is_active">وضعیت</option><option value="created_at">تاریخ عضویت</option></select></label>
+        <button type="button" className="admin-secondary-button" aria-label={`تغییر جهت مرتب‌سازی کاربران: ${userSort.direction === 'asc' ? 'صعودی' : 'نزولی'}`} onClick={() => setUserSort((current) => ({ ...current, direction: current.direction === 'asc' ? 'desc' : 'asc' }))}>{userSort.direction === 'asc' ? 'صعودی' : 'نزولی'}</button>
       </div>
+      <p className="admin-muted" role="status" aria-live="polite">{faNumber(userPagination.total)} کاربر؛ صفحه {faNumber(userPage)} از {faNumber(userPagination.last_page || 1)}</p>
       {usersLoading ? <SkeletonCards count={4} /> : users.length ? (
         <div className="admin-table-wrap">
           <table className="admin-users-table">
-            <thead><tr><th>کاربر</th><th>نقش‌ها</th><th>گروه آموزشی</th><th>وضعیت</th><th>تاریخ عضویت</th><th>مدیریت</th></tr></thead>
+            <caption className="sr-only">فهرست کاربران سامانه، صفحه {userPage}</caption>
+            <thead><tr><th scope="col" aria-sort={['name', 'email'].includes(userSort.by) ? (userSort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>کاربر</th><th scope="col" aria-sort={userSort.by === 'role' ? (userSort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>نقش‌ها</th><th scope="col" aria-sort={userSort.by === 'academic_group' ? (userSort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>گروه آموزشی</th><th scope="col" aria-sort={userSort.by === 'is_active' ? (userSort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>وضعیت</th><th scope="col" aria-sort={userSort.by === 'created_at' ? (userSort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>تاریخ عضویت</th><th scope="col">مدیریت</th></tr></thead>
             <tbody>{users.map((item) => (
               <tr key={item.id}>
                 <td><div className="admin-user-cell"><span className="admin-user-avatar">{(item.name || 'ک').trim().charAt(0)}</span><span><strong>{item.name}</strong><small dir="ltr">{item.email}</small></span></div></td>
@@ -679,7 +684,7 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
     <section className="admin-panel admin-activity-panel">
       <div className="admin-section-toolbar"><PanelTitle icon={Activity} title="گزارش فعالیت سامانه" caption={`${faNumber(activityPagination.total)} رویداد ثبت‌شده در پایگاه داده`} /><label className="admin-search admin-activity-search"><Search size={17} /><input value={activitySearch} onChange={(event) => { setActivitySearch(event.target.value); setActivityPage(1); }} placeholder="جستجو در فعالیت‌ها..." /></label></div>
       <div className="admin-activity-filter-controls"><label>نوع عملیات<select value={activityFilters.action} onChange={(event) => { setActivityFilters({ ...activityFilters, action: event.target.value }); setActivityPage(1); }}><option value="">همه عملیات</option>{['user.created', 'user.updated', 'user.deactivated', 'user.deleted', 'group.created', 'group.updated', 'group.deleted', 'settings.updated', 'proposal.deleted', 'admin.proposals.reset'].map((action) => <option key={action} value={action}>{action}</option>)}</select></label><label className="admin-report-date">از تاریخ<PersianDatePicker id="admin-activity-from" calendarClassName="admin-report-calendar" value={activityFilters.from} onChange={(value) => { setActivityFilters((current) => ({ ...current, from: value, ...(value && current.to && current.to < value ? { to: '' } : {}) })); setActivityPage(1); }} /></label><label className="admin-report-date">تا تاریخ<PersianDatePicker id="admin-activity-to" calendarClassName="admin-report-calendar" value={activityFilters.to} min={activityFilters.from} onChange={(value) => { setActivityFilters((current) => ({ ...current, to: value })); setActivityPage(1); }} /></label></div>
-      {activityLoading ? <SkeletonCards count={4} layout="list" /> : activities.length ? <ActivityList items={activities} /> : <EmptyState icon={Activity} text="هنوز رویدادی ثبت نشده است. فعالیت‌های واقعی از این پس در این بخش ثبت می‌شوند." />}
+      {activityLoading ? <SkeletonCards count={4} layout="list" /> : activities.length ? <ActivityList items={activities} /> : <EmptyState icon={Activity} text={activitySearch.trim() || activityFilters.action || activityFilters.from || activityFilters.to ? 'برای فیلترهای انتخاب‌شده رویدادی پیدا نشد.' : activityPagination.total === 0 ? 'هنوز رویدادی ثبت نشده است. فعالیت‌های واقعی از این پس در این بخش ثبت می‌شوند.' : 'در این صفحه رویدادی برای نمایش وجود ندارد.'} />}
       <Pagination pagination={activityPagination} onPage={setActivityPage} />
     </section>
   );

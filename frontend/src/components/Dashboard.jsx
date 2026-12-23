@@ -18,7 +18,6 @@ import {
   MessageSquare,
   MoreHorizontal,
   Settings,
-  Search,
   UserRound,
   Users,
   X,
@@ -539,13 +538,6 @@ function StudentDashboard({
             <span>دانشکده ملی مهارت</span>
             <img src={logo} alt="نشان دانشکده ملی مهارت" />
           </div>
-
-          {active === 'ثبت پروپوزال' && (
-            <label className="proposal-dashboard-search">
-              <input type="search" placeholder="جستجو در سامانه..." aria-label="جستجو در سامانه" />
-              <Search size={20} />
-            </label>
-          )}
 
           <div className="dash-top-actions">
             <button

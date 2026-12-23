@@ -16,6 +16,7 @@ import {
   Megaphone,
   Menu,
   RotateCcw,
+  Search,
   Settings,
   Users,
   UserRound,
@@ -37,6 +38,7 @@ import SkeletonCards from './SkeletonCards.jsx';
 import SuccessMark from './SuccessMark.jsx';
 import supervisorSkillCard from '../assets/supervisor-reference-skill-card.jpg';
 import '../styles/supervisor-dashboard-reference.css';
+import { filterListByText, sortList } from '../lib/dataListControls.js';
 
 const EMPTY_STATS = {
   total: 0,
@@ -134,6 +136,9 @@ export default function SupervisorDashboard({
   const [message, setMessage] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const [activePage, setActivePage] = useState('dashboard');
+  const [proposalSearch, setProposalSearch] = useState('');
+  const [proposalStatus, setProposalStatus] = useState('');
+  const [proposalSort, setProposalSort] = useState({ by: 'date', direction: 'desc' });
   const [noticeOpen, setNoticeOpen] = useState(false);
   const [noticePosition, setNoticePosition] = useState(null);
   const proposalsRequestRef = useRef(null);
@@ -165,7 +170,15 @@ export default function SupervisorDashboard({
 
   const userName = user?.name || 'استاد راهنما';
   const avatarText = userName.trim().charAt(0) || 'ا';
-  const latestProposals = activity.slice(0, 3);
+  const latestProposals = sortList(activity, { direction: 'desc', getValue: (item) => item.updated_at }).slice(0, 3);
+  const visibleProposals = useMemo(() => {
+    const searched = filterListByText(proposals, proposalSearch, (proposal) => [proposal.title, proposal.student?.name, proposal.tracking_code]);
+    const filtered = proposalStatus ? searched.filter((proposal) => proposal.status === proposalStatus) : searched;
+    return sortList(filtered, {
+      direction: proposalSort.direction,
+      getValue: (proposal) => proposalSort.by === 'title' ? proposal.title : proposalSort.by === 'student' ? proposal.student?.name : proposalSort.by === 'status' ? statusLabels[proposal.status] || proposal.status : proposal.submitted_at,
+    });
+  }, [proposals, proposalSearch, proposalStatus, proposalSort]);
   const statsLoaded = Boolean(statistics);
   const fullStatistics = statistics || EMPTY_STATS;
 
@@ -355,10 +368,11 @@ export default function SupervisorDashboard({
     </section>
   );
 
-  const renderLatestTable = (rows = latestProposals) => (
+  const renderLatestTable = (rows = latestProposals, sort = { by: 'date', direction: 'desc' }) => (
     <div className="supx-table-scroll">
       <table className="supx-table">
-        <thead><tr><th>عنوان پروپوزال</th><th>دانشجو</th><th>وضعیت</th><th>تاریخ ارسال</th><th aria-label="عملیات" /></tr></thead>
+        <caption className="sr-only">فهرست پروپوزال‌ها و وضعیت بررسی</caption>
+        <thead><tr><th scope="col" aria-sort={sort.by === 'title' ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>عنوان پروپوزال</th><th scope="col" aria-sort={sort.by === 'student' ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>دانشجو</th><th scope="col" aria-sort={sort.by === 'status' ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>وضعیت</th><th scope="col" aria-sort={sort.by === 'date' ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>تاریخ ارسال</th><th scope="col" aria-label="عملیات" /></tr></thead>
         <tbody>
           {rows.map((proposal) => (
             <tr key={proposal.id}>
@@ -366,10 +380,10 @@ export default function SupervisorDashboard({
               <td>{proposal.student?.name || 'نامشخص'}</td>
               <td><span className={`supx-status supx-status-${statusTones[proposal.status] || 'muted'}`}>{statusLabels[proposal.status] || proposal.status}</span></td>
               <td>{formatDate(proposal.submitted_at || proposal.updated_at)}</td>
-              <td>{isReviewable(proposal) && <button className="supx-table-review" type="button" onClick={() => openProposal(proposal)}>بررسی</button>}</td>
+              <td>{isReviewable(proposal) && <button className="supx-table-review" type="button" aria-label={`بررسی پروپوزال ${proposal.title || 'بدون عنوان'} برای دانشجوی ${proposal.student?.name || 'نامشخص'}`} onClick={() => openProposal(proposal)}>بررسی</button>}</td>
             </tr>
           ))}
-          {!rows.length && <tr><td colSpan="5" className="supx-empty-cell">{error ? 'اطلاعات پس از اتصال به سامانه بارگذاری می‌شود.' : 'هنوز پروپوزالی ثبت نشده است.'}</td></tr>}
+          {!rows.length && <tr><td colSpan="5" className="supx-empty-cell" role="status">{error ? 'اطلاعات پس از اتصال به سامانه بارگذاری می‌شود.' : proposals.length ? 'با جست‌وجو یا فیلتر فعلی نتیجه‌ای پیدا نشد.' : 'هنوز پروپوزالی ثبت نشده است.'}</td></tr>}
         </tbody>
       </table>
     </div>
@@ -439,8 +453,15 @@ export default function SupervisorDashboard({
   const renderProposalsPage = () => (
     <section className="supx-section-page">
       <PageHeading title="پروپوزال‌های ارجاع‌شده" description="پروپوزال‌های در انتظار بررسی استاد راهنما." />
-      <div className="supx-page-count"><ClipboardList size={18} />{faNumber(proposals.length)} پروپوزال در صف بررسی</div>
-      <div className="supx-panel">{renderLatestTable(proposals)}</div>
+      <div className="supx-page-count"><ClipboardList size={18} />{faNumber(visibleProposals.length)} پروپوزال مطابق فیلتر در صف بررسی</div>
+      <div className="supx-data-controls">
+        <label>جست‌وجوی عنوان، دانشجو یا کد رهگیری<input type="search" aria-label="جست‌وجوی پروپوزال‌های استاد بر اساس عنوان، دانشجو یا کد رهگیری" value={proposalSearch} onChange={(event) => setProposalSearch(event.target.value)} placeholder="عنوان، نام دانشجو یا کد رهگیری" /></label>
+        <label>فیلتر وضعیت<select aria-label="فیلتر وضعیت پروپوزال‌های استاد" value={proposalStatus} onChange={(event) => setProposalStatus(event.target.value)}><option value="">همه وضعیت‌ها</option><option value="submitted">ثبت‌شده</option><option value="supervisor_review">در حال بررسی</option></select></label>
+        <label>مرتب‌سازی بر اساس<select aria-label="مرتب‌سازی پروپوزال‌های استاد بر اساس" value={proposalSort.by} onChange={(event) => setProposalSort((current) => ({ ...current, by: event.target.value }))}><option value="date">تاریخ ارسال</option><option value="title">عنوان</option><option value="student">دانشجو</option><option value="status">وضعیت</option></select></label>
+        <button type="button" aria-label={`تغییر جهت مرتب‌سازی: ${proposalSort.direction === 'asc' ? 'صعودی' : 'نزولی'}`} onClick={() => setProposalSort((current) => ({ ...current, direction: current.direction === 'asc' ? 'desc' : 'asc' }))}>{proposalSort.direction === 'asc' ? 'صعودی' : 'نزولی'}</button>
+      </div>
+      <p className="supx-filter-announcement" role="status" aria-live="polite">{faNumber(visibleProposals.length)} نتیجه از {faNumber(proposals.length)} پروپوزال</p>
+      <div className="supx-panel">{renderLatestTable(visibleProposals, proposalSort)}</div>
     </section>
   );
 

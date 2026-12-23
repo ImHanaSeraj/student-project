@@ -16,6 +16,7 @@ import {
   Menu,
   MessageSquare,
   RefreshCw,
+  Search,
   Settings,
   Users,
   X,
@@ -35,6 +36,7 @@ import {
 import departmentHeadBanner from '../assets/department-head-banner.jpg';
 import departmentHeadCrest from '../assets/department-head-crest.jpg';
 import '../styles/department-head-dashboard.css';
+import { filterListByText, sortList } from '../lib/dataListControls.js';
 
 const EMPTY_STATS = { total: 0, pending: 0, approved: 0, rejected: 0 };
 
@@ -97,6 +99,9 @@ export default function DepartmentHeadDashboard({
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState('');
   const [activeSection, setActiveSection] = useState('dashboard');
+  const [proposalSearch, setProposalSearch] = useState('');
+  const [proposalStatus, setProposalStatus] = useState('');
+  const [proposalSort, setProposalSort] = useState({ by: 'date', direction: 'desc' });
   const [menuOpen, setMenuOpen] = useState(false);
 
   useModalAccessibility({
@@ -104,6 +109,15 @@ export default function DepartmentHeadDashboard({
     containerRef: reviewDialogRef,
     onEscape: () => { if (!submitting) setSelectedProposal(null); },
   });
+
+  const visibleProposals = useMemo(() => {
+    const searched = filterListByText(proposals, proposalSearch, (proposal) => [proposal.title, proposal.student?.name, proposal.tracking_code]);
+    const filtered = proposalStatus ? searched.filter((proposal) => proposal.status === proposalStatus) : searched;
+    return sortList(filtered, {
+      direction: proposalSort.direction,
+      getValue: (proposal) => proposalSort.by === 'title' ? proposal.title : proposalSort.by === 'student' ? proposal.student?.name : proposalSort.by === 'status' ? statusLabels[proposal.status] || proposal.status : proposal.submitted_at,
+    });
+  }, [proposals, proposalSearch, proposalStatus, proposalSort]);
 
   const loadProposals = async () => {
     try {
@@ -296,10 +310,17 @@ export default function DepartmentHeadDashboard({
         <div><h1>پروپوزال‌های گروه</h1><p>پروپوزال‌هایی که در مرحله بررسی مدیر گروه قرار دارند.</p></div>
         <button className="dh-outline-button" type="button" onClick={loadProposals}><RefreshCw size={17} /> به‌روزرسانی</button>
       </div>
-      <div className="dh-section-count"><ClipboardList size={18} /><span>{proposals.length} پروپوزال در صف بررسی</span></div>
-      {proposals.length ? (
+      <div className="dh-section-count"><ClipboardList size={18} /><span>{visibleProposals.length} پروپوزال مطابق فیلتر در صف بررسی</span></div>
+      {proposals.length > 0 && <div className="dh-data-controls">
+        <label>جست‌وجوی عنوان، دانشجو یا کد رهگیری<input type="search" aria-label="جست‌وجوی پروپوزال‌های گروه بر اساس عنوان، دانشجو یا کد رهگیری" value={proposalSearch} onChange={(event) => setProposalSearch(event.target.value)} placeholder="عنوان، نام دانشجو یا کد رهگیری" /></label>
+        <label>فیلتر وضعیت<select aria-label="فیلتر وضعیت پروپوزال‌های گروه" value={proposalStatus} onChange={(event) => setProposalStatus(event.target.value)}><option value="">همه وضعیت‌ها</option><option value="supervisor_approved">تأیید استاد</option><option value="department_review">در انتظار بررسی گروه</option></select></label>
+        <label>مرتب‌سازی بر اساس<select aria-label="مرتب‌سازی پروپوزال‌های گروه بر اساس" value={proposalSort.by} onChange={(event) => setProposalSort((current) => ({ ...current, by: event.target.value }))}><option value="date">تاریخ ارسال</option><option value="title">عنوان</option><option value="student">دانشجو</option><option value="status">وضعیت</option></select></label>
+        <button type="button" aria-label={`تغییر جهت مرتب‌سازی: ${proposalSort.direction === 'asc' ? 'صعودی' : 'نزولی'}`} onClick={() => setProposalSort((current) => ({ ...current, direction: current.direction === 'asc' ? 'desc' : 'asc' }))}>{proposalSort.direction === 'asc' ? 'صعودی' : 'نزولی'}</button>
+      </div>}
+      <p className="dh-filter-announcement" role="status" aria-live="polite">{visibleProposals.length ? `${visibleProposals.length} نتیجه از ${proposals.length} پروپوزال` : proposals.length ? 'با جست‌وجو یا فیلتر فعلی نتیجه‌ای پیدا نشد.' : 'پروپوزالی در صف بررسی نیست.'}</p>
+      {visibleProposals.length ? (
         <section className="dh-proposal-list">
-          {proposals.map((proposal) => (
+          {visibleProposals.map((proposal) => (
             <article className="dh-proposal-card" key={proposal.id}>
               <div className="dh-proposal-card-top"><span className="dh-proposal-label">{statusLabels[proposal.status] || proposal.status}</span><FileText size={22} /></div>
               <h2>{proposal.title || 'بدون عنوان'}</h2>
