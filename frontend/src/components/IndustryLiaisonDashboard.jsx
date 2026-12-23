@@ -266,6 +266,7 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [trackingSaving, setTrackingSaving] = useState(false);
   const [busyStatusMemberIds, setBusyStatusMemberIds] = useState(() => new Set());
   const busyStatusMemberIdsRef = useRef(new Set());
   const [error, setError] = useState('');
@@ -399,7 +400,7 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
       setError('تاریخ شمسی و زمان رویداد را انتخاب کنید.');
       return;
     }
-    setSaving(true);
+    setTrackingSaving(true);
     setError('');
     setSuccess('');
     const formValues = Object.fromEntries(
@@ -438,7 +439,7 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
       const validationErrors = requestError.errors ? Object.values(requestError.errors).flat().join(' ') : '';
       setError(validationErrors || requestError.message || 'ثبت رویداد اداری انجام نشد.');
     } finally {
-      setSaving(false);
+      setTrackingSaving(false);
     }
   };
 
@@ -1559,7 +1560,7 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
                     <h4><ClipboardList size={17} /> ثبت رویداد اداری</h4>
                     <label>
                       نوع رویداد
-                      <select value={trackingEventType} onChange={(event) => setTrackingEventType(event.target.value)}>
+                      <select disabled={trackingSaving} value={trackingEventType} onChange={(event) => setTrackingEventType(event.target.value)}>
                         <option value="follow_up">ثبت پیگیری جدید</option>
                         <option value="status">تغییر وضعیت اداری</option>
                         <option value="final_result">ثبت / اصلاح نتیجه نهایی</option>
@@ -1567,37 +1568,38 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
                     </label>
                     {trackingEventType === 'follow_up' && (
                       <>
-                        <label>نوع اقدام<select value={trackingForm.action_type} onChange={(event) => setTrackingForm((previous) => ({ ...previous, action_type: event.target.value }))}><option value="letter">نامه‌نگاری</option><option value="phone">تماس تلفنی</option><option value="email">رایانامه</option><option value="meeting">جلسه</option><option value="visit">بازدید</option><option value="other">سایر</option></select></label>
-                        <label>عنوان پیگیری<input required maxLength="200" value={trackingForm.title} onChange={(event) => setTrackingForm((previous) => ({ ...previous, title: event.target.value }))} placeholder="برای نمونه: هماهنگی جلسه با سازمان" /></label>
-                        <label>شرح و توضیحات<textarea required maxLength="10000" rows="3" value={trackingForm.description} onChange={(event) => setTrackingForm((previous) => ({ ...previous, description: event.target.value }))} /></label>
-                        <label>شخص / سازمان مرتبط<input maxLength="255" value={trackingForm.related_party} onChange={(event) => setTrackingForm((previous) => ({ ...previous, related_party: event.target.value }))} /></label>
-                        <label>نتیجه پیگیری<textarea maxLength="10000" rows="2" value={trackingForm.outcome} onChange={(event) => setTrackingForm((previous) => ({ ...previous, outcome: event.target.value }))} /></label>
+                        <label>نوع اقدام<select disabled={trackingSaving} value={trackingForm.action_type} onChange={(event) => setTrackingForm((previous) => ({ ...previous, action_type: event.target.value }))}><option value="letter">نامه‌نگاری</option><option value="phone">تماس تلفنی</option><option value="email">رایانامه</option><option value="meeting">جلسه</option><option value="visit">بازدید</option><option value="other">سایر</option></select></label>
+                        <label>عنوان پیگیری<input disabled={trackingSaving} required maxLength="200" value={trackingForm.title} onChange={(event) => setTrackingForm((previous) => ({ ...previous, title: event.target.value }))} placeholder="برای نمونه: هماهنگی جلسه با سازمان" /></label>
+                        <label>شرح و توضیحات<textarea disabled={trackingSaving} required maxLength="10000" rows="3" value={trackingForm.description} onChange={(event) => setTrackingForm((previous) => ({ ...previous, description: event.target.value }))} /></label>
+                        <label>شخص / سازمان مرتبط<input disabled={trackingSaving} maxLength="255" value={trackingForm.related_party} onChange={(event) => setTrackingForm((previous) => ({ ...previous, related_party: event.target.value }))} /></label>
+                        <label>نتیجه پیگیری<textarea disabled={trackingSaving} maxLength="10000" rows="2" value={trackingForm.outcome} onChange={(event) => setTrackingForm((previous) => ({ ...previous, outcome: event.target.value }))} /></label>
                       </>
                     )}
                     {trackingEventType === 'status' && (
                       <>
-                        <label>وضعیت جدید<select value={trackingForm.administrative_status} onChange={(event) => setTrackingForm((previous) => ({ ...previous, administrative_status: event.target.value }))}><option value="in_progress">در حال پیگیری</option><option value="awaiting_response">در انتظار پاسخ</option><option value="completed">انجام‌شده</option><option value="closed">مختومه</option></select></label>
-                        <label>توضیحات<textarea maxLength="10000" rows="3" value={trackingForm.description} onChange={(event) => setTrackingForm((previous) => ({ ...previous, description: event.target.value }))} /></label>
+                        <label>وضعیت جدید<select disabled={trackingSaving} value={trackingForm.administrative_status} onChange={(event) => setTrackingForm((previous) => ({ ...previous, administrative_status: event.target.value }))}><option value="in_progress">در حال پیگیری</option><option value="awaiting_response">در انتظار پاسخ</option><option value="completed">انجام‌شده</option><option value="closed">مختومه</option></select></label>
+                        <label>توضیحات<textarea disabled={trackingSaving} maxLength="10000" rows="3" value={trackingForm.description} onChange={(event) => setTrackingForm((previous) => ({ ...previous, description: event.target.value }))} /></label>
                       </>
                     )}
                     {trackingEventType === 'final_result' && (
                       <>
-                        <label>وضعیت نتیجه<select value={trackingForm.result_status} onChange={(event) => setTrackingForm((previous) => ({ ...previous, result_status: event.target.value }))}><option value="successful">موفق</option><option value="partially_successful">تا حدی موفق</option><option value="unsuccessful">ناموفق</option><option value="cancelled">لغوشده</option></select></label>
-                        <label>توضیحات و مستندات نتیجه<textarea required maxLength="10000" rows="4" value={trackingForm.outcome} onChange={(event) => setTrackingForm((previous) => ({ ...previous, outcome: event.target.value }))} /></label>
-                        <label>شخص / سازمان مرتبط<input maxLength="255" value={trackingForm.related_party} onChange={(event) => setTrackingForm((previous) => ({ ...previous, related_party: event.target.value }))} /></label>
+                        <label>وضعیت نتیجه<select disabled={trackingSaving} value={trackingForm.result_status} onChange={(event) => setTrackingForm((previous) => ({ ...previous, result_status: event.target.value }))}><option value="successful">موفق</option><option value="partially_successful">تا حدی موفق</option><option value="unsuccessful">ناموفق</option><option value="cancelled">لغوشده</option></select></label>
+                        <label>توضیحات و مستندات نتیجه<textarea disabled={trackingSaving} required maxLength="10000" rows="4" value={trackingForm.outcome} onChange={(event) => setTrackingForm((previous) => ({ ...previous, outcome: event.target.value }))} /></label>
+                        <label>شخص / سازمان مرتبط<input disabled={trackingSaving} maxLength="255" value={trackingForm.related_party} onChange={(event) => setTrackingForm((previous) => ({ ...previous, related_party: event.target.value }))} /></label>
                       </>
                     )}
                     <div className="il-tracking-date-field">
                       <label htmlFor={`tracking-event-date-${proposal.id}`}>تاریخ رویداد (شمسی)</label>
                       <PersianDatePicker
                         id={`tracking-event-date-${proposal.id}`}
+                        disabled={trackingSaving}
                         name={`tracking-event-date-${proposal.id}`}
                         value={trackingForm.event_date}
                         onChange={(value) => setTrackingForm((previous) => ({ ...previous, event_date: value }))}
                       />
                     </div>
-                    <label>زمان رویداد<input type="time" required value={trackingTime} onChange={(event) => setTrackingTime(event.target.value)} /></label>
-                    <button type="submit" className="il-submit-button" disabled={saving}>{saving ? 'در حال ثبت...' : 'ثبت در تاریخچه دائمی'}</button>
+                    <label>زمان رویداد<input type="time" disabled={trackingSaving} required value={trackingTime} onChange={(event) => setTrackingTime(event.target.value)} /></label>
+                    <button type="submit" className="il-submit-button" disabled={trackingSaving}>{trackingSaving ? 'در حال ثبت...' : 'ثبت در تاریخچه دائمی'}</button>
                     <p className="il-tracking-append-note">رویداد ثبت‌شده قابل ویرایش یا حذف نیست؛ برای اصلاح، یک رویداد جدید ثبت کنید.</p>
                   </form>
                 </div>

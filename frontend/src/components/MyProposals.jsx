@@ -30,6 +30,7 @@ import {
   uploadStudentProposalFile,
   downloadStudentProposalFile,
   viewStudentProposalFile,
+  isApiAbortError,
 } from '../services/api.js';
 
 import '../styles/my-proposals.css';
@@ -74,6 +75,8 @@ export default function MyProposals({ onCreateNew, onEditProposal }) {
   const [deleteError, setDeleteError] = useState('');
   const [deletingProposalId, setDeletingProposalId] = useState(null);
   const [fileBusy, setFileBusy] = useState(false);
+  const [downloadingFileIds, setDownloadingFileIds] = useState(() => new Set());
+  const downloadingFileIdsRef = useRef(new Set());
   const [fileError, setFileError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -223,6 +226,22 @@ export default function MyProposals({ onCreateNew, onEditProposal }) {
     containerRef: detailDialogRef,
     onEscape: closeDetails,
   });
+
+  const downloadProposalFile = async (file) => {
+    const fileId = String(file.id);
+    if (downloadingFileIdsRef.current.has(fileId)) return;
+    downloadingFileIdsRef.current.add(fileId);
+    setDownloadingFileIds((current) => new Set(current).add(fileId));
+    setFileError('');
+    try {
+      await downloadStudentProposalFile(selectedProposal.id, file.id, file.original_name);
+    } catch (error) {
+      if (!isApiAbortError(error)) setFileError(error.message || 'دریافت فایل انجام نشد.');
+    } finally {
+      downloadingFileIdsRef.current.delete(fileId);
+      setDownloadingFileIds((current) => { const next = new Set(current); next.delete(fileId); return next; });
+    }
+  };
 
   const uploadProposalAttachment = async (event) => {
     const file = event.target.files?.[0];
@@ -854,7 +873,7 @@ export default function MyProposals({ onCreateNew, onEditProposal }) {
                     <li key={file.id}>
                       {file.original_name} ({Math.ceil((file.file_size || 0) / 1024)} کیلوبایت){' '}
                       <button type="button" onClick={() => viewStudentProposalFile(selectedProposal.id, file.id).catch((err) => setFileError(err.message))}>مشاهده</button>{' '}
-                      <button type="button" onClick={() => downloadStudentProposalFile(selectedProposal.id, file.id, file.original_name).catch((err) => setFileError(err.message))}>دانلود</button>
+                      <button type="button" disabled={downloadingFileIds.has(String(file.id))} aria-busy={downloadingFileIds.has(String(file.id))} onClick={() => downloadProposalFile(file)}>{downloadingFileIds.has(String(file.id)) ? 'در حال دانلود…' : 'دانلود'}</button>
                     </li>
                   ))}
                 </ul>

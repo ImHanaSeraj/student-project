@@ -26,6 +26,7 @@ import {
 import {
   downloadSupervisorProposalFile,
   getSupervisorProposals,
+  isApiAbortError,
   reviewProposalBySupervisor,
 } from '../services/api';
 import { calculateFloatingMenuPosition } from '../lib/floatingMenuPosition.js';
@@ -133,6 +134,8 @@ export default function SupervisorDashboard({
   const [decision, setDecision] = useState('approved');
   const [comments, setComments] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [downloadingFileIds, setDownloadingFileIds] = useState(() => new Set());
+  const downloadingFileIdsRef = useRef(new Set());
   const [message, setMessage] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const [activePage, setActivePage] = useState('dashboard');
@@ -304,6 +307,10 @@ export default function SupervisorDashboard({
   };
 
   const downloadProposalFile = async (file) => {
+    const fileId = String(file.id);
+    if (downloadingFileIdsRef.current.has(fileId)) return;
+    downloadingFileIdsRef.current.add(fileId);
+    setDownloadingFileIds((current) => new Set(current).add(fileId));
     try {
       const blob = await downloadSupervisorProposalFile(selectedProposal.id, file.id);
       const url = URL.createObjectURL(blob);
@@ -315,7 +322,10 @@ export default function SupervisorDashboard({
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {
-      setMessage(err.message || 'دریافت فایل پروپوزال ناموفق بود.');
+      if (!isApiAbortError(err)) setMessage(err.message || 'دریافت فایل پروپوزال ناموفق بود.');
+    } finally {
+      downloadingFileIdsRef.current.delete(fileId);
+      setDownloadingFileIds((current) => { const next = new Set(current); next.delete(fileId); return next; });
     }
   };
 
@@ -630,7 +640,7 @@ export default function SupervisorDashboard({
               <Detail title="جامعهٔ بهره‌مند">{selectedProposal.beneficiary_community || 'ثبت نشده است'}</Detail>
               <Detail title="امکانات موردنیاز">{selectedProposal.required_facilities || 'ثبت نشده است'}</Detail>
               <Detail title="توضیحات تکمیلی">{selectedProposal.additional_explanations || 'ثبت نشده است'}</Detail>
-              <div className="supx-detail supx-detail-full"><strong>پیوست‌ها و مستندات</strong>{selectedProposal.files?.length ? <ul>{selectedProposal.files.map((file) => <li key={file.id}><span>{file.original_name} {file.file_size ? `(${faNumber(Math.ceil(file.file_size / 1024))} کیلوبایت)` : ''}</span><button type="button" onClick={() => downloadProposalFile(file)}>دریافت فایل</button></li>)}</ul> : <p>فایلی بارگذاری نشده است.</p>}</div>
+              <div className="supx-detail supx-detail-full"><strong>پیوست‌ها و مستندات</strong>{selectedProposal.files?.length ? <ul>{selectedProposal.files.map((file) => <li key={file.id}><span>{file.original_name} {file.file_size ? `(${faNumber(Math.ceil(file.file_size / 1024))} کیلوبایت)` : ''}</span><button type="button" disabled={downloadingFileIds.has(String(file.id))} aria-busy={downloadingFileIds.has(String(file.id))} onClick={() => downloadProposalFile(file)}>{downloadingFileIds.has(String(file.id)) ? 'در حال دریافت…' : 'دریافت فایل'}</button></li>)}</ul> : <p>فایلی بارگذاری نشده است.</p>}</div>
               <div className="supx-detail supx-detail-full"><strong>سوابق کامل تصمیم‌ها</strong>{selectedProposal.approvals?.length ? <ol>{[...selectedProposal.approvals].sort((a, b) => new Date(a.reviewed_at || a.created_at) - new Date(b.reviewed_at || b.created_at)).map((record) => <li key={record.id}><b>{record.stage === 'supervisor' ? 'استاد راهنما' : 'مدیر گروه'} · {decisionLabels[record.decision] || record.decision}</b><time>{formatDate(record.reviewed_at)}</time>{record.reviewer?.name && <span>ثبت‌کننده: {record.reviewer.name}</span>}{record.comments && <p>{record.comments}</p>}</li>)}</ol> : <p>هنوز سابقهٔ تصمیمی ثبت نشده است.</p>}</div>
               {message && <div className="supx-modal-message" role="alert">{message}</div>}
               {isReviewable(selectedProposal) && <form onSubmit={submitReview}>

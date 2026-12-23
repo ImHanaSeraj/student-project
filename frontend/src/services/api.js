@@ -1,4 +1,58 @@
 const API_BASE_URL = '/api';
+const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
+const DEFAULT_DOWNLOAD_TIMEOUT_MS = 60_000;
+
+export class ApiTimeoutError extends Error {
+  constructor() {
+    super('درخواست بیش از زمان مجاز طول کشید. اتصال را بررسی و دوباره تلاش کنید.');
+    this.name = 'ApiTimeoutError';
+    this.code = 'ETIMEDOUT';
+  }
+}
+
+export class ApiAbortError extends Error {
+  constructor() {
+    super('درخواست لغو شد.');
+    this.name = 'ApiAbortError';
+    this.code = 'ABORT_ERR';
+  }
+}
+
+export const isApiAbortError = (error) => error?.name === 'ApiAbortError' || error?.name === 'AbortError';
+
+function createRequestGuard(signal, timeoutMs) {
+  const controller = new AbortController();
+  let timedOut = false;
+  let timer;
+  const abortFromCaller = () => controller.abort();
+
+  if (signal?.aborted) controller.abort();
+  else signal?.addEventListener('abort', abortFromCaller, { once: true });
+
+  if (timeoutMs > 0) {
+    timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, timeoutMs);
+  }
+
+  return {
+    signal: controller.signal,
+    assert() {
+      if (timedOut) throw new ApiTimeoutError();
+      if (signal?.aborted) throw new ApiAbortError();
+    },
+    normalize(error) {
+      if (timedOut) return new ApiTimeoutError();
+      if (signal?.aborted || error?.name === 'AbortError') return new ApiAbortError();
+      return error;
+    },
+    cleanup() {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', abortFromCaller);
+    },
+  };
+}
 
 function clearStoredAuth() {
   localStorage.removeItem('student_project_token');
@@ -11,7 +65,8 @@ function clearStoredAuth() {
 // =====================================================
 
 async function request(endpoint, options = {}) {
-  const { publicRequest = false, ...fetchOptions } = options;
+  const { publicRequest = false, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS, signal: callerSignal, ...fetchOptions } = options;
+  const guard = createRequestGuard(callerSignal, timeoutMs);
   const token = localStorage.getItem('student_project_token');
 
   const headers = {
@@ -20,72 +75,58 @@ async function request(endpoint, options = {}) {
   };
 
   const hasBody = options.body !== undefined && options.body !== null;
-
-  const isFormData =
-    typeof FormData !== 'undefined' &&
-    options.body instanceof FormData;
-
-  if (hasBody && !isFormData) {
-    headers['Content-Type'] = 'application/json';
-  }
-
-  if (token && !publicRequest) {
-    headers.Authorization = `Bearer ${token}`;
-  }
-
-  let response;
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
+  if (hasBody && !isFormData) headers['Content-Type'] = 'application/json';
+  if (token && !publicRequest) headers.Authorization = `Bearer ${token}`;
 
   try {
-    response = await fetch(`${API_BASE_URL}${endpoint}`, {
+    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
       ...fetchOptions,
+      signal: guard.signal,
       headers,
     });
-  } catch {
-    throw new Error(
-      'ارتباط با سرور برقرار نشد. اجرای بک‌اند و اتصال شبکه را بررسی کنید.'
-    );
-  }
 
-  let data = {};
-
-  try {
-    const responseText = await response.text();
-
-    if (responseText) {
-      try {
-        data = JSON.parse(responseText);
-      } catch {
-        data = { message: responseText };
+    guard.assert();
+    let data = {};
+    try {
+      const responseText = await response.text();
+      guard.assert();
+      if (responseText) {
+        try { data = JSON.parse(responseText); }
+        catch { data = { message: responseText }; }
       }
-    }
-  } catch {
-    throw new Error('دریافت پاسخ از سرور با مشکل مواجه شد.');
-  }
-
-  if (!response.ok) {
-    if (response.status === 401 || data.code === 'account_inactive') {
-      clearStoredAuth();
+    } catch (error) {
+      const normalized = guard.normalize(error);
+      if (normalized !== error) throw normalized;
+      throw new Error('دریافت پاسخ از سرور با مشکل مواجه شد.');
     }
 
-    const error = new Error(
-      data.message || 'درخواست با خطا مواجه شد.'
-    );
-
-    error.status = response.status;
-    error.errors = data.errors || {};
-    error.data = data;
-
+    if (!response.ok) {
+      if (response.status === 401 || data.code === 'account_inactive') clearStoredAuth();
+      const error = new Error(data.message || 'درخواست با خطا مواجه شد.');
+      error.status = response.status;
+      error.errors = data.errors || {};
+      error.data = data;
+      throw error;
+    }
+    return data;
+  } catch (error) {
+    const normalized = guard.normalize(error);
+    if (normalized !== error) throw normalized;
+    if (error instanceof TypeError || error?.name === 'NetworkError') {
+      throw new Error('ارتباط با سرور برقرار نشد. اجرای بک‌اند و اتصال شبکه را بررسی کنید.');
+    }
     throw error;
+  } finally {
+    guard.cleanup();
   }
-
-  return data;
 }
 
 // =====================================================
 // اعلان‌های داخلی
 // =====================================================
-export async function getInternalNotifications() {
-  return request('/notifications', { method: 'GET', cache: 'no-store' });
+export async function getInternalNotifications(options = {}) {
+  return request('/notifications', { method: 'GET', cache: 'no-store', ...options });
 }
 
 export async function markInternalNotificationRead(id) {
@@ -227,19 +268,18 @@ export async function getProposalTracking(trackingCode) {
   });
 }
 
-export async function getProposals() {
-  return request('/proposals', {
-    method: 'GET',
-  });
+export async function getProposals(options = {}) {
+  return request('/proposals', { method: 'GET', ...options });
 }
 
-export async function getProposal(id) {
+export async function getProposal(id, options = {}) {
   if (!id) {
     throw new Error('شناسه پروپوزال معتبر نیست.');
   }
 
   return request(`/proposals/${encodeURIComponent(id)}`, {
     method: 'GET',
+    ...options,
   });
 }
 
@@ -253,14 +293,15 @@ export async function deleteProposal(id) {
   });
 }
 
-export async function getStudentProposalFiles(proposalId) {
+export async function getStudentProposalFiles(proposalId, options = {}) {
   return request(`/proposals/${encodeURIComponent(proposalId)}/files`, {
     method: 'GET',
     cache: 'no-store',
+    ...options,
   });
 }
 
-export async function uploadStudentProposalFile(proposalId, file) {
+export async function uploadStudentProposalFile(proposalId, file, options = {}) {
   const body = new FormData();
   body.append('file', file);
   body.append('file_type', 'attachment');
@@ -268,28 +309,49 @@ export async function uploadStudentProposalFile(proposalId, file) {
   return request(`/proposals/${encodeURIComponent(proposalId)}/files`, {
     method: 'POST',
     body,
+    timeoutMs: 120_000,
+    ...options,
   });
 }
 
-export async function downloadStudentProposalFile(proposalId, fileId, filename) {
+export async function downloadStudentProposalFile(proposalId, fileId, filename, options = {}) {
   return downloadAuthenticatedFile(
     `/proposals/${encodeURIComponent(proposalId)}/files/${encodeURIComponent(fileId)}/download`,
     filename,
+    options,
   );
 }
 
-export async function viewStudentProposalFile(proposalId, fileId) {
+export async function viewStudentProposalFile(proposalId, fileId, options = {}) {
   const token = localStorage.getItem('student_project_token');
-  const response = await fetch(`${API_BASE_URL}/proposals/${encodeURIComponent(proposalId)}/files/${encodeURIComponent(fileId)}/view`, {
-    headers: { Accept: 'application/octet-stream, application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-  });
+  const guard = createRequestGuard(options.signal, options.timeoutMs ?? DEFAULT_DOWNLOAD_TIMEOUT_MS);
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}/proposals/${encodeURIComponent(proposalId)}/files/${encodeURIComponent(fileId)}/view`, {
+      signal: guard.signal,
+      headers: { Accept: 'application/octet-stream, application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    });
+    guard.assert();
+  } catch (error) {
+    const normalized = guard.normalize(error);
+    guard.cleanup();
+    if (normalized !== error) throw normalized;
+    throw new Error('ارتباط با سرور برقرار نشد.');
+  }
   if (!response.ok) {
     let data = {};
-    try { data = await response.json(); } catch { /* use fallback below */ }
+    try { data = await response.json(); } catch (error) { const normalized = guard.normalize(error); if (normalized !== error) { guard.cleanup(); throw normalized; } }
+    guard.assert();
+    guard.cleanup();
     if (response.status === 401 || data.code === 'account_inactive') clearStoredAuth();
     throw new Error(data.message || 'نمایش فایل انجام نشد.');
   }
-  const url = URL.createObjectURL(await response.blob());
+  guard.assert();
+  let blob;
+  try { blob = await response.blob(); guard.assert(); }
+  catch (error) { const normalized = guard.normalize(error); guard.cleanup(); if (normalized !== error) throw normalized; if (error instanceof TypeError) throw new Error('نمایش فایل انجام نشد. اتصال را بررسی کنید و دوباره تلاش کنید.'); throw error; }
+  guard.cleanup();
+  const url = URL.createObjectURL(blob);
   const opened = window.open(url, '_blank', 'noopener,noreferrer');
   if (!opened) {
     const anchor = document.createElement('a');
@@ -303,19 +365,25 @@ export async function viewStudentProposalFile(proposalId, fileId) {
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-async function downloadAuthenticatedFile(endpoint, filename) {
+async function downloadAuthenticatedFile(endpoint, filename, options = {}) {
   const token = localStorage.getItem('student_project_token');
   let response;
+  const guard = createRequestGuard(options.signal, options.timeoutMs ?? DEFAULT_DOWNLOAD_TIMEOUT_MS);
 
   try {
     response = await fetch(`${API_BASE_URL}${endpoint}`, {
       method: 'GET',
+      signal: guard.signal,
       headers: {
         Accept: 'application/octet-stream, application/zip, application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
     });
-  } catch {
+    guard.assert();
+  } catch (error) {
+    const normalized = guard.normalize(error);
+    guard.cleanup();
+    if (normalized !== error) throw normalized;
     throw new Error('ارتباط با سرور برقرار نشد.');
   }
 
@@ -325,9 +393,13 @@ async function downloadAuthenticatedFile(endpoint, filename) {
     try {
       data = await response.json();
       message = data.message || message;
-    } catch {
+    } catch (error) {
+      const normalized = guard.normalize(error);
+      if (normalized !== error) { guard.cleanup(); throw normalized; }
       // Keep the user-facing fallback when the response is not JSON.
     }
+    guard.assert();
+    guard.cleanup();
     if (response.status === 401 || data.code === 'account_inactive') {
       clearStoredAuth();
     }
@@ -336,7 +408,10 @@ async function downloadAuthenticatedFile(endpoint, filename) {
     throw error;
   }
 
-  const blob = await response.blob();
+  let blob;
+  try { blob = await response.blob(); guard.assert(); }
+  catch (error) { const normalized = guard.normalize(error); guard.cleanup(); if (normalized !== error) throw normalized; if (error instanceof TypeError) throw new Error('دریافت فایل انجام نشد. اتصال را بررسی کنید و دوباره تلاش کنید.'); throw error; }
+  guard.cleanup();
   const objectUrl = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = objectUrl;
@@ -361,17 +436,19 @@ export async function createIndustryTrackingEvent(proposalId, eventData) {
   });
 }
 
-export async function downloadIndustryProposalFile(proposalId, fileId, filename) {
+export async function downloadIndustryProposalFile(proposalId, fileId, filename, options = {}) {
   return downloadAuthenticatedFile(
     `/industry-liaison/proposals/${encodeURIComponent(proposalId)}/files/${encodeURIComponent(fileId)}/download`,
     filename,
+    options,
   );
 }
 
-export async function downloadIndustryProposalArchive(proposalId, filename) {
+export async function downloadIndustryProposalArchive(proposalId, filename, options = {}) {
   return downloadAuthenticatedFile(
     `/industry-liaison/proposals/${encodeURIComponent(proposalId)}/files/archive`,
     filename,
+    options,
   );
 }
 
@@ -409,23 +486,48 @@ export async function getSupervisorProposals() {
   });
 }
 
-export async function downloadSupervisorProposalFile(proposalId, fileId) {
+export async function downloadSupervisorProposalFile(proposalId, fileId, options = {}) {
   const token = localStorage.getItem('student_project_token');
-  const response = await fetch(`${API_BASE_URL}/proposals/${encodeURIComponent(proposalId)}/files/${encodeURIComponent(fileId)}/download`, {
-    headers: {
-      Accept: 'application/octet-stream',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-  });
+  const guard = createRequestGuard(options.signal, options.timeoutMs ?? DEFAULT_DOWNLOAD_TIMEOUT_MS);
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}/proposals/${encodeURIComponent(proposalId)}/files/${encodeURIComponent(fileId)}/download`, {
+      signal: guard.signal,
+      headers: {
+        Accept: 'application/octet-stream',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    });
+    guard.assert();
+  } catch (error) {
+    const normalized = guard.normalize(error);
+    guard.cleanup();
+    if (normalized !== error) throw normalized;
+    throw new Error('ارتباط با سرور برقرار نشد.');
+  }
 
   if (!response.ok) {
     let data = {};
-    try { data = await response.json(); } catch { /* non-JSON error response */ }
+    try { data = await response.json(); } catch (error) { const normalized = guard.normalize(error); if (normalized !== error) { guard.cleanup(); throw normalized; } }
+    guard.assert();
+    guard.cleanup();
     if (response.status === 401 || data.code === 'account_inactive') clearStoredAuth();
     throw new Error(data.message || 'دریافت فایل پروپوزال ناموفق بود.');
   }
 
-  return response.blob();
+  guard.assert();
+  try {
+    const blob = await response.blob();
+    guard.assert();
+    return blob;
+  } catch (error) {
+    const normalized = guard.normalize(error);
+    if (normalized !== error) throw normalized;
+    if (error instanceof TypeError) throw new Error('دریافت فایل پروپوزال انجام نشد. اتصال را بررسی کنید و دوباره تلاش کنید.');
+    throw error;
+  } finally {
+    guard.cleanup();
+  }
 }
 
 export const downloadDepartmentProposalFile = downloadSupervisorProposalFile;
@@ -604,10 +706,11 @@ export async function getAdminProposal(id) {
   return request(`/admin/proposals/${encodeURIComponent(id)}`, { method: 'GET', cache: 'no-store' });
 }
 
-export async function downloadAdminProposalFile(proposalId, fileId, filename) {
+export async function downloadAdminProposalFile(proposalId, fileId, filename, options = {}) {
   return downloadAuthenticatedFile(
     `/admin/proposals/${encodeURIComponent(proposalId)}/files/${encodeURIComponent(fileId)}/download`,
     filename,
+    options,
   );
 }
 
@@ -620,28 +723,44 @@ export async function getAdminReport(filters = {}) {
   return request(`/admin/reports${query ? `?${query}` : ''}`, { method: 'GET', cache: 'no-store' });
 }
 
-export async function exportAdminReport(filters = {}) {
+export async function exportAdminReport(filters = {}, options = {}) {
   const params = new URLSearchParams();
   Object.entries(filters).forEach(([key, value]) => {
     if (value !== undefined && value !== null && value !== '') params.set(key, String(value));
   });
   const query = params.toString();
   const token = localStorage.getItem('student_project_token');
-  const response = await fetch(`${API_BASE_URL}/admin/reports/export${query ? `?${query}` : ''}`, {
-    method: 'GET',
-    headers: { Accept: 'text/csv', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    cache: 'no-store',
-  });
-  if (!response.ok) {
-    let data = {};
-    try { data = await response.json(); } catch { /* use fallback */ }
-    if (response.status === 401 || data.code === 'account_inactive') clearStoredAuth();
-    const error = new Error(data.message || 'دریافت خروجی گزارش انجام نشد.');
-    error.status = response.status;
-    error.data = data;
+  const guard = createRequestGuard(options.signal, options.timeoutMs ?? DEFAULT_DOWNLOAD_TIMEOUT_MS);
+  try {
+    const response = await fetch(`${API_BASE_URL}/admin/reports/export${query ? `?${query}` : ''}`, {
+      method: 'GET',
+      signal: guard.signal,
+      headers: { Accept: 'text/csv', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      cache: 'no-store',
+    });
+    guard.assert();
+    if (!response.ok) {
+      let data = {};
+      try { data = await response.json(); }
+      catch (error) { const normalized = guard.normalize(error); if (normalized !== error) throw normalized; }
+      guard.assert();
+      if (response.status === 401 || data.code === 'account_inactive') clearStoredAuth();
+      const error = new Error(data.message || 'دریافت خروجی گزارش انجام نشد.');
+      error.status = response.status;
+      error.data = data;
+      throw error;
+    }
+    const blob = await response.blob();
+    guard.assert();
+    return blob;
+  } catch (error) {
+    const normalized = guard.normalize(error);
+    if (normalized !== error) throw normalized;
+    if (error instanceof TypeError || error?.name === 'NetworkError') throw new Error('ارتباط با سرور برقرار نشد.');
     throw error;
+  } finally {
+    guard.cleanup();
   }
-  return response.blob();
 }
 
 export async function getAdminSettings() {

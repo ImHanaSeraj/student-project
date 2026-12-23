@@ -25,7 +25,7 @@ function getTodayIso() {
   return gregorianIsoDateFromUtc(new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())));
 }
 
-export default function PersianDatePicker({ id, name, value, onChange, min, calendarClassName = '' }) {
+export default function PersianDatePicker({ id, name, value, onChange, min, disabled = false, calendarClassName = '' }) {
   const rootRef = useRef(null);
   const buttonRef = useRef(null);
   const calendarRef = useRef(null);
@@ -42,6 +42,10 @@ export default function PersianDatePicker({ id, name, value, onChange, min, cale
   const leadingSpaces = days.length ? (days[0].getUTCDay() + 1) % 7 : 0;
   const monthTitle = days.length ? persianMonth.format(days[0]) : '';
   const todayIso = getTodayIso();
+
+  useEffect(() => {
+    if (disabled) setOpen(false);
+  }, [disabled]);
 
   useEffect(() => {
     const date = parseGregorianIsoDate(value);
@@ -129,6 +133,7 @@ export default function PersianDatePicker({ id, name, value, onChange, min, cale
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
+        disabled={disabled}
         aria-controls={`${id}-calendar`}
         onClick={() => setOpen((current) => !current)}
       >
@@ -138,7 +143,7 @@ export default function PersianDatePicker({ id, name, value, onChange, min, cale
       </button>
       <input type="hidden" name={name} value={selectedIso} />
 
-      {open && portalTarget && createPortal(
+      {open && !disabled && portalTarget && createPortal(
         <div
           ref={calendarRef}
           className={`persian-calendar ${calendarClassName}`.trim()}
