@@ -197,6 +197,10 @@ img, svg { max-width: 100%; }
 @media (max-width: 560px) { .student-account-settings { align-items: stretch; flex-direction: column; } }
 .notice { padding: 10px 14px; border-radius: 12px; background: rgba(95, 224, 168, 0.12); font-size: 0.9rem; color: var(--text-soft); }
 .notice.ok { color: var(--accent); }
+.app-loading { display: flex; min-height: 34vh; align-items: center; justify-content: center; gap: 12px; padding: 24px; color: var(--text-soft); }
+.app-loading-spinner { width: 22px; height: 22px; flex: 0 0 auto; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: app-loading-spin .8s linear infinite; }
+.modal .app-loading { min-height: 110px; }
+@keyframes app-loading-spin { to { transform: rotate(360deg); } }
 .track-result { display: grid; gap: 14px; }
 .track-result h3 { margin-top: 6px; font-size: 1rem; }
 .track-workflow, .track-history { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }

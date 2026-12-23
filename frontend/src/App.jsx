@@ -1,26 +1,33 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import Header from './components/Header.jsx';
 import Footer from './components/Footer.jsx';
 import Modal from './components/Modal.jsx';
-import LoginForm from './components/LoginForm.jsx';
-import RegisterForm from './components/RegisterForm.jsx';
-import TrackForm from './components/TrackForm.jsx';
 import AmbientParticles from './components/AmbientParticles.jsx';
 import ScrollProgress from './components/ScrollProgress.jsx';
 import CursorGlow from './components/CursorGlow.jsx';
 import MagneticButtons from './components/MagneticButtons.jsx';
-
-import HomePage from './pages/HomePage.jsx';
-import AboutPage from './pages/AboutPage.jsx';
-import ContactPage from './pages/ContactPage.jsx';
-
-import Dashboard from './components/Dashboard.jsx';
-import PasswordChangeForm from './components/PasswordChangeForm.jsx';
-import PasswordResetForm from './components/PasswordResetForm.jsx';
 import useTheme from './hooks/useTheme.js';
 import { navigate, useLocation } from './lib/router.js';
-
 import { clearAuthSession, getCurrentUser, logout } from './services/api.js';
+
+const LoginForm = lazy(() => import('./components/LoginForm.jsx'));
+const RegisterForm = lazy(() => import('./components/RegisterForm.jsx'));
+const TrackForm = lazy(() => import('./components/TrackForm.jsx'));
+const PasswordChangeForm = lazy(() => import('./components/PasswordChangeForm.jsx'));
+const PasswordResetForm = lazy(() => import('./components/PasswordResetForm.jsx'));
+const HomePage = lazy(() => import('./pages/HomePage.jsx'));
+const AboutPage = lazy(() => import('./pages/AboutPage.jsx'));
+const ContactPage = lazy(() => import('./pages/ContactPage.jsx'));
+const Dashboard = lazy(() => import('./components/Dashboard.jsx'));
+
+function LoadingFallback({ label = 'در حال بارگذاری...' }) {
+  return (
+    <div className="app-loading" dir="rtl" role="status" aria-live="polite">
+      <span className="app-loading-spinner" aria-hidden="true" />
+      <span>{label}</span>
+    </div>
+  );
+}
 
 export default function App() {
   const { theme, setTheme } = useTheme();
@@ -274,15 +281,19 @@ export default function App() {
         <AmbientParticles />
         <CursorGlow />
         <MagneticButtons />
-        <Dashboard
-          theme={theme}
-          onThemeChange={setTheme}
-          onLogout={handleLogout}
-          onChangePassword={openPasswordChange}
-          user={user}
-        />
+        <Suspense fallback={<LoadingFallback label="در حال آماده‌سازی پنل کاربری..." />}>
+          <Dashboard
+            theme={theme}
+            onThemeChange={setTheme}
+            onLogout={handleLogout}
+            onChangePassword={openPasswordChange}
+            user={user}
+          />
+        </Suspense>
         <Modal open={modal === 'change-password'} title="تغییر رمز عبور" onClose={close}>
-          <PasswordChangeForm onComplete={handlePasswordChangeComplete} />
+          <Suspense fallback={<LoadingFallback />}>
+            <PasswordChangeForm onComplete={handlePasswordChangeComplete} />
+          </Suspense>
         </Modal>
       </>
     );
@@ -311,20 +322,22 @@ export default function App() {
       />
 
       <main id="main" key={path} className="page-transition" tabIndex={-1}>
-        {page === 'about' ? (
-          <AboutPage {...open} />
-        ) : page === 'contact' ? (
-          <ContactPage />
-        ) : page === 'reset-password' ? (
-          <PasswordResetForm
-            token={new URLSearchParams(window.location.search).get('token')}
-            email={new URLSearchParams(window.location.search).get('email')}
-            onResetComplete={handlePasswordResetComplete}
-            onBackToLogin={() => { navigate('/'); setModal('login'); }}
-          />
-        ) : (
-          <HomePage {...open} />
-        )}
+        <Suspense fallback={<LoadingFallback label="در حال بارگذاری صفحه..." />}>
+          {page === 'about' ? (
+            <AboutPage {...open} />
+          ) : page === 'contact' ? (
+            <ContactPage />
+          ) : page === 'reset-password' ? (
+            <PasswordResetForm
+              token={new URLSearchParams(window.location.search).get('token')}
+              email={new URLSearchParams(window.location.search).get('email')}
+              onResetComplete={handlePasswordResetComplete}
+              onBackToLogin={() => { navigate('/'); setModal('login'); }}
+            />
+          ) : (
+            <HomePage {...open} />
+          )}
+        </Suspense>
       </main>
 
       {page === 'contact' ? null : <Footer />}
@@ -334,7 +347,9 @@ export default function App() {
         title="ورود به سامانه"
         onClose={close}
       >
-        <LoginForm hint={loginHint} onDone={handleAuthSuccess} />
+        <Suspense fallback={<LoadingFallback />}>
+          <LoginForm hint={loginHint} onDone={handleAuthSuccess} />
+        </Suspense>
       </Modal>
 
       <Modal
@@ -342,7 +357,9 @@ export default function App() {
         title="تغییر رمز عبور"
         onClose={close}
       >
-        <PasswordChangeForm onComplete={handlePasswordChangeComplete} />
+        <Suspense fallback={<LoadingFallback />}>
+          <PasswordChangeForm onComplete={handlePasswordChangeComplete} />
+        </Suspense>
       </Modal>
 
       <Modal
@@ -350,7 +367,9 @@ export default function App() {
         title="ثبت‌ نام دانشجو"
         onClose={close}
       >
-        <RegisterForm onDone={handleAuthSuccess} />
+        <Suspense fallback={<LoadingFallback />}>
+          <RegisterForm onDone={handleAuthSuccess} />
+        </Suspense>
       </Modal>
 
       <Modal
@@ -358,7 +377,9 @@ export default function App() {
         title="پیگیری پروپوزال"
         onClose={close}
       >
-        <TrackForm />
+        <Suspense fallback={<LoadingFallback />}>
+          <TrackForm />
+        </Suspense>
       </Modal>
     </>
   );

@@ -1,5 +1,5 @@
 
-import React, { useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 
 import {
   Bell,
@@ -26,17 +26,22 @@ import {
 import logo from '../assets/logo.png';
 import dashboardBannerArt from '../assets/dashboard-banner-art.png';
 
-import IndustryLiaisonDashboard from './IndustryLiaisonDashboard';
-import SupervisorDashboard from './SupervisorDashboard.jsx';
-import DepartmentHeadDashboard from './DepartmentHeadDashboard.jsx';
-import AdminDashboard from './AdminDashboard.jsx';
 import StudentProfileSummary from './StudentProfileSummary.jsx';
-import MyProposals from './MyProposals.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
-import StudentProfile from './StudentProfile.jsx';
-import ProposalForm from './ProposalForm.jsx';
 import SuccessMark from './SuccessMark.jsx';
 import InternalNotifications from './InternalNotifications.jsx';
+
+const IndustryLiaisonDashboard = lazy(() => import('./IndustryLiaisonDashboard.jsx'));
+const SupervisorDashboard = lazy(() => import('./SupervisorDashboard.jsx'));
+const DepartmentHeadDashboard = lazy(() => import('./DepartmentHeadDashboard.jsx'));
+const AdminDashboard = lazy(() => import('./AdminDashboard.jsx'));
+const MyProposals = lazy(() => import('./MyProposals.jsx'));
+const StudentProfile = lazy(() => import('./StudentProfile.jsx'));
+const ProposalForm = lazy(() => import('./ProposalForm.jsx'));
+
+function PanelLoading() {
+  return <div className="app-loading" dir="rtl" role="status" aria-live="polite"><span className="app-loading-spinner" aria-hidden="true" /><span>در حال آماده‌سازی پنل...</span></div>;
+}
 
 // =====================================================
 // برچسب نقش‌ها
@@ -109,36 +114,42 @@ export default function Dashboard(props) {
 
   if (activeRole === 'admin') {
     return (
-      <AdminDashboard
-        {...props}
-        onChangeRole={availableRoles.length > 1 ? changeRole : undefined}
-      />
+      <Suspense fallback={<PanelLoading />}>
+        <AdminDashboard
+          {...props}
+          onChangeRole={availableRoles.length > 1 ? changeRole : undefined}
+        />
+      </Suspense>
     );
   }
 
   if (activeRole === 'industry_liaison') {
     return (
-      <IndustryLiaisonDashboard
-        {...props}
-      />
+      <Suspense fallback={<PanelLoading />}>
+        <IndustryLiaisonDashboard {...props} />
+      </Suspense>
     );
   }
 
   if (activeRole === 'supervisor') {
     return (
-      <SupervisorDashboard
-        {...props}
-        onChangeRole={availableRoles.length > 1 ? changeRole : undefined}
-      />
+      <Suspense fallback={<PanelLoading />}>
+        <SupervisorDashboard
+          {...props}
+          onChangeRole={availableRoles.length > 1 ? changeRole : undefined}
+        />
+      </Suspense>
     );
   }
 
   if (activeRole === 'department_head') {
     return (
-      <DepartmentHeadDashboard
-        {...props}
-        onChangeRole={availableRoles.length > 1 ? changeRole : undefined}
-      />
+      <Suspense fallback={<PanelLoading />}>
+        <DepartmentHeadDashboard
+          {...props}
+          onChangeRole={availableRoles.length > 1 ? changeRole : undefined}
+        />
+      </Suspense>
     );
   }
 
@@ -549,40 +560,42 @@ function StudentDashboard({
         </header>
 
         <main className="dash-content page-transition" key={active}>
-          {active === 'داشبورد' && renderDashboard()}
+          <Suspense fallback={<PanelLoading />}>
+            {active === 'داشبورد' && renderDashboard()}
 
-          {active === 'پروفایل' && <StudentProfile />}
+            {active === 'پروفایل' && <StudentProfile />}
 
-          {active === 'پروپوزال‌های من' && (
-            <MyProposals onCreateNew={openNewProposal} onEditProposal={openProposalForEdit} />
-          )}
+            {active === 'پروپوزال‌های من' && (
+              <MyProposals onCreateNew={openNewProposal} onEditProposal={openProposalForEdit} />
+            )}
 
-          {active === 'ثبت پروپوزال' && (
-            <section className="new-proposal-page">
-              <ProposalForm
-                onBack={backFromProposalForm}
-                onSuccess={handleProposalSuccess}
-                proposalToEdit={proposalToEdit}
-              />
-            </section>
-          )}
+            {active === 'ثبت پروپوزال' && (
+              <section className="new-proposal-page">
+                <ProposalForm
+                  onBack={backFromProposalForm}
+                  onSuccess={handleProposalSuccess}
+                  proposalToEdit={proposalToEdit}
+                />
+              </section>
+            )}
 
-          {active === 'پیام‌ها' && (
-            <section className="dash-panel">
-              <h2>پیام‌ها</h2>
-              <p>هنوز پیامی برای نمایش وجود ندارد.</p>
-            </section>
-          )}
+            {active === 'پیام‌ها' && (
+              <section className="dash-panel">
+                <h2>پیام‌ها</h2>
+                <p>هنوز پیامی برای نمایش وجود ندارد.</p>
+              </section>
+            )}
 
-          {active === 'تنظیمات' && (
-            <section className="dash-panel student-account-settings">
-              <div>
-                <h2>امنیت حساب</h2>
-                <p>تغییر رمز عبور حساب شما و پایان دادن به نشست‌های قبلی.</p>
-              </div>
-              <button type="button" className="btn btn-outline" onClick={onChangePassword}><KeyRound size={17} /> تغییر رمز عبور</button>
-            </section>
-          )}
+            {active === 'تنظیمات' && (
+              <section className="dash-panel student-account-settings">
+                <div>
+                  <h2>امنیت حساب</h2>
+                  <p>تغییر رمز عبور حساب شما و پایان دادن به نشست‌های قبلی.</p>
+                </div>
+                <button type="button" className="btn btn-outline" onClick={onChangePassword}><KeyRound size={17} /> تغییر رمز عبور</button>
+              </section>
+            )}
+          </Suspense>
         </main>
       </div>
     </div>
