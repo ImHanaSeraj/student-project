@@ -15,7 +15,6 @@ import {
   LogOut,
   Megaphone,
   Menu,
-  RefreshCw,
   RotateCcw,
   Settings,
   Users,
@@ -135,7 +134,6 @@ export default function SupervisorDashboard({
   const [activePage, setActivePage] = useState('dashboard');
   const [noticeOpen, setNoticeOpen] = useState(false);
   const [noticePosition, setNoticePosition] = useState(null);
-  const [notificationRefreshKey, setNotificationRefreshKey] = useState(0);
   const proposalsRequestRef = useRef(null);
   const noticeWrapRef = useRef(null);
   const userMenuWrapRef = useRef(null);
@@ -192,11 +190,6 @@ export default function SupervisorDashboard({
       if (proposalsRequestRef.current === request) proposalsRequestRef.current = null;
       setLoading(false);
     }
-  };
-
-  const refreshDashboard = () => {
-    setNotificationRefreshKey((key) => key + 1);
-    void loadProposals();
   };
 
   useEffect(() => {
@@ -542,10 +535,9 @@ export default function SupervisorDashboard({
         <header className="supx-topbar">
           <div className="supx-system-title"><span>سامانه مدیریت پروژه‌های دانشجویی</span><Leaf size={23} fill="currentColor" /></div>
           <div className="supx-topbar-actions">
-            <InternalNotifications theme={theme} refreshKey={notificationRefreshKey} />
+            <InternalNotifications theme={theme} />
             {onThemeChange && <ThemeToggle theme={theme} onChange={onThemeChange} />}
             <button type="button" className="supx-top-icon supx-settings-top" onClick={() => navigate('settings')} aria-label="تنظیمات"><Settings size={23} /></button>
-            <button type="button" className="supx-top-icon supx-refresh-top" onClick={refreshDashboard} disabled={loading} aria-busy={loading} aria-label="به‌روزرسانی اطلاعات" title={loading ? 'در حال به‌روزرسانی' : 'به‌روزرسانی'}><RefreshCw size={20} className={loading ? 'supx-spin' : undefined} /></button>
             <div className="supx-user-wrap" ref={userMenuWrapRef}>
               <button type="button" className="supx-user-chip" onClick={toggleUserMenu} aria-expanded={userMenuOpen} aria-controls="supx-user-menu">
                 {user?.avatar_url ? <img src={user.avatar_url} alt="" /> : <span className="supx-avatar-initial">{avatarText}</span>}

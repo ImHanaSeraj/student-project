@@ -184,8 +184,6 @@
 .supx-toast { color: #146548; background: #e1f5e9; }
 .supx-toast button { margin-right: auto; border: 0; color: inherit; background: transparent; }
 .supx-loading { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; color: #378367; font-size: 11px; }
-.supx-spin { animation: supx-rotate 1s linear infinite; }
-@keyframes supx-rotate { to { transform: rotate(360deg); } }
 
 /* Exact reference hero */
 .supx-reference-hero { width: 100%; margin: 0 0 26px; overflow: hidden; border-radius: 15px; line-height: 0; box-shadow: 0 4px 12px rgba(20,52,38,.08); }
