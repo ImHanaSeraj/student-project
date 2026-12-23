@@ -501,5 +501,18 @@
   .supx-detail:first-child, .supx-detail:nth-last-child(-n+2) { grid-column: auto; }
 }
 
+@media (max-width: 850px) {
+  .supx-dropdown.supx-user-dropdown {
+    position: fixed;
+    z-index: 80;
+    top: 88px;
+    right: 12px;
+    width: min(260px, calc(100vw - 24px));
+    max-height: calc(100dvh - 104px);
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+}
+
 .workflow-final-rejection-note { margin: 0; padding: 10px 12px; border: 1px solid #db9a9a; border-radius: 9px; color: #7a2929; background: #fff2f2; font-size: 11px; line-height: 1.8; }
 :root[data-theme='dark'] .workflow-final-rejection-note { color: #ffdede; border-color: #874d4d; background: #482b2b; }
