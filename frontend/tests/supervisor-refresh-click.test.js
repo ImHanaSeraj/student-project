@@ -172,11 +172,12 @@ test('clicking supervisor Refresh refetches API data and notifications, updates 
   assert.equal(refreshButton.getAttribute('aria-busy'), 'false');
   assert.equal(document.querySelector('.supx-title-cell')?.textContent, 'فعالیت نسخه 2');
   assert.equal(totalValue(), '۸', 'new API statistics are rendered into the dashboard');
-  assert.equal(document.querySelector('.supx-refresh-feedback')?.textContent, 'اطلاعات به‌روز شد', 'the button reports a visible successful refresh');
 
   const proposalsNav = [...document.querySelectorAll('.supx-nav-item')].find((button) => button.textContent.includes('پروپوزال‌ها'));
   await React.act(async () => proposalsNav.click());
   assert.equal(document.querySelector('.supx-title-cell')?.textContent, 'عنوان نسخه 2', 'the proposal list uses refreshed API state');
+  assert.equal(document.querySelectorAll('.supx-refresh-top').length, 1, 'the supervisor panel has one refresh control');
+  assert.equal(document.querySelectorAll('.supx-page-heading button').length, 0, 'proposal page does not add a second refresh button');
 
   const notificationButton = document.querySelector('.internal-notifications-trigger');
   await React.act(async () => notificationButton.click());
@@ -191,7 +192,6 @@ test('clicking supervisor Refresh refetches API data and notifications, updates 
   assert.ok(document.body.textContent.includes('خطای آزمایشی دریافت داشبورد'), 'the API error is presented in the dashboard');
   assert.equal(refreshButton.disabled, false, 'refresh is re-enabled after a failed request');
   assert.equal(refreshButton.getAttribute('aria-busy'), 'false');
-  assert.equal(document.querySelector('.supx-refresh-feedback')?.textContent, 'به‌روزرسانی ناموفق بود');
 
   const retryButton = [...document.querySelectorAll('.supx-error button')].find((button) => button.textContent.includes('تلاش دوباره'));
   assert.ok(retryButton, 'the error state offers a retry action');

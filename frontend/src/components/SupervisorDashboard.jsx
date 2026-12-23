@@ -136,8 +136,6 @@ export default function SupervisorDashboard({
   const [noticeOpen, setNoticeOpen] = useState(false);
   const [noticePosition, setNoticePosition] = useState(null);
   const [notificationRefreshKey, setNotificationRefreshKey] = useState(0);
-  const [refreshFeedback, setRefreshFeedback] = useState('');
-  const refreshFeedbackTimerRef = useRef(null);
   const proposalsRequestRef = useRef(null);
   const noticeWrapRef = useRef(null);
   const userMenuWrapRef = useRef(null);
@@ -171,41 +169,34 @@ export default function SupervisorDashboard({
   const statsLoaded = Boolean(statistics);
   const fullStatistics = statistics || EMPTY_STATS;
 
-  const loadProposals = () => {
+  const loadProposals = async () => {
     if (proposalsRequestRef.current) return proposalsRequestRef.current;
 
     setLoading(true);
     setError('');
-    const request = getSupervisorProposals()
-      .then((response) => {
-        setProposals(Array.isArray(response?.proposals) ? response.proposals : []);
-        setStudents(Array.isArray(response?.students) ? response.students : []);
-        setActivity(Array.isArray(response?.activity) ? response.activity : (Array.isArray(response?.proposals) ? response.proposals : []));
-        setReviewHistory(Array.isArray(response?.reviewHistory) ? response.reviewHistory : []);
-        setRevisionRequests(Array.isArray(response?.revisionRequests) ? response.revisionRequests : []);
-        setStatistics(response?.statistics || null);
-        return true;
-      })
-      .catch((err) => {
-        setStatistics(null);
-        setError(err.message || 'دریافت اطلاعات پروپوزال‌ها ناموفق بود.');
-        return false;
-      })
-      .finally(() => {
-        if (proposalsRequestRef.current === request) proposalsRequestRef.current = null;
-        setLoading(false);
-      });
+    const request = getSupervisorProposals();
     proposalsRequestRef.current = request;
-    return request;
+
+    try {
+      const response = await request;
+      setProposals(Array.isArray(response?.proposals) ? response.proposals : []);
+      setStudents(Array.isArray(response?.students) ? response.students : []);
+      setActivity(Array.isArray(response?.activity) ? response.activity : (Array.isArray(response?.proposals) ? response.proposals : []));
+      setReviewHistory(Array.isArray(response?.reviewHistory) ? response.reviewHistory : []);
+      setRevisionRequests(Array.isArray(response?.revisionRequests) ? response.revisionRequests : []);
+      setStatistics(response?.statistics || null);
+    } catch (err) {
+      setStatistics(null);
+      setError(err.message || 'دریافت اطلاعات پروپوزال‌ها ناموفق بود.');
+    } finally {
+      if (proposalsRequestRef.current === request) proposalsRequestRef.current = null;
+      setLoading(false);
+    }
   };
 
-  const refreshDashboard = async () => {
-    setRefreshFeedback('در حال به‌روزرسانی…');
-    window.clearTimeout(refreshFeedbackTimerRef.current);
+  const refreshDashboard = () => {
     setNotificationRefreshKey((key) => key + 1);
-    const succeeded = await loadProposals();
-    setRefreshFeedback(succeeded ? 'اطلاعات به‌روز شد' : 'به‌روزرسانی ناموفق بود');
-    refreshFeedbackTimerRef.current = window.setTimeout(() => setRefreshFeedback(''), 3000);
+    void loadProposals();
   };
 
   useEffect(() => {
@@ -446,7 +437,7 @@ export default function SupervisorDashboard({
 
   const renderProposalsPage = () => (
     <section className="supx-section-page">
-      <PageHeading title="پروپوزال‌های ارجاع‌شده" description="پروپوزال‌های در انتظار بررسی استاد راهنما." onRefresh={loadProposals} loading={loading} />
+      <PageHeading title="پروپوزال‌های ارجاع‌شده" description="پروپوزال‌های در انتظار بررسی استاد راهنما." />
       <div className="supx-page-count"><ClipboardList size={18} />{faNumber(proposals.length)} پروپوزال در صف بررسی</div>
       <div className="supx-panel">{renderLatestTable(proposals)}</div>
     </section>
@@ -454,14 +445,14 @@ export default function SupervisorDashboard({
 
   const renderStudentsPage = () => (
     <section className="supx-section-page">
-      <PageHeading title="دانشجویان" description="دانشجویان فعال دارای پروپوزال تحت راهنمایی شما." onRefresh={loadProposals} loading={loading} />
+      <PageHeading title="دانشجویان" description="دانشجویان فعال دارای پروپوزال تحت راهنمایی شما." />
       {computedStudents.length ? <div className="supx-student-grid">{computedStudents.map((student) => <article className="supx-student-card" key={student.id}><span><UserRound size={22} /></span><div><strong>{student.name}</strong><small>{student.email || 'ایمیل ثبت نشده است'}</small></div><b>{faNumber(student.supervised_proposals_count || 1)} پروپوزال</b></article>)}</div> : <EmptyState text={error ? 'اطلاعات دانشجویان پس از اتصال به سامانه نمایش داده می‌شود.' : 'دانشجویی برای نمایش وجود ندارد.'} />}
     </section>
   );
 
   const renderRevisionsPage = () => (
     <section className="supx-section-page">
-      <PageHeading title="درخواست‌های اصلاح" description="پروپوزال‌هایی که برای اصلاح به دانشجو بازگردانده شده‌اند." onRefresh={loadProposals} loading={loading} />
+      <PageHeading title="درخواست‌های اصلاح" description="پروپوزال‌هایی که برای اصلاح به دانشجو بازگردانده شده‌اند." />
       {revisionRequests.length ? <div className="supx-proposal-cards">{revisionRequests.map((proposal) => <ProposalCard key={proposal.id} proposal={proposal} onReview={() => openProposal(proposal)} showReview={isReviewable(proposal)} />)}</div> : <EmptyState text={error ? 'پس از اتصال به سامانه، درخواست‌های اصلاح نمایش داده می‌شوند.' : 'درخواست اصلاح فعالی وجود ندارد.'} />}
     </section>
   );
@@ -484,7 +475,7 @@ export default function SupervisorDashboard({
 
   const renderAnnouncementsPage = () => (
     <section className="supx-section-page">
-      <PageHeading title="اطلاعیه‌ها و سوابق بررسی" description="رویدادهای پروپوزال‌ها و تاریخچهٔ ثبت‌شدهٔ تصمیم‌های شما." onRefresh={loadProposals} loading={loading} />
+      <PageHeading title="اطلاعیه‌ها و سوابق بررسی" description="رویدادهای پروپوزال‌ها و تاریخچهٔ ثبت‌شدهٔ تصمیم‌های شما." />
       <h2 className="supx-subsection-title">آخرین به‌روزرسانی‌ها</h2>
       {renderActivity(activity)}
       <h2 className="supx-subsection-title">سوابق کامل بررسی</h2>
@@ -494,7 +485,7 @@ export default function SupervisorDashboard({
 
   const renderReportsPage = () => (
     <section className="supx-section-page">
-      <PageHeading title="گزارش‌ها" description="خلاصهٔ زندهٔ وضعیت پروپوزال‌های ارجاع‌شده به شما." onRefresh={loadProposals} loading={loading} />
+      <PageHeading title="گزارش‌ها" description="خلاصهٔ زندهٔ وضعیت پروپوزال‌های ارجاع‌شده به شما." />
       {renderStats()}
       <article className="supx-panel supx-report-panel"><PanelHeading icon={BarChart3} title="ترکیب وضعیت پروپوزال‌ها" /><div className="supx-report-description"><div className="supx-donut supx-report-donut" style={{ '--supx-approved': `${computedStats.total ? computedStats.approved / computedStats.total * 100 : 0}%`, '--supx-review': `${computedStats.total ? (computedStats.approved + computedStats.inReview) / computedStats.total * 100 : 0}%`, '--supx-revision': `${computedStats.total ? (computedStats.approved + computedStats.inReview + computedStats.revisionRequests) / computedStats.total * 100 : 0}%` }}><div><strong>{statsLoaded ? faNumber(computedStats.total) : '—'}</strong><span>کل پروپوزال‌ها</span></div></div><p>آمار بر اساس پروپوزال‌های واقعی ارجاع‌شده به حساب شما محاسبه شده است.</p></div></article>
     </section>
@@ -555,7 +546,6 @@ export default function SupervisorDashboard({
             {onThemeChange && <ThemeToggle theme={theme} onChange={onThemeChange} />}
             <button type="button" className="supx-top-icon supx-settings-top" onClick={() => navigate('settings')} aria-label="تنظیمات"><Settings size={23} /></button>
             <button type="button" className="supx-top-icon supx-refresh-top" onClick={refreshDashboard} disabled={loading} aria-busy={loading} aria-label="به‌روزرسانی اطلاعات" title={loading ? 'در حال به‌روزرسانی' : 'به‌روزرسانی'}><RefreshCw size={20} className={loading ? 'supx-spin' : undefined} /></button>
-            <span className="supx-refresh-feedback" role="status" aria-live="polite">{refreshFeedback}</span>
             <div className="supx-user-wrap" ref={userMenuWrapRef}>
               <button type="button" className="supx-user-chip" onClick={toggleUserMenu} aria-expanded={userMenuOpen} aria-controls="supx-user-menu">
                 {user?.avatar_url ? <img src={user.avatar_url} alt="" /> : <span className="supx-avatar-initial">{avatarText}</span>}
@@ -643,8 +633,8 @@ function PanelHeading({ icon: Icon, title, onAll }) {
   return <header className="supx-panel-heading"><h2><Icon size={22} />{title}</h2>{onAll && <button type="button" onClick={onAll}>مشاهده همه <ChevronLeft size={16} /></button>}</header>;
 }
 
-function PageHeading({ title, description, onRefresh, loading }) {
-  return <div className="supx-page-heading"><div><h1>{title}</h1><p>{description}</p></div>{onRefresh && <button type="button" onClick={onRefresh} disabled={loading}><RefreshCw size={17} />به‌روزرسانی</button>}</div>;
+function PageHeading({ title, description }) {
+  return <div className="supx-page-heading"><div><h1>{title}</h1><p>{description}</p></div></div>;
 }
 
 function ProposalCard({ proposal, onReview, showReview }) {
