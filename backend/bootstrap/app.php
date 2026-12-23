@@ -4,7 +4,6 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
-use Throwable;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -35,7 +34,9 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // Keep API exception logs useful without storing exception messages, request
         // data, or stack traces that may contain credentials or personal information.
-        $exceptions->report(function (Throwable $exception, Request $request) {
+        $exceptions->report(function (\Throwable $exception) {
+            $request = request();
+
             if (! $request->is('api/*') || $exception instanceof \Illuminate\Validation\ValidationException
                 || $exception instanceof \Illuminate\Http\Exceptions\HttpResponseException
                 || $exception instanceof \Illuminate\Auth\AuthenticationException
@@ -53,7 +54,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // Never expose exception details or stack traces in API responses, even when
         // APP_DEBUG is enabled. Known client-facing exceptions keep Laravel's normal
         // responses; unexpected server errors receive a deliberately generic payload.
-        $exceptions->render(function (Throwable $exception, Request $request) {
+        $exceptions->render(function (\Throwable $exception, Request $request) {
             if (! $request->is('api/*') || $exception instanceof \Illuminate\Validation\ValidationException
                 || $exception instanceof \Illuminate\Http\Exceptions\HttpResponseException
                 || $exception instanceof \Illuminate\Auth\AuthenticationException
