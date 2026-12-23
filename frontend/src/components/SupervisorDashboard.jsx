@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   BarChart3,
   BookOpen,
@@ -27,6 +28,7 @@ import {
   getSupervisorProposals,
   reviewProposalBySupervisor,
 } from '../services/api';
+import { calculateFloatingMenuPosition } from '../lib/floatingMenuPosition.js';
 import ThemeToggle from './ThemeToggle.jsx';
 import InternalNotifications from './InternalNotifications.jsx';
 import supervisorBanner from '../assets/supervisor-reference-banner.jpg';
@@ -134,7 +136,16 @@ export default function SupervisorDashboard({
   const [noticeOpen, setNoticeOpen] = useState(false);
   const [noticePosition, setNoticePosition] = useState(null);
   const noticeWrapRef = useRef(null);
+  const userMenuWrapRef = useRef(null);
+  const userMenuPanelRef = useRef(null);
+  const [userMenuPosition, setUserMenuPosition] = useState(null);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+
+  const toggleUserMenu = () => {
+    setUserMenuPosition(null);
+    setUserMenuOpen((open) => !open);
+    setNoticeOpen(false);
+  };
 
   const toggleNotice = () => {
     const nextOpen = !noticeOpen;
@@ -197,6 +208,33 @@ export default function SupervisorDashboard({
       window.removeEventListener('scroll', updateNoticePosition, true);
     };
   }, [noticeOpen]);
+
+  useLayoutEffect(() => {
+    if (!userMenuOpen) return undefined;
+
+    const updateUserMenuPosition = () => {
+      const anchor = userMenuWrapRef.current?.getBoundingClientRect();
+      const panel = userMenuPanelRef.current;
+      if (!anchor || !panel) return;
+
+      setUserMenuPosition(calculateFloatingMenuPosition({
+        anchor,
+        menu: { height: panel.getBoundingClientRect().height },
+        viewport: {
+          width: document.documentElement.clientWidth,
+          height: window.innerHeight,
+        },
+      }));
+    };
+
+    updateUserMenuPosition();
+    window.addEventListener('resize', updateUserMenuPosition);
+    window.addEventListener('scroll', updateUserMenuPosition, true);
+    return () => {
+      window.removeEventListener('resize', updateUserMenuPosition);
+      window.removeEventListener('scroll', updateUserMenuPosition, true);
+    };
+  }, [userMenuOpen]);
 
   const computedStudents = useMemo(() => {
     if (students.length) return students;
@@ -495,13 +533,31 @@ export default function SupervisorDashboard({
             {onThemeChange && <ThemeToggle theme={theme} onChange={onThemeChange} />}
             <button type="button" className="supx-top-icon supx-settings-top" onClick={() => navigate('settings')} aria-label="تنظیمات"><Settings size={23} /></button>
             <button type="button" className="supx-top-icon supx-refresh-top" onClick={loadProposals} disabled={loading} aria-label="به‌روزرسانی اطلاعات" title={loading ? 'در حال به‌روزرسانی' : 'به‌روزرسانی'}><RefreshCw size={20} className={loading ? 'supx-spin' : undefined} /></button>
-            <div className="supx-user-wrap">
-              <button type="button" className="supx-user-chip" onClick={() => { setUserMenuOpen((open) => !open); setNoticeOpen(false); }} aria-expanded={userMenuOpen}>
+            <div className="supx-user-wrap" ref={userMenuWrapRef}>
+              <button type="button" className="supx-user-chip" onClick={toggleUserMenu} aria-expanded={userMenuOpen} aria-controls="supx-user-menu">
                 {user?.avatar_url ? <img src={user.avatar_url} alt="" /> : <span className="supx-avatar-initial">{avatarText}</span>}
                 <span className="supx-user-name"><strong>{userName}</strong><small>استاد راهنما</small></span><ChevronDown size={15} />
               </button>
-              {userMenuOpen && <div className="supx-dropdown supx-user-dropdown"><strong>{user?.email || userName}</strong>{onChangeRole && <button type="button" onClick={onChangeRole}><Users size={17} /> تغییر پنل</button>}<button type="button" onClick={onLogout}><LogOut size={17} /> خروج از سیستم</button></div>}
             </div>
+            {userMenuOpen && createPortal(
+              <div
+                id="supx-user-menu"
+                ref={userMenuPanelRef}
+                className={`supx-dropdown supx-user-dropdown ${theme === 'dark' ? 'supx-user-menu-dark' : ''}`}
+                style={{
+                  left: userMenuPosition?.left ?? 12,
+                  top: userMenuPosition?.top ?? 12,
+                  width: userMenuPosition?.width,
+                  maxHeight: userMenuPosition?.maxHeight,
+                  visibility: userMenuPosition ? 'visible' : 'hidden',
+                }}
+              >
+                <strong>{user?.email || userName}</strong>
+                {onChangeRole && <button type="button" onClick={onChangeRole}><Users size={17} /> تغییر پنل</button>}
+                <button type="button" onClick={onLogout}><LogOut size={17} /> خروج از سیستم</button>
+              </div>,
+              document.body,
+            )}
             <button type="button" className="supx-mobile-menu" onClick={() => setMenuOpen(true)} aria-label="باز کردن منو"><Menu size={22} /></button>
           </div>
         </header>
