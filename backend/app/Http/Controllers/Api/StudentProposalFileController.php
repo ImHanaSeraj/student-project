@@ -25,11 +25,12 @@ class StudentProposalFileController extends Controller
         abort_if($proposal->status === 'rejected', 409, 'پروپوزال رد نهایی شده و دیگر قابل تغییر نیست.');
 
         $validated = $request->validate([
-            'file' => ['required', 'file', 'mimes:pdf,doc,docx,odt,rtf,jpg,jpeg,png', 'max:20480'],
+            'file' => ['required', 'file', 'mimes:pdf,doc,docx,odt,rtf,jpg,jpeg,png', 'extensions:pdf,doc,docx,odt,rtf,jpg,jpeg,png', 'max:20480'],
             'file_type' => ['nullable', Rule::in(['proposal_document', 'attachment', 'other'])],
         ], [
             'file.required' => 'انتخاب فایل الزامی است.',
-            'file.mimes' => 'نوع فایل مجاز نیست؛ PDF، Word، ODT، RTF و تصویر قابل بارگذاری است.',
+            'file.mimes' => 'محتوای فایل مجاز نیست؛ PDF، Word، ODT، RTF و تصویر قابل بارگذاری است.',
+            'file.extensions' => 'پسوند فایل مجاز نیست؛ PDF، Word، ODT، RTF و تصویر قابل بارگذاری است.',
             'file.max' => 'حداکثر اندازه فایل ۲۰ مگابایت است.',
         ]);
 

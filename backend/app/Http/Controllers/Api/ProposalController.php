@@ -626,14 +626,12 @@ class ProposalController extends Controller
                 if ($disk->exists($filePath) && !$disk->delete($filePath)) {
                     Log::warning('Deleted draft proposal left a stored file behind.', [
                         'proposal_id' => (int) $id,
-                        'file_path' => $filePath,
                     ]);
                 }
             } catch (\Throwable $exception) {
                 Log::warning('Could not remove a stored file after deleting its draft proposal.', [
                     'proposal_id' => (int) $id,
-                    'file_path' => $filePath,
-                    'exception' => $exception->getMessage(),
+                    'exception' => $exception::class,
                 ]);
             }
         }

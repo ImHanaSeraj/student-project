@@ -270,8 +270,7 @@ class AdminDashboardController extends Controller
             } catch (\Throwable $exception) {
                 $fileCleanupPending++;
                 Log::warning('Could not remove a stored file after the admin proposal reset.', [
-                    'file_path' => $filePath,
-                    'exception' => $exception->getMessage(),
+                    'exception' => $exception::class,
                 ]);
             }
         }

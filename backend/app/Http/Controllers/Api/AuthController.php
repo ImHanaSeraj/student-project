@@ -229,7 +229,6 @@ class AuthController extends Controller
         } catch (\Throwable $exception) {
             Log::error('Password reset email could not be sent.', [
                 'exception' => $exception::class,
-                'message' => $exception->getMessage(),
             ]);
         }
 

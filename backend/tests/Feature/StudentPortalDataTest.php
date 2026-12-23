@@ -240,6 +240,9 @@ class StudentPortalDataTest extends TestCase
             'file' => UploadedFile::fake()->create('malware.exe', 10, 'application/octet-stream'),
         ])->assertUnprocessable()->assertJsonValidationErrors('file');
         $this->postJson('/api/proposals/'.$proposal->id.'/files', [
+            'file' => UploadedFile::fake()->create('forged.exe', 10, 'application/pdf'),
+        ])->assertUnprocessable()->assertJsonValidationErrors('file');
+        $this->postJson('/api/proposals/'.$proposal->id.'/files', [
             'file' => UploadedFile::fake()->create('too-large.pdf', 20481, 'application/pdf'),
         ])->assertUnprocessable()->assertJsonValidationErrors('file');
         $this->assertDatabaseCount('proposal_files', 0);
