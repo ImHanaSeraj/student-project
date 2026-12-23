@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class StudentProposalFileController extends Controller
 {
@@ -35,6 +36,15 @@ class StudentProposalFileController extends Controller
         ]);
 
         $uploaded = $validated['file'];
+        if (
+            strtolower($uploaded->getClientOriginalExtension()) === 'pdf'
+            && ! $this->hasValidPdfContent($uploaded->getRealPath())
+        ) {
+            throw ValidationException::withMessages([
+                'file' => ['محتوای واقعی فایل با قالب PDF مطابقت ندارد.'],
+            ]);
+        }
+
         $diskName = config('filesystems.default');
         $diskVisibility = config('filesystems.disks.'.$diskName.'.visibility');
         abort_if($diskName === 'public' || $diskVisibility === 'public', 500, 'فضای ذخیره‌سازی فایل‌های پروپوزال باید خصوصی باشد.');
@@ -204,6 +214,20 @@ class StudentProposalFileController extends Controller
             'file_type' => $file->file_type,
             'created_at' => $file->created_at,
         ];
+    }
+
+    private function hasValidPdfContent(string|false $path): bool
+    {
+        if (! $path || ! is_file($path)) {
+            return false;
+        }
+
+        $mimeType = (new \finfo(FILEINFO_MIME_TYPE))->file($path);
+        $header = file_get_contents($path, false, null, 0, 1024);
+
+        return $mimeType === 'application/pdf'
+            && is_string($header)
+            && preg_match('/%PDF-[0-9][.][0-9]/', $header) === 1;
     }
 
     private function cleanOriginalName(string $name): string

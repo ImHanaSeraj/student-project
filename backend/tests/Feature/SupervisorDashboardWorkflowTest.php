@@ -69,6 +69,12 @@ class SupervisorDashboardWorkflowTest extends TestCase
         $student = $this->student('revision.privacy.student@example.test', $group);
         $supervisor = $this->staff('revision.privacy.supervisor@example.test', ['supervisor'], $group);
         $proposal = $this->proposal($student, $supervisor, 'revision_requested');
+        $proposal->update(['revision_stage' => 'supervisor']);
+        $this->assertDatabaseHas('proposals', [
+            'id' => $proposal->id,
+            'status' => 'revision_requested',
+            'revision_stage' => 'supervisor',
+        ]);
         Sanctum::actingAs($supervisor);
 
         $this->getJson('/api/supervisor/proposals')

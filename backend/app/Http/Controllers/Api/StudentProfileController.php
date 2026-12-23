@@ -95,20 +95,31 @@ class StudentProfileController extends Controller
             $profileData = $validated;
             $profileData['academic_group'] = $group->name;
             $profileData['academic_group_id'] = $group->id;
+            $existingProfile = StudentProfile::query()
+                ->where('user_id', $user->id)
+                ->first();
 
             $profile = StudentProfile::updateOrCreate(
                 ['user_id' => $user->id],
                 $profileData
             );
 
+            $userGroupChanged = $user->academic_group !== $group->name
+                || (int) $user->academic_group_id !== (int) $group->id;
             $user->academic_group = $group->name;
             $user->academic_group_id = $group->id;
             $user->save();
 
-            $updatedFields = array_values(array_intersect(
-                array_keys($profile->getChanges()),
-                array_keys($validated),
-            ));
+            $updatedFields = [];
+            foreach (array_keys($profileData) as $field) {
+                if (! $existingProfile || $existingProfile->getAttribute($field) != $profile->getAttribute($field)) {
+                    $updatedFields[] = $field;
+                }
+            }
+            if ($userGroupChanged && ! in_array('academic_group', $updatedFields, true)) {
+                $updatedFields[] = 'academic_group';
+            }
+
             if ($updatedFields !== []) {
                 ActivityLogger::record(
                     $user,

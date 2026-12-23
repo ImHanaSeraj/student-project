@@ -115,6 +115,23 @@ class StudentPortalDataTest extends TestCase
         $this->assertContains('postal_address', $audit->metadata['fields']);
         $this->assertStringNotContainsString('09129998877', $audit->toJson());
         $this->assertStringNotContainsString('Private profile audit address', $audit->toJson());
+
+        $this->putJson('/api/student-profile', [
+            'academic_group' => $this->group()->name,
+            'student_id' => 'AUDIT-PRIVATE-2',
+            'mobile' => '09128887766',
+            'postal_address' => 'Updated private profile audit address',
+        ])->assertOk();
+
+        $updatedAudit = ActivityLog::query()
+            ->where('action', 'student.profile.updated')
+            ->latest('id')
+            ->firstOrFail();
+        $this->assertContains('student_id', $updatedAudit->metadata['fields']);
+        $this->assertContains('mobile', $updatedAudit->metadata['fields']);
+        $this->assertContains('postal_address', $updatedAudit->metadata['fields']);
+        $this->assertStringNotContainsString('09128887766', $updatedAudit->toJson());
+        $this->assertStringNotContainsString('Updated private profile audit address', $updatedAudit->toJson());
     }
 
     public function test_profile_survives_logout_and_a_new_login_session(): void
@@ -225,7 +242,7 @@ class StudentPortalDataTest extends TestCase
 
         Sanctum::actingAs($owner);
         $response = $this->post('/api/proposals/'.$proposal->id.'/files', [
-            'file' => UploadedFile::fake()->create('proposal.pdf', 30, 'application/pdf'),
+            'file' => $this->validPdfUpload('proposal.pdf'),
             'file_type' => 'attachment',
         ], ['Accept' => 'application/json'])->assertCreated();
         $fileId = $response->json('file.id');
@@ -275,6 +292,31 @@ class StudentPortalDataTest extends TestCase
             'file' => UploadedFile::fake()->create('too-large.pdf', 20481, 'application/pdf'),
         ])->assertUnprocessable()->assertJsonValidationErrors('file');
         $this->assertDatabaseCount('proposal_files', 0);
+    }
+
+    private function validPdfUpload(string $name): UploadedFile
+    {
+        $content = "%PDF-1.4\n";
+        $objects = [
+            "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+            "2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n",
+        ];
+        $offsets = [0];
+
+        foreach ($objects as $object) {
+            $offsets[] = strlen($content);
+            $content .= $object;
+        }
+
+        $crossReferenceOffset = strlen($content);
+        $content .= "xref\n0 ".count($offsets)."\n0000000000 65535 f \n";
+        foreach (array_slice($offsets, 1) as $offset) {
+            $content .= str_pad((string) $offset, 10, '0', STR_PAD_LEFT)." 00000 n \n";
+        }
+        $content .= "trailer\n<< /Size ".count($offsets)." /Root 1 0 R >>\n"
+            ."startxref\n{$crossReferenceOffset}\n%%EOF\n";
+
+        return UploadedFile::fake()->createWithContent($name, $content);
     }
 
     private function group(): AcademicGroup
