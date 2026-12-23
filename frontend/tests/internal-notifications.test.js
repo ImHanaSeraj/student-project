@@ -46,8 +46,14 @@ test('all five role dashboards share the internal notification center and dark p
   }
   const component = await readFile(new URL('../src/components/InternalNotifications.jsx', import.meta.url), 'utf8');
   const styles = await readFile(new URL('../src/components/internal-notifications.css', import.meta.url), 'utf8');
+  const supervisor = await readFile(new URL('../src/components/SupervisorDashboard.jsx', import.meta.url), 'utf8');
+  const supervisorStyles = await readFile(new URL('../src/styles/supervisor-dashboard-reference.css', import.meta.url), 'utf8');
   assert.match(component, /unread_count/);
   assert.match(component, /readNotification/);
   assert.match(styles, /internal-notifications-dark/);
   assert.match(styles, /@media\(max-width:520px\)/);
+  assert.match(supervisor, /<div className="supx-topbar-actions">\s*<InternalNotifications theme=\{theme\} \/>\s*\{onThemeChange/);
+  assert.match(supervisorStyles, /\.supx-topbar-actions > \.internal-notifications \{ flex: 0 0 auto;/);
+  assert.match(supervisorStyles, /\.supx-dark \.supx-topbar-actions > \.internal-notifications \{ color: #e2f2e8;/);
+  assert.match(supervisorStyles, /\.supx-topbar-actions > \.internal-notifications \.internal-notifications-trigger \{ flex-basis: 34px/);
 });

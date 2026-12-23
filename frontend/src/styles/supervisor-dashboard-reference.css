@@ -119,6 +119,12 @@
 .supx-system-title { display: flex; align-items: center; gap: 9px; color: #182620; font-size: 16px; font-weight: 850; }
 .supx-system-title svg { color: #65b873; }
 .supx-topbar-actions { display: flex; align-items: center; gap: 15px; }
+.supx-topbar-actions > .internal-notifications { flex: 0 0 auto; color: #173c30; }
+.supx-topbar-actions > .internal-notifications .internal-notifications-trigger { flex: 0 0 42px; width: 42px; height: 42px; border: 0; border-radius: 12px; color: inherit; background: transparent; }
+.supx-topbar-actions > .internal-notifications .internal-notifications-trigger:hover { background: rgba(4,92,64,.08); }
+.supx-dark .supx-topbar-actions > .internal-notifications { color: #e2f2e8; }
+.supx-dark .supx-topbar-actions > .internal-notifications .internal-notifications-trigger { background: rgba(255,255,255,.055); }
+.supx-dark .supx-topbar-actions > .internal-notifications .internal-notifications-trigger:hover { color: #fff; background: rgba(255,255,255,.13); }
 .supx-topbar-actions > .theme-toggle { flex: 0 0 auto; padding: 3px; border-color: rgba(34,68,52,.12); background: rgba(255,255,255,.75); }
 .supx-topbar-actions > .theme-toggle button { width: 34px; height: 34px; }
 .supx-top-icon { position: relative; display: grid; flex: 0 0 42px; width: 42px; height: 42px; place-items: center; border: 0; border-radius: 12px; color: #173c30; background: transparent; }
@@ -453,6 +459,7 @@
   .supx-system-title svg { width: 17px; }
   .supx-topbar-actions { gap: 3px; }
   .supx-settings-top { display: none; }
+  .supx-topbar-actions > .internal-notifications .internal-notifications-trigger { flex-basis: 34px; width: 34px; height: 34px; border-radius: 10px; }
   .supx-topbar-actions > .theme-toggle { padding: 2px; gap: 1px; }
   .supx-topbar-actions > .theme-toggle button { width: 27px; height: 27px; }
   .supx-top-icon { flex-basis: 34px; width: 34px; height: 34px; }
