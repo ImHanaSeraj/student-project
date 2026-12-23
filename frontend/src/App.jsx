@@ -9,6 +9,7 @@ import MagneticButtons from './components/MagneticButtons.jsx';
 import useTheme from './hooks/useTheme.js';
 import { navigate, useLocation } from './lib/router.js';
 import { clearAuthSession, getCurrentUser, logout } from './services/api.js';
+import { isDefinitiveAuthFailure, readCachedUser } from './lib/sessionBootstrap.js';
 
 const LoginForm = lazy(() => import('./components/LoginForm.jsx'));
 const RegisterForm = lazy(() => import('./components/RegisterForm.jsx'));
@@ -110,9 +111,13 @@ export default function App() {
         }
       } catch (error) {
         if (isMounted) {
-          localStorage.removeItem('student_project_token');
-          localStorage.removeItem('student_project_user');
-          setUser(null);
+          if (isDefinitiveAuthFailure(error)) {
+            setUser(null);
+          } else {
+            // A temporary network/server failure must not turn an existing session into a logout.
+            const cachedUser = readCachedUser(localStorage);
+            if (cachedUser) setUser(cachedUser);
+          }
         }
       } finally {
         if (isMounted) {

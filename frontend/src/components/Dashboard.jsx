@@ -1,5 +1,6 @@
 
 import React, { lazy, Suspense, useEffect, useState } from 'react';
+import { clearActiveRolePreference, readActiveRolePreference, saveActiveRolePreference } from '../lib/activeRolePreference.js';
 
 import {
   Bell,
@@ -73,9 +74,18 @@ export default function Dashboard(props) {
     ['student', 'supervisor', 'department_head', 'industry_liaison', 'admin'].includes(role)
   );
 
-  const [selectedRole, setSelectedRole] = useState(
-    availableRoles.length === 1 ? availableRoles[0] : null
-  );
+  let rolePreferenceStorage = null;
+  try {
+    rolePreferenceStorage = window.sessionStorage;
+  } catch {
+    // Session storage can be restricted; role selection remains available without persistence.
+  }
+
+  const [selectedRole, setSelectedRole] = useState(() => (
+    availableRoles.length === 1
+      ? availableRoles[0]
+      : readActiveRolePreference(rolePreferenceStorage, user, availableRoles)
+  ));
 
   if (availableRoles.length === 0) {
     return (
@@ -99,7 +109,10 @@ export default function Dashboard(props) {
       <RoleSelector
         roles={availableRoles}
         user={user}
-        onSelect={setSelectedRole}
+        onSelect={(role) => {
+          setSelectedRole(role);
+          saveActiveRolePreference(rolePreferenceStorage, user, role, availableRoles);
+        }}
         onLogout={props.onLogout}
         onChangePassword={props.onChangePassword}
       />
@@ -110,7 +123,10 @@ export default function Dashboard(props) {
     ? selectedRole
     : availableRoles[0];
 
-  const changeRole = () => setSelectedRole(null);
+  const changeRole = () => {
+    clearActiveRolePreference(rolePreferenceStorage, user);
+    setSelectedRole(null);
+  };
 
   if (activeRole === 'admin') {
     return (
