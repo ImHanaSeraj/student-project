@@ -1,28 +1,28 @@
 import React, { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
+import useModalAccessibility from '../hooks/useModalAccessibility.js';
 
 export default function Modal({ open, title, onClose, children }) {
   const ref = useRef(null);
 
+  useModalAccessibility({ open, containerRef: ref, onEscape: onClose });
+
   useEffect(() => {
     if (!open) return undefined;
-    const onKey = (e) => e.key === 'Escape' && onClose();
-    document.addEventListener('keydown', onKey);
+    const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    ref.current?.querySelector('input,button.btn')?.focus();
     return () => {
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = '';
+      document.body.style.overflow = previousOverflow;
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label={title} ref={ref}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label={title} ref={ref} tabIndex={-1}>
         <div className="modal-head">
           <h3>{title}</h3>
-          <button className="icon-btn" onClick={onClose} aria-label="بستن">
+          <button className="icon-btn" data-dialog-close onClick={onClose} aria-label="بستن">
             <X size={20} />
           </button>
         </div>

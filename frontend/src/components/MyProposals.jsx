@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   FileText,
   Plus,
@@ -21,6 +21,7 @@ import {
   Trash2,
 } from 'lucide-react';
 
+import useModalAccessibility from '../hooks/useModalAccessibility.js';
 import {
   getProposals,
   getProposal,
@@ -75,6 +76,7 @@ export default function MyProposals({ onCreateNew, onEditProposal }) {
   const [fileError, setFileError] = useState('');
 
   const [selectedProposal, setSelectedProposal] = useState(null);
+  const detailDialogRef = useRef(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState('');
 
@@ -203,6 +205,12 @@ export default function MyProposals({ onCreateNew, onEditProposal }) {
     setDetailError('');
     setFileError('');
   };
+
+  useModalAccessibility({
+    open: Boolean(selectedProposal),
+    containerRef: detailDialogRef,
+    onEscape: closeDetails,
+  });
 
   const uploadProposalAttachment = async (event) => {
     const file = event.target.files?.[0];
@@ -632,32 +640,13 @@ export default function MyProposals({ onCreateNew, onEditProposal }) {
         </div>
       )}
 
-      {/* وضعیت دریافت جزئیات */}
-      {detailLoading && (
-        <div className="my-proposal-modal-backdrop">
-          <div className="my-proposal-detail-loading">
-            <LoaderCircle className="spin" size={34} />
-            <p>در حال دریافت جزئیات و تاریخچه بررسی...</p>
-          </div>
-        </div>
-      )}
-
-      {/* خطای دریافت جزئیات */}
-      {!detailLoading && detailError && (
-        <div className="my-proposal-modal-backdrop">
-          <div className="my-proposal-detail-error">
-            <AlertCircle size={32} />
-            <p>{detailError}</p>
-
-            <button
-              type="button"
-              className="my-proposals-primary"
-              onClick={() => setDetailError('')}
-            >
-              بستن
-            </button>
-          </div>
-        </div>
+      {/* وضعیت دریافت یا خطای جزئیات، در همان لایهٔ modal و با چرخهٔ فوکوس ثابت */}
+      {(detailLoading || detailError) && (
+        <ProposalDetailsOverlay
+          loading={detailLoading}
+          error={detailError}
+          onClose={() => setDetailError('')}
+        />
       )}
 
       {/* پنجره جزئیات پروپوزال */}
@@ -667,10 +656,12 @@ export default function MyProposals({ onCreateNew, onEditProposal }) {
           onClick={closeDetails}
         >
           <article
+            ref={detailDialogRef}
             className="my-proposal-modal"
             role="dialog"
             aria-modal="true"
             aria-labelledby="proposal-detail-title"
+            tabIndex={-1}
             onClick={(event) => event.stopPropagation()}
           >
             <header>
@@ -679,7 +670,7 @@ export default function MyProposals({ onCreateNew, onEditProposal }) {
                   پرونده پروژه
                 </span>
 
-                <h2 id="proposal-detail-title">
+                <h2 id="proposal-detail-title" tabIndex={-1} data-dialog-initial-focus>
                   جزئیات پروپوزال
                 </h2>
               </div>
@@ -844,5 +835,52 @@ export default function MyProposals({ onCreateNew, onEditProposal }) {
       )}
 
     </section>
+  );
+}
+
+function ProposalDetailsOverlay({ loading, error, onClose }) {
+  const dialogRef = useRef(null);
+
+  useModalAccessibility({
+    open: true,
+    containerRef: dialogRef,
+    onEscape: () => { if (!loading) onClose(); },
+  });
+
+  return (
+    <div className="my-proposal-modal-backdrop">
+      {loading ? (
+        <div
+          ref={dialogRef}
+          className="my-proposal-detail-loading"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="proposal-details-overlay-title"
+          tabIndex={-1}
+        >
+          <LoaderCircle className="spin" size={34} />
+          <p id="proposal-details-overlay-title">در حال دریافت جزئیات و تاریخچه بررسی...</p>
+        </div>
+      ) : (
+        <div
+          ref={dialogRef}
+          className="my-proposal-detail-error"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="proposal-details-overlay-title"
+          tabIndex={-1}
+        >
+          <AlertCircle size={32} />
+          <p id="proposal-details-overlay-title">{error}</p>
+          <button
+            type="button"
+            className="my-proposals-primary"
+            onClick={onClose}
+          >
+            بستن
+          </button>
+        </div>
+      )}
+    </div>
   );
 }

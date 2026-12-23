@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Clock3, Download, ExternalLink, FileText, Filter, Search, X } from 'lucide-react';
 import { downloadAdminProposalFile, getAdminProposal, getAdminProposals } from '../services/api.js';
+import useModalAccessibility from '../hooks/useModalAccessibility.js';
 
 const STATUS = {
   draft: 'پیش‌نویس', submitted: 'ثبت‌شده', supervisor_review: 'در انتظار استاد',
@@ -18,9 +19,16 @@ export default function AdminProposalWorkspace({ groups = [] }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState(null);
+  const detailDialogRef = useRef(null);
   const [detail, setDetail] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [fileBusy, setFileBusy] = useState(null);
+
+  useModalAccessibility({
+    open: Boolean(selected),
+    containerRef: detailDialogRef,
+    onEscape: () => setSelected(null),
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -85,7 +93,7 @@ export default function AdminProposalWorkspace({ groups = [] }) {
         </table></div>
       ) : <div className="admin-empty-state"><span><FileText size={24} /></span><p>پروپوزالی با این فیلترها یافت نشد.</p></div>}
       <div className="admin-pagination"><span>{faNumber(result.pagination.total)} پرونده · صفحهٔ {faNumber(page)} از {faNumber(result.pagination.last_page || 1)}</span><div><button type="button" disabled={page <= 1 || loading} onClick={() => setPage((value) => value - 1)} aria-label="صفحه قبل">›</button><button type="button" disabled={page >= result.pagination.last_page || loading} onClick={() => setPage((value) => value + 1)} aria-label="صفحه بعد">‹</button></div></div>
-      {selected && <div className="admin-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelected(null); }}><section className="admin-modal admin-proposal-detail" role="dialog" aria-modal="true" aria-labelledby="admin-proposal-detail-title"><header><div><span><FileText size={18} /></span><div><h2 id="admin-proposal-detail-title">{proposal?.title || selected.title}</h2><p><bdi dir="ltr">{proposal?.tracking_code || selected.tracking_code}</bdi> · {STATUS[proposal?.status || selected.status] || selected.status}</p></div></div><button type="button" onClick={() => setSelected(null)} aria-label="بستن جزئیات"><X size={19} /></button></header>
+      {selected && <div className="admin-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelected(null); }}><section ref={detailDialogRef} className="admin-modal admin-proposal-detail" role="dialog" aria-modal="true" aria-labelledby="admin-proposal-detail-title" tabIndex={-1}><header><div><span><FileText size={18} /></span><div><h2 id="admin-proposal-detail-title" tabIndex={-1} data-dialog-initial-focus>{proposal?.title || selected.title || 'جزئیات پروپوزال'}</h2><p><bdi dir="ltr">{proposal?.tracking_code || selected.tracking_code}</bdi> · {STATUS[proposal?.status || selected.status] || selected.status}</p></div></div><button type="button" onClick={() => setSelected(null)} aria-label="بستن جزئیات"><X size={19} /></button></header>
           {detailLoading ? <div className="admin-empty-state" role="status">در حال بارگذاری جزئیات…</div> : proposal && <div className="admin-proposal-detail-body">
             <div className="admin-proposal-facts"><span><small>دانشجو</small><strong>{proposal.student?.name || '—'}</strong><small dir="ltr">{proposal.student?.email}</small></span><span><small>استاد راهنما</small><strong>{proposal.supervisor?.name || 'تخصیص‌نیافته'}</strong></span><span><small>گروه آموزشی</small><strong>{proposal.academic_group || '—'}</strong></span><span><small>سال / نیمسال</small><strong>{[proposal.academic_year, proposal.academic_semester].filter(Boolean).join(' / ') || '—'}</strong></span></div>
             <DetailField title="شرح کوتاه" value={proposal.short_description} /><DetailField title="اهداف" value={proposal.objectives} /><DetailField title="شرح پروژه" value={proposal.project_description} /><DetailField title="روش اجرا" value={proposal.methodology} />

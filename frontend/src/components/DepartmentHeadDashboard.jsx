@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   Bell,
@@ -25,6 +25,7 @@ import {
 import ThemeToggle from './ThemeToggle.jsx';
 import InternalNotifications from './InternalNotifications.jsx';
 import SkeletonCards from './SkeletonCards.jsx';
+import useModalAccessibility from '../hooks/useModalAccessibility.js';
 import SuccessMark from './SuccessMark.jsx';
 import {
   downloadDepartmentProposalFile,
@@ -90,12 +91,19 @@ export default function DepartmentHeadDashboard({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [selectedProposal, setSelectedProposal] = useState(null);
+  const reviewDialogRef = useRef(null);
   const [decision, setDecision] = useState('approved');
   const [comments, setComments] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState('');
   const [activeSection, setActiveSection] = useState('dashboard');
   const [menuOpen, setMenuOpen] = useState(false);
+
+  useModalAccessibility({
+    open: Boolean(selectedProposal),
+    containerRef: reviewDialogRef,
+    onEscape: () => { if (!submitting) setSelectedProposal(null); },
+  });
 
   const loadProposals = async () => {
     try {
@@ -402,8 +410,8 @@ export default function DepartmentHeadDashboard({
 
       {selectedProposal && (
         <div className="dh-modal-backdrop" onClick={() => { if (!submitting) setSelectedProposal(null); }}>
-          <section className="dh-modal" role="dialog" aria-modal="true" aria-labelledby="dh-review-title" onClick={(event) => event.stopPropagation()}>
-            <header><h2 id="dh-review-title">بررسی پروپوزال توسط مدیر گروه</h2><button type="button" disabled={submitting} aria-label="بستن" onClick={() => setSelectedProposal(null)}><X size={20} /></button></header>
+          <section ref={reviewDialogRef} className="dh-modal" role="dialog" aria-modal="true" aria-labelledby="dh-review-title" tabIndex={-1} onClick={(event) => event.stopPropagation()}>
+            <header><h2 id="dh-review-title" tabIndex={-1} data-dialog-initial-focus>بررسی پروپوزال توسط مدیر گروه</h2><button type="button" disabled={submitting} aria-label="بستن" onClick={() => setSelectedProposal(null)}><X size={20} /></button></header>
             <div className="dh-modal-details">
               <div><strong>عنوان پروپوزال</strong><p>{selectedProposal.title || 'ثبت نشده است'}</p></div>
               <div><strong>گروه آموزشی</strong><p>{selectedProposal.academic_group?.name || academicGroup || 'ثبت نشده است'}</p></div>
@@ -432,7 +440,7 @@ export default function DepartmentHeadDashboard({
               {decision === 'rejected' && <p className="workflow-final-rejection-note">رد نهایی است؛ دانشجو فقط با ثبت یک پروپوزال جدید می‌تواند دوباره درخواست بدهد.</p>}
               <label htmlFor="department-head-comments">توضیحات و نظر مدیر گروه</label>
               <textarea id="department-head-comments" value={comments} onChange={(event) => setComments(event.target.value)} placeholder="توضیحات خود را بنویسید..." rows={5} required={decision !== 'approved'} disabled={submitting} />
-              {message && <div className="dh-alert dh-alert-error">{message}</div>}
+              {message && <div className="dh-alert dh-alert-error" role="alert">{message}</div>}
               <button type="submit" disabled={submitting} className="dh-submit-button">{submitting ? 'در حال ثبت...' : 'ثبت تصمیم مدیر گروه'}</button>
             </form>
           </section>

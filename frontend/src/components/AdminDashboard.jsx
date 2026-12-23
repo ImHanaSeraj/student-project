@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -52,6 +52,7 @@ import SuccessMark from './SuccessMark.jsx';
 import { buildAdminUserPayload, toggleUserRole } from '../lib/adminUserManagement.js';
 import AdminProposalWorkspace from './AdminProposalWorkspace.jsx';
 import AdminSettingsPanel from './AdminSettingsPanel.jsx';
+import useModalAccessibility from '../hooks/useModalAccessibility.js';
 import InternalNotifications from './InternalNotifications.jsx';
 import PersianDatePicker from './PersianDatePicker.jsx';
 
@@ -133,6 +134,7 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
   const [reportLoading, setReportLoading] = useState(false);
   const [exportingReport, setExportingReport] = useState(false);
   const [error, setError] = useState('');
+  const [modalError, setModalError] = useState('');
   const [notice, setNotice] = useState('');
   const [busyGroupId, setBusyGroupId] = useState(null);
   const [busyUserId, setBusyUserId] = useState(null);
@@ -237,8 +239,10 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
 
   const changePage = (page) => { setActivePage(page); setMobileNav(false); setError(''); };
   const changeUserFilter = (setter, value) => { setter(value); setUserPage(1); };
-  const openCreateUser = () => { setUserForm(initialUserForm()); setUserModal({ mode: 'create', user: null }); setError(''); };
-  const openEditUser = (selectedUser) => { setUserForm(initialUserForm(selectedUser)); setUserModal({ mode: 'edit', user: selectedUser }); setError(''); };
+  const closeUserModal = () => { setUserModal(null); setModalError(''); };
+  const closeGroupModal = () => { setGroupModal(null); setModalError(''); };
+  const openCreateUser = () => { setUserForm(initialUserForm()); setUserModal({ mode: 'create', user: null }); setModalError(''); setError(''); };
+  const openEditUser = (selectedUser) => { setUserForm(initialUserForm(selectedUser)); setUserModal({ mode: 'edit', user: selectedUser }); setModalError(''); setError(''); };
 
   const toggleRole = (role) => {
     setUserForm((current) => toggleUserRole(current, role, groups));
@@ -257,17 +261,19 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
   const submitUser = async (event) => {
     event.preventDefault();
     setSaving(true);
+    setModalError('');
     setError('');
     try {
       const payload = buildAdminUserPayload(userForm);
       if (userModal.mode === 'create') await createAdminUser(payload);
       else await updateAdminUser(userModal.user.id, payload);
       setUserModal(null);
+      setModalError('');
       setNotice(userModal.mode === 'create' ? 'حساب کاربری با موفقیت ایجاد شد.' : 'تغییرات کاربر ذخیره شد.');
       setUserPage(1);
       await Promise.all([refreshOverview(), refreshGroups()]);
     } catch (requestError) {
-      setError(requestError.message || 'ذخیره کاربر انجام نشد.');
+      setModalError(requestError.message || 'ذخیره کاربر انجام نشد.');
     } finally {
       setSaving(false);
     }
@@ -303,15 +309,17 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
   const submitGroup = async (event) => {
     event.preventDefault();
     setSaving(true);
+    setModalError('');
     setError('');
     try {
       if (groupModal?.mode === 'create') await createAdminGroup(groupForm.name.trim());
       else await updateAdminGroup(groupModal.group.id, { name: groupForm.name.trim(), is_active: groupForm.is_active });
       setGroupModal(null);
+      setModalError('');
       setNotice(groupModal?.mode === 'create' ? 'گروه جدید ایجاد شد.' : 'گروه آموزشی به‌روزرسانی شد.');
       await Promise.all([refreshGroups(), refreshOverview()]);
     } catch (requestError) {
-      setError(requestError.message || 'ذخیره گروه انجام نشد.');
+      setModalError(requestError.message || 'ذخیره گروه انجام نشد.');
     } finally {
       setSaving(false);
     }
@@ -353,6 +361,7 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
   const openGroupEditor = (group = null) => {
     setGroupForm({ name: group?.name || '', is_active: group?.is_active ?? true });
     setGroupModal(group ? { mode: 'edit', group } : { mode: 'create', group: null });
+    setModalError('');
     setError('');
   };
 
@@ -716,8 +725,8 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
         </main>
       </div>
 
-      {userModal && <UserModal mode={userModal.mode} form={userForm} setForm={setUserForm} groups={groups} saving={saving} onClose={() => setUserModal(null)} onSubmit={submitUser} onToggleRole={toggleRole} onToggleManagedGroup={toggleManagedGroup} />}
-      {groupModal && <GroupModal mode={groupModal.mode} form={groupForm} setForm={setGroupForm} saving={saving} onClose={() => setGroupModal(null)} onSubmit={submitGroup} />}
+      {userModal && <UserModal mode={userModal.mode} form={userForm} setForm={setUserForm} groups={groups} saving={saving} error={modalError} onClose={closeUserModal} onSubmit={submitUser} onToggleRole={toggleRole} onToggleManagedGroup={toggleManagedGroup} />}
+      {groupModal && <GroupModal mode={groupModal.mode} form={groupForm} setForm={setGroupForm} saving={saving} error={modalError} onClose={closeGroupModal} onSubmit={submitGroup} />}
     </div>
   );
 
@@ -795,12 +804,15 @@ function Pagination({ pagination, onPage }) {
 
 function EmptyState({ icon: Icon, text }) { return <div className="admin-empty-state"><span><Icon size={24} /></span><p>{text}</p></div>; }
 
-function UserModal({ mode, form, setForm, groups, saving, onClose, onSubmit, onToggleRole, onToggleManagedGroup }) {
+function UserModal({ mode, form, setForm, groups, saving, error, onClose, onSubmit, onToggleRole, onToggleManagedGroup }) {
+  const dialogRef = useRef(null);
   const requiresGroup = form.roles.some((role) => ['student', 'supervisor', 'department_head'].includes(role));
   const isLiaison = form.roles.includes('industry_liaison');
   const hasLiaisonGroup = form.managed_group_ids.length > 0;
-  return <div className="admin-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) onClose(); }}><section className="admin-modal" role="dialog" aria-modal="true" aria-labelledby="admin-user-modal-title"><header><div><span><Users size={18} /></span><div><h2 id="admin-user-modal-title">{mode === 'create' ? 'افزودن کاربر جدید' : 'ویرایش حساب کاربری'}</h2><p>نقش‌های چندگانه برای یک حساب قابل انتخاب هستند.</p></div></div><button type="button" onClick={onClose} disabled={saving} aria-label="بستن"><X size={19} /></button></header><form onSubmit={onSubmit}>
-    <div className="admin-form-grid"><label>نام و نام خانوادگی<input required maxLength={255} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="نام کاربر" /></label><label>ایمیل<input type="email" required value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} placeholder="name@example.com" dir="ltr" /></label></div>
+  useModalAccessibility({ open: true, containerRef: dialogRef, onEscape: () => { if (!saving) onClose(); } });
+  return <div className="admin-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) onClose(); }}><section ref={dialogRef} className="admin-modal" role="dialog" aria-modal="true" aria-labelledby="admin-user-modal-title" tabIndex={-1}><header><div><span><Users size={18} /></span><div><h2 id="admin-user-modal-title">{mode === 'create' ? 'افزودن کاربر جدید' : 'ویرایش حساب کاربری'}</h2><p>نقش‌های چندگانه برای یک حساب قابل انتخاب هستند.</p></div></div><button type="button" data-dialog-close onClick={onClose} disabled={saving} aria-label="بستن"><X size={19} /></button></header><form onSubmit={onSubmit}>
+    {error && <div className="admin-error-banner" role="alert">{error}</div>}
+    <div className="admin-form-grid"><label>نام و نام خانوادگی<input data-dialog-initial-focus required maxLength={255} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="نام کاربر" /></label><label>ایمیل<input type="email" required value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} placeholder="name@example.com" dir="ltr" /></label></div>
     <label>{mode === 'create' ? 'گذرواژهٔ اولیه' : 'گذرواژهٔ جدید (اختیاری)'}<input type="password" minLength={8} required={mode === 'create'} autoComplete="new-password" value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} placeholder={mode === 'create' ? 'حداقل ۸ نویسه' : 'برای تغییر وارد کنید'} dir="ltr" /></label>
     <label>گروه آموزشی{requiresGroup && <small>برای نقش دانشجو، استاد راهنما یا مدیر گروه الزامی است.</small>}<select required={requiresGroup} value={form.academic_group} onChange={(event) => setForm({ ...form, academic_group: event.target.value })}><option value="">بدون تخصیص / انتخاب گروه</option>{groups.filter((group) => group.is_active || group.name === form.academic_group).map((group) => <option key={group.id} value={group.name}>{group.name}{!group.is_active ? ' (غیرفعال)' : ''}</option>)}</select></label>
     {isLiaison && <fieldset className="admin-role-fieldset"><legend>گروه‌های تحت مدیریت مسئول ارتباط با صنعت <small>انتخاب صریح الزامی است</small></legend><p className="admin-liaison-group-help">این مجوزها دامنهٔ پرونده‌ها و فایل‌های قابل مشاهده را تعیین می‌کنند. نقش مسئول ارتباط با صنعت با نقش تصمیم‌گیری علمی ترکیب نمی‌شود.</p><div>{groups.map((group) => { const id = Number(group.id); return <label key={group.id} className={form.managed_group_ids.includes(id) ? 'checked' : ''}><input type="checkbox" checked={form.managed_group_ids.includes(id)} disabled={!group.is_active && !form.managed_group_ids.includes(id)} onChange={() => onToggleManagedGroup(id)} /><Building2 size={16} /><span>{group.name}{!group.is_active ? ' (غیرفعال)' : ''}</span></label>; })}</div>{!hasLiaisonGroup && <small className="admin-liaison-group-error">برای ساخت یا ذخیره مسئول ارتباط با صنعت، دست‌کم یک گروه مجاز انتخاب کنید.</small>}</fieldset>}
@@ -810,6 +822,8 @@ function UserModal({ mode, form, setForm, groups, saving, onClose, onSubmit, onT
   </form></section></div>;
 }
 
-function GroupModal({ mode, form, setForm, saving, onClose, onSubmit }) {
-  return <div className="admin-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) onClose(); }}><section className="admin-modal admin-group-modal" role="dialog" aria-modal="true" aria-labelledby="admin-group-modal-title"><header><div><span><Building2 size={18} /></span><div><h2 id="admin-group-modal-title">{mode === 'create' ? 'افزودن گروه آموزشی' : 'ویرایش گروه آموزشی'}</h2><p>کاربران منتسب به این گروه با تغییر نام به‌روزرسانی می‌شوند.</p></div></div><button type="button" onClick={onClose} disabled={saving} aria-label="بستن"><X size={19} /></button></header><form onSubmit={onSubmit}><label>نام گروه<input required minLength={2} maxLength={150} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>{mode === 'edit' && <label className="admin-switch-row"><span><strong>وضعیت گروه</strong><small>{form.is_active ? 'قابل انتساب به کاربران' : 'برای انتساب جدید غیرفعال'}</small></span><input type="checkbox" checked={form.is_active} onChange={(event) => setForm({ ...form, is_active: event.target.checked })} /></label>}<footer><button type="button" className="admin-secondary-button" onClick={onClose} disabled={saving}>انصراف</button><button type="submit" className="admin-primary-button" disabled={saving}>{saving ? <RefreshCw className="admin-spin" size={16} /> : <Check size={16} />}{mode === 'create' ? 'ایجاد گروه' : 'ذخیره تغییرات'}</button></footer></form></section></div>;
+function GroupModal({ mode, form, setForm, saving, error, onClose, onSubmit }) {
+  const dialogRef = useRef(null);
+  useModalAccessibility({ open: true, containerRef: dialogRef, onEscape: () => { if (!saving) onClose(); } });
+  return <div className="admin-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) onClose(); }}><section ref={dialogRef} className="admin-modal admin-group-modal" role="dialog" aria-modal="true" aria-labelledby="admin-group-modal-title" tabIndex={-1}><header><div><span><Building2 size={18} /></span><div><h2 id="admin-group-modal-title">{mode === 'create' ? 'افزودن گروه آموزشی' : 'ویرایش گروه آموزشی'}</h2><p>کاربران منتسب به این گروه با تغییر نام به‌روزرسانی می‌شوند.</p></div></div><button type="button" data-dialog-close onClick={onClose} disabled={saving} aria-label="بستن"><X size={19} /></button></header><form onSubmit={onSubmit}>{error && <div className="admin-error-banner" role="alert">{error}</div>}<label>نام گروه<input data-dialog-initial-focus required minLength={2} maxLength={150} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>{mode === 'edit' && <label className="admin-switch-row"><span><strong>وضعیت گروه</strong><small>{form.is_active ? 'قابل انتساب به کاربران' : 'برای انتساب جدید غیرفعال'}</small></span><input type="checkbox" checked={form.is_active} onChange={(event) => setForm({ ...form, is_active: event.target.checked })} /></label>}<footer><button type="button" className="admin-secondary-button" onClick={onClose} disabled={saving}>انصراف</button><button type="submit" className="admin-primary-button" disabled={saving}>{saving ? <RefreshCw className="admin-spin" size={16} /> : <Check size={16} />}{mode === 'create' ? 'ایجاد گروه' : 'ذخیره تغییرات'}</button></footer></form></section></div>;
 }

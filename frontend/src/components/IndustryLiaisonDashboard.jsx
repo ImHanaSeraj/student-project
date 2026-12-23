@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import industryHero from '../assets/industry-dashboard-reference-hero.jpg';
 import industryActivityArt from '../assets/industry-dashboard-reference-activity-art.jpg';
 import industryCrest from '../assets/logo.png';
@@ -265,6 +265,8 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [busyStatusMemberIds, setBusyStatusMemberIds] = useState(() => new Set());
+  const busyStatusMemberIdsRef = useRef(new Set());
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
@@ -656,8 +658,10 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
   // =====================================================
 
   const handleStatusChange = async (member) => {
-    const nextStatus = !member.is_active;
+    const memberKey = String(member.id);
+    if (busyStatusMemberIdsRef.current.has(memberKey)) return;
 
+    const nextStatus = !member.is_active;
     const confirmed = window.confirm(
       nextStatus
         ? `حساب ${member.name} فعال شود؟`
@@ -666,6 +670,8 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
 
     if (!confirmed) return;
 
+    busyStatusMemberIdsRef.current.add(memberKey);
+    setBusyStatusMemberIds((current) => new Set(current).add(memberKey));
     setError('');
     setSuccess('');
 
@@ -676,6 +682,13 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
       await loadData();
     } catch (err) {
       setError(err.message || 'تغییر وضعیت حساب انجام نشد.');
+    } finally {
+      busyStatusMemberIdsRef.current.delete(memberKey);
+      setBusyStatusMemberIds((current) => {
+        const next = new Set(current);
+        next.delete(memberKey);
+        return next;
+      });
     }
   };
 
@@ -1160,6 +1173,7 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
                       member.is_active ? 'danger' : 'activate'
                     }`}
                     onClick={() => handleStatusChange(member)}
+                    disabled={busyStatusMemberIds.has(String(member.id))}
                   >
                     <Power size={16} />
                     {member.is_active ? 'غیرفعال‌سازی' : 'فعال‌سازی'}

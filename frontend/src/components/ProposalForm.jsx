@@ -1221,7 +1221,7 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
 
         {/* پیام خطا */}
         {error && (
-          <div className="proposal-message error">
+          <div className="proposal-message error" role="alert">
             <AlertCircle size={19} />
             <span>{error}</span>
           </div>
@@ -1229,7 +1229,7 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
 
         {/* پیام موفقیت */}
         {success && (
-          <div className="proposal-message success">
+          <div className="proposal-message success" role="status">
             <SuccessMark />
             <span>{success}</span>
           </div>

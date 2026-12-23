@@ -30,6 +30,7 @@ import {
 import { calculateFloatingMenuPosition } from '../lib/floatingMenuPosition.js';
 import ThemeToggle from './ThemeToggle.jsx';
 import InternalNotifications from './InternalNotifications.jsx';
+import useModalAccessibility from '../hooks/useModalAccessibility.js';
 import supervisorBanner from '../assets/supervisor-reference-banner.jpg';
 import supervisorCrest from '../assets/logo.png';
 import SkeletonCards from './SkeletonCards.jsx';
@@ -126,6 +127,7 @@ export default function SupervisorDashboard({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [selectedProposal, setSelectedProposal] = useState(null);
+  const reviewDialogRef = useRef(null);
   const [decision, setDecision] = useState('approved');
   const [comments, setComments] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -318,6 +320,12 @@ export default function SupervisorDashboard({
     setComments('');
     setMessage('');
   };
+
+  useModalAccessibility({
+    open: Boolean(selectedProposal),
+    containerRef: reviewDialogRef,
+    onEscape: closeProposal,
+  });
 
   const navigate = (page) => {
     setActivePage(page);
@@ -584,8 +592,8 @@ export default function SupervisorDashboard({
 
       {selectedProposal && (
         <div className="supx-modal-backdrop" onClick={closeProposal}>
-          <section className="supx-modal" role="dialog" aria-modal="true" aria-labelledby="supx-review-title" onClick={(event) => event.stopPropagation()}>
-            <header><div><span>ارزیابی علمی</span><h2 id="supx-review-title">بررسی پروپوزال</h2></div><button type="button" disabled={submitting} onClick={closeProposal} aria-label="بستن"><X size={21} /></button></header>
+          <section ref={reviewDialogRef} className="supx-modal" role="dialog" aria-modal="true" aria-labelledby="supx-review-title" tabIndex={-1} onClick={(event) => event.stopPropagation()}>
+            <header><div><span>ارزیابی علمی</span><h2 id="supx-review-title" tabIndex={-1} data-dialog-initial-focus>بررسی پروپوزال</h2></div><button type="button" disabled={submitting} onClick={closeProposal} aria-label="بستن"><X size={21} /></button></header>
             <div className="supx-modal-body">
               <Detail title="عنوان پروپوزال">{selectedProposal.title || 'ثبت نشده است'}</Detail>
               <Detail title="دانشجو">{selectedProposal.student?.name || 'نامشخص'}{selectedProposal.student?.email ? ` · ${selectedProposal.student.email}` : ''}</Detail>
@@ -604,7 +612,7 @@ export default function SupervisorDashboard({
               <Detail title="توضیحات تکمیلی">{selectedProposal.additional_explanations || 'ثبت نشده است'}</Detail>
               <div className="supx-detail supx-detail-full"><strong>پیوست‌ها و مستندات</strong>{selectedProposal.files?.length ? <ul>{selectedProposal.files.map((file) => <li key={file.id}><span>{file.original_name} {file.file_size ? `(${faNumber(Math.ceil(file.file_size / 1024))} کیلوبایت)` : ''}</span><button type="button" onClick={() => downloadProposalFile(file)}>دریافت فایل</button></li>)}</ul> : <p>فایلی بارگذاری نشده است.</p>}</div>
               <div className="supx-detail supx-detail-full"><strong>سوابق کامل تصمیم‌ها</strong>{selectedProposal.approvals?.length ? <ol>{[...selectedProposal.approvals].sort((a, b) => new Date(a.reviewed_at || a.created_at) - new Date(b.reviewed_at || b.created_at)).map((record) => <li key={record.id}><b>{record.stage === 'supervisor' ? 'استاد راهنما' : 'مدیر گروه'} · {decisionLabels[record.decision] || record.decision}</b><time>{formatDate(record.reviewed_at)}</time>{record.reviewer?.name && <span>ثبت‌کننده: {record.reviewer.name}</span>}{record.comments && <p>{record.comments}</p>}</li>)}</ol> : <p>هنوز سابقهٔ تصمیمی ثبت نشده است.</p>}</div>
-              {message && <div className="supx-modal-message">{message}</div>}
+              {message && <div className="supx-modal-message" role="alert">{message}</div>}
               {isReviewable(selectedProposal) && <form onSubmit={submitReview}>
                 <label htmlFor="supervisor-decision">تصمیم نهایی</label>
                 <select id="supervisor-decision" value={decision} onChange={(event) => setDecision(event.target.value)} disabled={submitting}><option value="approved">تأیید پروپوزال</option><option value="revision_requested">درخواست اصلاح</option><option value="rejected">رد نهایی پروپوزال</option></select>
