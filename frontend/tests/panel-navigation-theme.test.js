@@ -71,6 +71,16 @@ test('all five panel menus have scoped light colors, keyboard focus states, and 
   assert.match(themeCss, /--panel-nav-focus-ring:\s*#b6f2d2/);
 });
 
+test('multi-role selector action buttons have clear spacing and a dark-mode password button palette', () => {
+  const dashboard = read('components/Dashboard.jsx');
+  const css = read('styles/dashboard-reference.css');
+
+  assert.match(dashboard, /className="role-selector-actions">[\s\S]*?className="role-selector-security"[\s\S]*?className="role-selector-logout"/);
+  assert.match(css, /\.role-selector-actions\s*\{[^}]*gap:\s*12px/);
+  assert.match(css, /\.role-selector-security\s*\{[^}]*background:\s*#dcefe1/);
+  assert.match(css, /:root\[data-theme='dark'\] \.role-selector-security\s*\{[^}]*background:\s*#274b34/);
+});
+
 test('industry liaison group-management label stays unbroken without ellipsis truncation at responsive widths', () => {
   const component = read('components/IndustryLiaisonDashboard.jsx');
   const css = read('styles/industry-liaison-dashboard.css');

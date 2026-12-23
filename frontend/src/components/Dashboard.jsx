@@ -191,18 +191,20 @@ function RoleSelector({ roles, user, onSelect, onLogout, onChangePassword }) {
           ))}
         </div>
 
-        <button type="button" className="role-selector-security" onClick={onChangePassword}>
-          <KeyRound size={17} />
-          تغییر رمز عبور
-        </button>
-        <button
-          type="button"
-          className="role-selector-logout"
-          onClick={() => onLogout?.()}
-        >
-          <LogOut size={18} />
-          خروج از حساب
-        </button>
+        <div className="role-selector-actions">
+          <button type="button" className="role-selector-security" onClick={onChangePassword}>
+            <KeyRound size={17} />
+            تغییر رمز عبور
+          </button>
+          <button
+            type="button"
+            className="role-selector-logout"
+            onClick={() => onLogout?.()}
+          >
+            <LogOut size={18} />
+            خروج از حساب
+          </button>
+        </div>
       </div>
     </div>
   );

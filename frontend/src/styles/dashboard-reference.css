@@ -958,15 +958,24 @@
   color: #fff;
 }
 
-.role-selector-security { display: inline-flex; align-items: center; justify-content: center; gap: 8px; margin-top: 22px; padding: 9px 16px; border: 1px solid #d9e9de; border-radius: 10px; color: #25634a; background: #f2faf5; font-family: inherit; font-size: .8rem; font-weight: 700; cursor: pointer; }
-.role-selector-security:hover { background: #e6f5eb; }
+.role-selector-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 28px;
+}
+
+.role-selector-security { display: inline-flex; align-items: center; justify-content: center; gap: 8px; margin: 0; padding: 10px 17px; border: 1px solid #b7d8c0; border-radius: 10px; color: #175b3c; background: #dcefe1; font-family: inherit; font-size: .8rem; font-weight: 750; cursor: pointer; transition: .2s ease; }
+.role-selector-security:hover { border-color: #8fc29d; background: #c8e5d0; }
 
 .role-selector-logout {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 9px;
-  margin-top: 27px;
+  margin: 0;
   padding: 10px 18px;
   border: 1px solid #f0dddd;
   border-radius: 10px;
@@ -1042,6 +1051,17 @@
 
 :root[data-theme='dark'] .role-selector-options button:hover {
   background: linear-gradient(140deg, #287b4b, #14543d);
+}
+
+:root[data-theme='dark'] .role-selector-security {
+  border-color: #496c53;
+  color: #d9f0df;
+  background: #274b34;
+}
+
+:root[data-theme='dark'] .role-selector-security:hover {
+  border-color: #5e8b69;
+  background: #315e42;
 }
 
 :root[data-theme='dark'] .role-selector-logout {
