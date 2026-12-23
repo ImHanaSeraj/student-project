@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   editableStudentProfileFields,
   studentProfileFormFromApi,
@@ -49,4 +50,9 @@ test('blank profile numerics respect existing API/database field constraints', (
   const payload = studentProfileUpdatePayload({ academic_group: 'فناوری اطلاعات' });
   assert.equal(payload.admission_year, null);
   assert.equal(payload.completed_credits, 0);
+});
+
+test('student profile screen uses the shared API serializer for blank numeric fields', () => {
+  const component = readFileSync(new URL('../src/components/StudentProfile.jsx', import.meta.url), 'utf8');
+  assert.match(component, /studentProfileUpdatePayload\(form\)/);
 });

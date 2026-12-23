@@ -1,5 +1,6 @@
 import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { studentProfileUpdatePayload } from '../src/lib/studentProfileForm.js';
 
 const localStore = new Map();
 Object.defineProperty(globalThis, 'localStorage', {
@@ -43,6 +44,44 @@ test('student profile get and update use the authenticated API and preserve ever
     ['/api/student-profile', 'PUT', 'Bearer student-session'],
   ]);
   assert.deepEqual(JSON.parse(calls[1].options.body), profile);
+});
+
+test('blank optional profile numerics serialize safely before the authenticated update request', async () => {
+  const profilePayload = studentProfileUpdatePayload({
+    student_id: 'S-10',
+    academic_group: 'گروه نمونه',
+    admission_year: '',
+    completed_credits: '',
+  });
+  let sentPayload;
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url, '/api/student-profile');
+    assert.equal(options.method, 'PUT');
+    sentPayload = JSON.parse(options.body);
+    return Response.json({ success: true, profile: sentPayload });
+  };
+
+  await api.updateStudentProfile(profilePayload);
+  assert.equal(sentPayload.admission_year, null);
+  assert.equal(sentPayload.completed_credits, 0);
+  assert.equal(sentPayload.academic_group, 'گروه نمونه');
+});
+
+test('profile API exposes validation messages and field errors for the form to display', async () => {
+  globalThis.fetch = async () => Response.json({
+    message: 'اطلاعات ارسال‌شده معتبر نیست.',
+    errors: { completed_credits: ['تعداد واحدها باید بین صفر و ۳۰۰ باشد.'] },
+  }, { status: 422 });
+
+  await assert.rejects(
+    api.updateStudentProfile(studentProfileUpdatePayload({ academic_group: 'گروه نمونه' })),
+    (error) => {
+      assert.equal(error.status, 422);
+      assert.equal(error.message, 'اطلاعات ارسال‌شده معتبر نیست.');
+      assert.deepEqual(error.errors.completed_credits, ['تعداد واحدها باید بین صفر و ۳۰۰ باشد.']);
+      return true;
+    },
+  );
 });
 
 test('revision submission updates the same proposal through its owner-authenticated PUT endpoint', async () => {

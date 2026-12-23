@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import SkeletonCards from './SkeletonCards.jsx';
 import { academicGroupName } from '../lib/academicGroupName.js';
+import { studentProfileUpdatePayload } from '../lib/studentProfileForm.js';
 import {
   getAcademicGroups,
   getStudentProfile,
@@ -82,15 +83,7 @@ export default function StudentProfile() {
     setError('');
 
     try {
-      const data = {
-        ...form,
-        admission_year: form.admission_year
-          ? Number(form.admission_year)
-          : null,
-        completed_credits: form.completed_credits
-          ? Number(form.completed_credits)
-          : null,
-      };
+      const data = studentProfileUpdatePayload(form);
       const result = await updateStudentProfile(data);
 
       const savedProfile = result.profile || {};
