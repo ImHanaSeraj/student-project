@@ -12,7 +12,19 @@ test('admin navigation exposes proposal oversight, reports, activity and general
   assert.match(dashboard, /<AdminProposalWorkspace groups=\{groups\} \/>/);
   assert.match(dashboard, /<AdminSettingsPanel onNotice=\{setNotice\} \/>/);
   assert.match(dashboard, /getAdminReport\(reportFilters\)/);
-  assert.match(dashboard, /renderStatCards\(reportStats\)/);
+  assert.match(dashboard, /exportAdminReport\(reportFilters\)/);
+  assert.match(dashboard, /reportFilters\.q/);
+  assert.match(dashboard, /reportFilters\.user_id/);
+  assert.match(dashboard, /reviewer_performance/);
+  assert.match(dashboard, /liaison_performance/);
+  assert.match(dashboard, /group_breakdown/);
+  assert.match(dashboard, /ReportTrendChart/);
+  assert.match(dashboard, /reportStats\.proposals/);
+  assert.match(dashboard, /reportStats\.review_actions/);
+  assert.match(dashboard, /reportStats\.liaison_follow_ups/);
+  assert.match(css, /\.admin-report-table/);
+  assert.match(css, /\.admin-report-trend-line/);
+  assert.match(css, /\.admin-dark \.admin-report-state-count/);
 });
 
 test('admin proposal details are read-only and present workflow, activity, student, group and files', () => {

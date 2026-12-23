@@ -127,7 +127,7 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
   const [saving, setSaving] = useState(false);
   const [resettingProposals, setResettingProposals] = useState(false);
   const [resetConfirmation, setResetConfirmation] = useState('');
-  const [reportFilters, setReportFilters] = useState({ status: '', group_id: '', from: '', to: '' });
+  const [reportFilters, setReportFilters] = useState({ status: '', group_id: '', from: '', to: '', user_id: '', q: '' });
   const [reportData, setReportData] = useState(null);
   const [reportLoading, setReportLoading] = useState(false);
   const [exportingReport, setExportingReport] = useState(false);
@@ -139,7 +139,6 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
   const activeMenu = MENU.find((item) => item.id === activePage) || MENU[0];
   const stats = overview?.stats || {};
   const roleCounts = overview?.role_counts || {};
-  const reportStats = reportData?.stats || stats;
   const roleData = useMemo(() => ROLE_KEYS.map((key) => ({ key, ...ROLE_INFO[key], count: roleCounts[key] || 0 })), [roleCounts]);
   const proposalStatusData = useMemo(() => Object.entries(overview?.proposal_statuses || {}).map(([status, count]) => ({
     status,
@@ -226,11 +225,13 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
     if (activePage !== 'reports') return undefined;
     let cancelled = false;
     setReportLoading(true);
-    getAdminReport(reportFilters)
-      .then((result) => { if (!cancelled) { setReportData(result); setError(''); } })
-      .catch((requestError) => { if (!cancelled) setError(requestError.message || 'دریافت آمار فیلترشده ناموفق بود.'); })
-      .finally(() => { if (!cancelled) setReportLoading(false); });
-    return () => { cancelled = true; };
+    const timer = window.setTimeout(() => {
+      getAdminReport(reportFilters)
+        .then((result) => { if (!cancelled) { setReportData(result); setError(''); } })
+        .catch((requestError) => { if (!cancelled) setError(requestError.message || 'دریافت آمار فیلترشده ناموفق بود.'); })
+        .finally(() => { if (!cancelled) setReportLoading(false); });
+    }, reportFilters.q ? 220 : 0);
+    return () => { cancelled = true; window.clearTimeout(timer); };
   }, [activePage, reportFilters]);
 
   const changePage = (page) => { setActivePage(page); setMobileNav(false); setError(''); };
@@ -561,7 +562,7 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
-      anchor.download = 'student-project-proposals.csv';
+      anchor.download = 'student-project-reports.csv';
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
@@ -574,17 +575,95 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
     }
   };
 
-  const renderReports = () => (
-    <>
-      <section className="admin-panel admin-report-filters"><div className="admin-report-filter-heading"><div><strong>گزارش پروپوزال‌ها</strong><small>فیلتر داده‌های واقعی و دریافت CSV سازگار با Excel</small></div><button className="admin-primary-button" type="button" disabled={exportingReport} onClick={handleExportReport}><Download size={16} />{exportingReport ? 'در حال آماده‌سازی…' : 'دریافت CSV'}</button></div><div className="admin-report-filter-controls"><label>وضعیت<select value={reportFilters.status} onChange={(event) => setReportFilters({ ...reportFilters, status: event.target.value })}><option value="">همه وضعیت‌ها</option>{Object.entries(STATUS_INFO).map(([key, value]) => <option key={key} value={key}>{value.label}</option>)}</select></label><label>گروه آموزشی<select value={reportFilters.group_id} onChange={(event) => setReportFilters({ ...reportFilters, group_id: event.target.value })}><option value="">همه گروه‌ها</option>{groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}</select></label><label>از تاریخ<input type="date" value={reportFilters.from} onChange={(event) => setReportFilters({ ...reportFilters, from: event.target.value })} /></label><label>تا تاریخ<input type="date" value={reportFilters.to} onChange={(event) => setReportFilters({ ...reportFilters, to: event.target.value })} /></label></div></section>
-      <div className="admin-report-summary-grid">{reportLoading && !reportData ? <SkeletonCards count={4} /> : renderStatCards(reportStats)}</div>
-      <div className="admin-overview-grid">
-        <section className="admin-panel admin-trend-panel"><PanelTitle icon={BarChart3} title="آمار هفت روز اخیر" caption="ثبت‌نام‌ها و پروپوزال‌ها؛ داده‌های پروپوزال مطابق فیلترها" /><ActivityChart data={reportData?.trend || overview?.trend || []} /></section>
-        <section className="admin-panel admin-status-panel"><PanelTitle icon={BookOpenCheck} title="توزیع وضعیت پروپوزال‌ها" caption="بر اساس فیلترهای انتخاب‌شده" /><StatusDonut data={reportStatusData} total={reportStats.proposals || 0} /></section>
-      </div>
-      <section className="admin-panel admin-report-roles"><PanelTitle icon={Shield} title="ترکیب نقش‌های کاربران" caption="کاربران چندنقشی در شمارش هر نقش لحاظ شده‌اند" /><div className="admin-role-count-list">{roleData.map(({ key, label, icon: Icon, count, tone }) => <div key={key} className={`admin-role-count-row ${tone}`}><span><Icon size={18} />{label}</span><strong>{faNumber(count)}</strong></div>)}</div></section>
-    </>
-  );
+  const renderReports = () => {
+    const groupsReport = reportData?.group_breakdown || [];
+    const reviewerReport = reportData?.reviewer_performance || [];
+    const liaisonReport = reportData?.liaison_performance || [];
+    const reportUsers = reportData?.report_users || [];
+    const maxGroupProposals = Math.max(1, ...groupsReport.map((group) => Number(group.proposals || 0)));
+    const setReportFilter = (key, value) => setReportFilters((current) => ({ ...current, [key]: value }));
+    const reportStats = reportData?.stats || {};
+
+    return (
+      <>
+        <section className="admin-panel admin-report-filters">
+          <div className="admin-report-filter-heading">
+            <div><strong>گزارش‌ها و آمار سامانه</strong><small>داده‌های زندهٔ پروپوزال‌ها، سوابق بررسی و پیگیری‌های اداری</small></div>
+            <button className="admin-primary-button" type="button" disabled={exportingReport} onClick={handleExportReport}><Download size={16} />{exportingReport ? 'در حال آماده‌سازی…' : 'دریافت خروجی کامل CSV'}</button>
+          </div>
+          <div className="admin-report-filter-controls">
+            <label className="admin-report-search">جست‌وجو<input type="search" value={reportFilters.q} onChange={(event) => setReportFilter('q', event.target.value)} placeholder="عنوان، کد رهگیری یا نام کاربر" /></label>
+            <label>وضعیت پروپوزال<select value={reportFilters.status} onChange={(event) => setReportFilter('status', event.target.value)}><option value="">همه وضعیت‌ها</option>{Object.entries(STATUS_INFO).map(([key, value]) => <option key={key} value={key}>{value.label}</option>)}</select></label>
+            <label>گروه آموزشی<select value={reportFilters.group_id} onChange={(event) => setReportFilter('group_id', event.target.value)}><option value="">همه گروه‌ها</option>{groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}</select></label>
+            <label>کاربر / مسئول<select value={reportFilters.user_id} onChange={(event) => setReportFilter('user_id', event.target.value)}><option value="">همه کاربران</option>{reportUsers.map((account) => <option key={account.id} value={account.id}>{account.name} — {account.roles.map((role) => ROLE_INFO[role]?.label || role).join('، ')}{!account.is_active ? ' (غیرفعال)' : ''}</option>)}</select></label>
+            <label>از تاریخ<input type="date" value={reportFilters.from} onChange={(event) => setReportFilter('from', event.target.value)} /></label>
+            <label>تا تاریخ<input type="date" value={reportFilters.to} onChange={(event) => setReportFilter('to', event.target.value)} /></label>
+          </div>
+          {reportLoading && reportData && <p className="admin-report-loading" role="status">در حال به‌روزرسانی گزارش‌های فیلترشده…</p>}
+        </section>
+
+        {reportLoading && !reportData ? <SkeletonCards count={4} /> : (
+          <div className="admin-report-summary-grid">
+            <StatCard label="پروپوزال‌های منطبق" value={reportStats.proposals} icon={FileText} tone="violet" note={`${faNumber(reportStats.approved_proposals)} تأیید نهایی`} />
+            <StatCard label="اقدامات بررسی ثبت‌شده" value={reportStats.review_actions} icon={ShieldCheck} tone="blue" note={`${faNumber(reportStats.revision_requests)} درخواست اصلاح`} />
+            <StatCard label="پیگیری‌های ارتباط با صنعت" value={reportStats.liaison_follow_ups} icon={Activity} tone="mint" note={`${faNumber(reportStats.liaison_actions)} کل اقدامات اداری`} />
+            <StatCard label="گروه‌های دارای پرونده" value={reportStats.groups} icon={Building2} tone="gold" note={`${faNumber(reportStats.pending_proposals)} پروپوزال در گردش`} />
+          </div>
+        )}
+
+        <div className="admin-overview-grid admin-report-visual-grid">
+          <section className="admin-panel admin-trend-panel">
+            <PanelTitle icon={BarChart3} title="روند زمانی ثبت و اقدام" caption={reportData?.trend_granularity === 'month' ? 'تجمیع ماهانه بر اساس تاریخ واقعی رویداد' : 'روند روزانهٔ ۳۰ روز اخیر یا بازهٔ انتخاب‌شده'} />
+            <ReportTrendChart data={reportData?.trend || []} granularity={reportData?.trend_granularity || 'day'} />
+          </section>
+          <section className="admin-panel admin-status-panel">
+            <PanelTitle icon={BookOpenCheck} title="توزیع وضعیت پروپوزال‌ها" caption="همهٔ وضعیت‌های گردش‌کار بر اساس دادهٔ پایگاه داده" />
+            <StatusDonut data={reportStatusData} total={reportStats.proposals || 0} />
+          </section>
+        </div>
+
+        <section className="admin-panel admin-report-groups">
+          <PanelTitle icon={Building2} title="گزارش بر اساس گروه آموزشی" caption="تعداد پرونده، وضعیت و اقدامات ثبت‌شده در هر گروه" />
+          {groupsReport.length ? <div className="admin-report-table-wrap"><table className="admin-report-table">
+            <thead><tr><th>گروه آموزشی</th><th>پروپوزال‌ها</th><th>وضعیت</th><th>اقدامات بررسی</th><th>پیگیری‌های اداری</th></tr></thead>
+            <tbody>{groupsReport.map((group) => <tr key={group.group_id ?? 'no-group'}>
+              <td>{group.group_name}</td>
+              <td><strong>{faNumber(group.proposals)}</strong><div className="admin-report-group-meter"><i style={{ '--admin-report-share': `${Math.max(4, group.proposals / maxGroupProposals * 100)}%` }} /></div></td>
+              <td><span className="admin-report-state-count is-approved">تأیید {faNumber(group.approved)}</span><span className="admin-report-state-count is-rejected">رد {faNumber(group.rejected)}</span><span className="admin-report-state-count is-pending">در گردش {faNumber(group.pending)}</span></td>
+              <td>{faNumber(group.review_actions)}</td><td>{faNumber(group.liaison_follow_ups)}</td>
+            </tr>)}</tbody>
+          </table></div> : <EmptyState icon={Building2} text="برای فیلترهای انتخاب‌شده، پرونده‌ای در گروه‌های آموزشی ثبت نشده است." />}
+        </section>
+
+        <div className="admin-report-performance-grid">
+          <section className="admin-panel admin-report-performance">
+            <PanelTitle icon={UserRound} title="عملکرد استادان و مدیران گروه" caption="محاسبه‌شده از تصمیم‌های واقعی و تاریخچهٔ بررسی پروپوزال‌ها" />
+            {reviewerReport.length ? <div className="admin-report-table-wrap"><table className="admin-report-table">
+              <thead><tr><th>بررسی‌کننده</th><th>مرحله</th><th>تعداد اقدامات</th><th>تأیید</th><th>اصلاح</th><th>رد</th><th>آخرین اقدام</th></tr></thead>
+              <tbody>{reviewerReport.map((item) => <tr key={`${item.user_id}-${item.stage}`}>
+                <td><strong>{item.user_name}</strong><small className="admin-report-subvalue">{faNumber(item.proposals_reviewed)} پروپوزال متمایز</small></td>
+                <td>{item.stage === 'supervisor' ? 'استاد راهنما' : 'مدیر گروه'}</td>
+                <td>{faNumber(item.actions)}</td><td>{faNumber(item.approved)}</td><td>{faNumber(item.revision_requested)}</td><td>{faNumber(item.rejected)}</td><td>{formatDate(item.last_action_at)}</td>
+              </tr>)}</tbody>
+            </table></div> : <EmptyState icon={UserRound} text="در این بازه و با این فیلترها اقدام بررسی ثبت نشده است." />}
+          </section>
+
+          <section className="admin-panel admin-report-performance">
+            <PanelTitle icon={Building2} title="فعالیت مسئولان ارتباط با صنعت" caption="بر اساس پیگیری، تغییر وضعیت و نتیجه‌های اداری ثبت‌شده" />
+            {liaisonReport.length ? <div className="admin-report-table-wrap"><table className="admin-report-table">
+              <thead><tr><th>مسئول</th><th>پرونده‌ها</th><th>پیگیری</th><th>تغییر وضعیت</th><th>نتیجه</th><th>مجموع</th></tr></thead>
+              <tbody>{liaisonReport.map((item) => <tr key={item.user_id ?? item.user_name}>
+                <td><strong>{item.user_name}</strong><small className="admin-report-subvalue">آخرین اقدام: {formatDate(item.last_action_at)}</small></td>
+                <td>{faNumber(item.proposals)}</td><td>{faNumber(item.follow_ups)}</td><td>{faNumber(item.status_changes)}</td><td>{faNumber(item.final_results)}</td><td><strong>{faNumber(item.actions)}</strong></td>
+              </tr>)}</tbody>
+            </table></div> : <EmptyState icon={Building2} text="برای این فیلترها سابقهٔ پیگیری اداری ثبت نشده است." />}
+          </section>
+        </div>
+
+        <section className="admin-panel admin-report-roles"><PanelTitle icon={Shield} title="ترکیب نقش‌های کاربران" caption="نمای کلی کاربران سامانه؛ حساب‌های چندنقشی در هر نقش محاسبه شده‌اند" /><div className="admin-role-count-list">{roleData.map(({ key, label, icon: Icon, count, tone }) => <div key={key} className={`admin-role-count-row ${tone}`}><span><Icon size={18} />{label}</span><strong>{faNumber(count)}</strong></div>)}</div></section>
+      </>
+    );
+  };
 
   const renderActivity = () => (
     <section className="admin-panel admin-activity-panel">
@@ -665,6 +744,29 @@ function ActivityChart({ data }) {
   const usersPath = pathFor(users);
   const proposalArea = data.length ? `${proposalPath} L${xFor(data.length - 1)},${height - padding.bottom} L${xFor(0)},${height - padding.bottom} Z` : '';
   return <div className="admin-chart-wrap"><svg className="admin-activity-chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="نمودار ثبت‌نام کاربران و پروپوزال‌های هفت روز اخیر"><defs><linearGradient id="admin-chart-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#27d89c" stopOpacity=".32" /><stop offset="1" stopColor="#27d89c" stopOpacity=".015" /></linearGradient></defs>{[0, .33, .66, 1].map((ratio) => { const y = padding.top + ratio * (height - padding.top - padding.bottom); return <g key={ratio}><line x1={padding.left} x2={width - padding.right} y1={y} y2={y} /><text x={padding.left - 9} y={y + 4} textAnchor="end">{faNumber(Math.round(max * (1 - ratio)))}</text></g>; })}{proposalArea && <path className="admin-chart-area" d={proposalArea} />}<path className="admin-chart-line" d={proposalPath} /><path className="admin-chart-line admin-chart-users-line" d={usersPath} />{data.map((item, index) => <g key={item.date}><circle className="admin-chart-point-halo" cx={xFor(index)} cy={yFor(proposals[index])} r="8" /><circle className="admin-chart-point" cx={xFor(index)} cy={yFor(proposals[index])} r="3.7" /><circle className="admin-chart-users-point" cx={xFor(index)} cy={yFor(users[index])} r="3.3" /><text className="admin-chart-date" x={xFor(index)} y={height - 10} textAnchor="middle">{formatDate(item.date, { weekday: 'short' })}</text></g>)}</svg><div className="admin-chart-legend"><span><i /> پروپوزال جدید</span><span><i /> ثبت‌نام کاربران</span></div></div>;
+}
+
+function ReportTrendChart({ data, granularity }) {
+  const width = 720;
+  const height = 210;
+  const padding = { top: 20, right: 20, bottom: 38, left: 36 };
+  const series = [
+    { key: 'proposals', label: 'پروپوزال‌های ثبت‌شده', className: 'proposals' },
+    { key: 'reviews', label: 'اقدامات بررسی', className: 'reviews' },
+    { key: 'liaison_actions', label: 'اقدامات ارتباط با صنعت', className: 'liaison' },
+  ];
+  const values = Object.fromEntries(series.map(({ key }) => [key, data.map((item) => Number(item[key] || 0))]));
+  const max = Math.max(1, ...Object.values(values).flat());
+  const xFor = (index) => padding.left + (data.length < 2 ? 0 : index * (width - padding.left - padding.right) / (data.length - 1));
+  const yFor = (value) => padding.top + (1 - value / max) * (height - padding.top - padding.bottom);
+  const pathFor = (points) => points.map((value, index) => `${index ? 'L' : 'M'}${xFor(index)},${yFor(value)}`).join(' ');
+  const showDate = (index) => data.length <= 8 || index === 0 || index === data.length - 1 || index % Math.ceil(data.length / 6) === 0;
+
+  return <div className="admin-chart-wrap"><svg className="admin-activity-chart admin-report-trend-chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="روند پروپوزال‌ها، بررسی‌ها و اقدامات ارتباط با صنعت">
+    {[0, .33, .66, 1].map((ratio) => { const y = padding.top + ratio * (height - padding.top - padding.bottom); return <g key={ratio}><line x1={padding.left} x2={width - padding.right} y1={y} y2={y} /><text x={padding.left - 9} y={y + 4} textAnchor="end">{faNumber(Math.round(max * (1 - ratio)))}</text></g>; })}
+    {series.map(({ key, className }) => <g key={key}><path className={`admin-report-trend-line ${className}`} d={pathFor(values[key])} />{data.map((item, index) => <circle key={`${key}-${item.date}`} className={`admin-report-trend-point ${className}`} cx={xFor(index)} cy={yFor(values[key][index])} r="3" />)}</g>)}
+    {data.map((item, index) => <text key={item.date} className="admin-chart-date" x={xFor(index)} y={height - 10} textAnchor="middle" opacity={showDate(index) ? 1 : 0}>{formatDate(granularity === 'month' ? `${item.date}-01` : item.date, granularity === 'month' ? { year: '2-digit', month: 'short' } : { month: 'short', day: 'numeric' })}</text>)}
+  </svg><div className="admin-chart-legend admin-report-trend-legend">{series.map(({ key, label, className }) => <span key={key}><i className={className} />{label}</span>)}</div></div>;
 }
 
 function StatusDonut({ data, total }) {

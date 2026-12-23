@@ -9,6 +9,7 @@ use App\Models\Proposal;
 use App\Models\User;
 use App\Support\ActivityLogger;
 use App\Support\InternalNotificationWriter;
+use App\Services\AdminReportService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -374,97 +375,37 @@ class AdminDashboardController extends Controller
         ]);
     }
 
-    public function reportOverview(Request $request)
+    private function validatedReportFilters(Request $request): array
     {
-        $statuses = ['draft', 'submitted', 'supervisor_review', 'revision_requested', 'supervisor_approved', 'department_review', 'approved', 'rejected'];
-        $filters = $request->validate([
-            'status' => ['nullable', Rule::in($statuses)],
+        return $request->validate([
+            'status' => ['nullable', Rule::in(AdminReportService::STATUSES)],
             'group_id' => ['nullable', 'integer', 'exists:academic_groups,id'],
             'from' => ['nullable', 'date'],
             'to' => ['nullable', 'date', 'after_or_equal:from'],
+            'user_id' => ['nullable', 'integer', 'exists:users,id'],
+            'q' => ['nullable', 'string', 'max:150'],
         ]);
-        $query = Proposal::query();
-        if (!empty($filters['status'])) $query->where('status', $filters['status']);
-        if (!empty($filters['group_id'])) $query->where('academic_group_id', $filters['group_id']);
-        if (!empty($filters['from'])) $query->whereDate('created_at', '>=', $filters['from']);
-        if (!empty($filters['to'])) $query->whereDate('created_at', '<=', $filters['to']);
+    }
 
-        $statusCounts = (clone $query)->select('status', DB::raw('COUNT(*) as total'))
-            ->groupBy('status')->pluck('total', 'status')->map(fn ($total) => (int) $total);
-        $trendStart = now()->subDays(6)->startOfDay();
-        $proposalTrend = (clone $query)->where('created_at', '>=', $trendStart)
-            ->selectRaw('DATE(created_at) as activity_date, COUNT(*) as total')
-            ->groupBy('activity_date')->pluck('total', 'activity_date');
-        $userTrend = User::query()->where('created_at', '>=', $trendStart)
-            ->selectRaw('DATE(created_at) as activity_date, COUNT(*) as total')
-            ->groupBy('activity_date')->pluck('total', 'activity_date');
-        $trend = collect(range(6, 0))->map(function (int $daysAgo) use ($proposalTrend, $userTrend) {
-            $date = now()->subDays($daysAgo)->toDateString();
-            return ['date' => $date, 'proposals' => (int) ($proposalTrend[$date] ?? 0), 'users' => (int) ($userTrend[$date] ?? 0)];
-        })->values();
-        $roleCounts = array_fill_keys(self::ROLES, 0);
-        foreach (User::query()->select(['role', 'roles'])->cursor() as $user) {
-            foreach (self::ROLES as $role) if ($user->hasRole($role)) $roleCounts[$role]++;
-        }
-        return response()->json([
-            'success' => true,
-            'stats' => [
-                'users' => User::count(),
-                'active_users' => User::where('is_active', true)->count(),
-                'inactive_users' => User::where('is_active', false)->count(),
-                'proposals' => (clone $query)->count(),
-                'pending_proposals' => (clone $query)->whereIn('status', ['submitted', 'supervisor_review', 'supervisor_approved', 'department_review', 'revision_requested'])->count(),
-                'approved_proposals' => (clone $query)->where('status', 'approved')->count(),
-                'rejected_proposals' => (clone $query)->where('status', 'rejected')->count(),
-                'groups' => AcademicGroup::count(),
-                'active_groups' => AcademicGroup::where('is_active', true)->count(),
-            ],
-            'role_counts' => $roleCounts,
-            'proposal_statuses' => $statusCounts,
-            'trend' => $trend,
-        ]);
+    public function reportOverview(Request $request)
+    {
+        $filters = $this->validatedReportFilters($request);
+
+        return response()->json(app(AdminReportService::class)->overview($filters));
     }
 
     public function exportReport(Request $request)
     {
-        $statuses = ['draft', 'submitted', 'supervisor_review', 'revision_requested', 'supervisor_approved', 'department_review', 'approved', 'rejected'];
-        $filters = $request->validate([
-            'status' => ['nullable', Rule::in($statuses)],
-            'group_id' => ['nullable', 'integer', 'exists:academic_groups,id'],
-            'from' => ['nullable', 'date'],
-            'to' => ['nullable', 'date', 'after_or_equal:from'],
-        ]);
-        $query = Proposal::query()->with(['student:id,name,email', 'supervisor:id,name,email', 'academicGroup:id,name']);
-        if (!empty($filters['status'])) $query->where('status', $filters['status']);
-        if (!empty($filters['group_id'])) $query->where('academic_group_id', $filters['group_id']);
-        if (!empty($filters['from'])) $query->whereDate('created_at', '>=', $filters['from']);
-        if (!empty($filters['to'])) $query->whereDate('created_at', '<=', $filters['to']);
+        $filters = $this->validatedReportFilters($request);
 
-        return response()->streamDownload(function () use ($query): void {
+        return response()->streamDownload(function () use ($filters): void {
             $output = fopen('php://output', 'w');
-            fwrite($output, "\xEF\xBB\xBF");
-            fputcsv($output, ['کد رهگیری', 'عنوان', 'وضعیت', 'دانشجو', 'ایمیل دانشجو', 'استاد راهنما', 'گروه آموزشی', 'تاریخ ثبت']);
-            $query->orderBy('id')->chunk(500, function ($proposals) use ($output): void {
-                foreach ($proposals as $proposal) {
-                    $cells = [
-                        $proposal->tracking_code,
-                        $proposal->title,
-                        $proposal->status,
-                        $proposal->student?->name,
-                        $proposal->student?->email,
-                        $proposal->supervisor?->name,
-                        $proposal->academicGroup?->name,
-                        $proposal->created_at?->toISOString(),
-                    ];
-                    $cells = array_map(function ($value) {
-                        $value = (string) ($value ?? '');
-                        return preg_match('/^[\s]*[=+@\-]/u', $value) ? "'".$value : $value;
-                    }, $cells);
-                    fputcsv($output, $cells);
-                }
-            });
-            fclose($output);
-        }, 'student-project-proposals.csv', [
+            try {
+                app(AdminReportService::class)->writeCsv($filters, $output);
+            } finally {
+                if (is_resource($output)) fclose($output);
+            }
+        }, 'student-project-reports.csv', [
             'Content-Type' => 'text/csv; charset=UTF-8',
             'X-Content-Type-Options' => 'nosniff',
         ]);

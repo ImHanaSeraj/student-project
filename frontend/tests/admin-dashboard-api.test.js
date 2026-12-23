@@ -54,16 +54,25 @@ test('admin proposal details and secure file download use proposal-scoped routes
   assert.equal(opened, true);
 });
 
-test('admin report overview applies filters and returns live stats with no-cache semantics', async () => {
+test('admin report overview applies combined search, user, status, group and date filters', async () => {
   localStorage.setItem('student_project_token', 'admin-token');
+  let call = 0;
   globalThis.fetch = async (url, options) => {
-    assert.equal(url, '/api/admin/reports?status=approved&group_id=2');
+    call += 1;
     assert.equal(options.method, 'GET');
     assert.equal(options.cache, 'no-store');
     assert.equal(options.headers.Authorization, 'Bearer admin-token');
-    return Response.json({ success: true, stats: { proposals: 1 }, proposal_statuses: { approved: 1 } });
+    if (call === 1) assert.equal(url, '/api/admin/reports?status=approved&group_id=2');
+    else assert.equal(url, '/api/admin/reports?status=approved&group_id=2&from=2026-12-01&to=2026-12-31&user_id=17&q=reviewer');
+    return Response.json({
+      success: true,
+      stats: { proposals: 1, review_actions: 1 },
+      proposal_statuses: { approved: 1 },
+      reviewer_performance: [{ user_id: 17, actions: 1 }],
+    });
   };
   assert.equal((await api.getAdminReport({ status: 'approved', group_id: 2 })).stats.proposals, 1);
+  assert.equal((await api.getAdminReport({ status: 'approved', group_id: 2, from: '2026-12-01', to: '2026-12-31', user_id: 17, q: 'reviewer' })).reviewer_performance[0].user_id, 17);
 });
 
 test('admin report export serializes filters and returns CSV as a blob', async () => {
