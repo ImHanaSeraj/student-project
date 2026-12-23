@@ -279,10 +279,13 @@ class StudentPortalDataTest extends TestCase
         $proposal = $this->proposal($student, 'draft');
         Sanctum::actingAs($student);
 
+        $validUploadResponses = [];
         foreach (['doc', 'docx', 'odt', 'rtf', 'jpg', 'png'] as $extension) {
             $upload = $this->fixtureUpload($extension);
-            $this->postJson('/api/proposals/'.$proposal->id.'/files', ['file' => $upload])
-                ->assertCreated('Valid '.$extension.' attachment should be accepted.');
+            $validUploadResponses[$extension] = $this->postJson(
+                '/api/proposals/'.$proposal->id.'/files',
+                ['file' => $upload],
+            );
 
             $spoofed = UploadedFile::fake()->createWithContent(
                 'spoofed.'.$extension,
@@ -303,6 +306,17 @@ class StudentPortalDataTest extends TestCase
             }
         }
 
+        $statusByFormat = [];
+        $responseDetailsByFormat = [];
+        foreach ($validUploadResponses as $extension => $response) {
+            $statusByFormat[$extension] = $response->getStatusCode();
+            $responseDetailsByFormat[$extension] = $response->getContent();
+        }
+        $this->assertSame(
+            array_fill_keys(['doc', 'docx', 'odt', 'rtf', 'jpg', 'png'], 201),
+            $statusByFormat,
+            'Each valid upload must return 201. Per-format response bodies: '.json_encode($responseDetailsByFormat, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        );
         $this->assertDatabaseCount('proposal_files', 6);
     }
 

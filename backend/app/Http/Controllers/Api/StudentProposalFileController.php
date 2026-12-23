@@ -401,7 +401,16 @@ class StudentProposalFileController extends Controller
     private function hasValidRtfContent(string $path): bool
     {
         $content = file_get_contents($path);
-        if (! is_string($content) || ! preg_match('/^(?:\xEF\xBB\xBF)?\s*\{\\rtf[0-9]+(?=\\)/', $content)) {
+        if (! is_string($content)) {
+            return false;
+        }
+
+        $content = ltrim($content, "\xEF\xBB\xBF\t\n\r\0\x0B ");
+        if (! preg_match('/^\{\\\\rtf[0-9]+/', $content, $headerMatch)) {
+            return false;
+        }
+        $headerLength = strlen($headerMatch[0]);
+        if (($content[$headerLength] ?? '') !== "\\") {
             return false;
         }
 
