@@ -1,0 +1,294 @@
+diff --git a/backend/app/Http/Controllers/Api/AdminDashboardController.php b/backend/app/Http/Controllers/Api/AdminDashboardController.php
+index 21cf51d..c53064f 100644
+--- a/backend/app/Http/Controllers/Api/AdminDashboardController.php
++++ b/backend/app/Http/Controllers/Api/AdminDashboardController.php
+@@ -8,6 +8,7 @@
+ use App\Models\Proposal;
+ use App\Models\User;
+ use App\Support\ActivityLogger;
++use App\Support\InternalNotificationWriter;
+ use Illuminate\Http\Request;
+ use Illuminate\Support\Facades\DB;
+ use Illuminate\Support\Facades\Log;
+@@ -30,6 +31,20 @@ private function assertSystemAdmin(Request $request): void
+         }
+     }
+ 
++    private function notifyOtherAdmins(User $actor, string $title, string $message, int $activityId): void
++    {
++        foreach (InternalNotificationWriter::activeAdminsExcept((int) $actor->id) as $recipient) {
++            InternalNotificationWriter::send(
++                $recipient,
++                'admin_activity',
++                $title,
++                $message,
++                null,
++                'admin-activity-'.$activityId,
++            );
++        }
++    }
++
+     private function isProtectedAdmin(User $user): bool
+     {
+         $protectedEmail = strtolower(trim((string) config('admin.email')));
+@@ -227,7 +242,7 @@ public function resetProposals(Request $request)
+                 ->delete();
+             Proposal::query()->whereIn('id', $proposalIds)->delete();
+ 
+-            ActivityLogger::record(
++            $activity = ActivityLogger::record(
+                 $request->user(),
+                 'admin.proposals.reset',
+                 'مدیر سامانه پروپوزال‌های غیرردنهاییِ فاقد تاریخچه اداری را بازنشانی کرد؛ ردهای نهایی و پرونده‌های دارای سابقه دائمی ارتباط با صنعت حفظ شدند.',
+@@ -236,6 +251,9 @@ public function resetProposals(Request $request)
+                 null,
+                 $counts,
+             );
++            if ($counts['proposals'] > 0) {
++                $this->notifyOtherAdmins($request->user(), 'بازنشانی پروپوزال‌ها', 'مدیر سامانه پروپوزال‌های واجد شرایط را بازنشانی کرد.', (int) $activity->id);
++            }
+ 
+             return $counts + ['file_paths' => $filePaths];
+         });
+@@ -489,7 +507,7 @@ public function updateSettings(Request $request)
+                 }
+             }
+             if ($before !== $after) {
+-                ActivityLogger::record(
++                $activity = ActivityLogger::record(
+                     $request->user(),
+                     'settings.updated',
+                     'تنظیمات عمومی سامانه به‌روزرسانی شد.',
+@@ -498,6 +516,7 @@ public function updateSettings(Request $request)
+                     'تنظیمات عمومی',
+                     ['before' => $before, 'after' => $after],
+                 );
++                $this->notifyOtherAdmins($request->user(), 'تنظیمات سامانه تغییر کرد', 'تنظیمات عمومی سامانه توسط مدیر دیگری به‌روزرسانی شد.', (int) $activity->id);
+             }
+         });
+         return response()->json(['success' => true, 'settings' => $after]);
+@@ -715,7 +734,7 @@ public function createUser(Request $request)
+                 ]);
+             }
+ 
+-            ActivityLogger::record(
++            $activity = ActivityLogger::record(
+                 $actor,
+                 'user.created',
+                 "حساب کاربری {$user->name} ایجاد شد.",
+@@ -728,6 +747,7 @@ public function createUser(Request $request)
+                     'managed_group_ids' => $managedGroupIds,
+                 ],
+             );
++            $this->notifyOtherAdmins($actor, 'حساب کاربری جدید ایجاد شد', "حساب کاربری {$user->name} ایجاد شد.", (int) $activity->id);
+ 
+             return $user;
+         });
+@@ -859,7 +879,7 @@ public function updateUser(Request $request, User $user)
+                 'is_active' => $user->is_active,
+             ];
+             if ($oldState !== $newState) {
+-                ActivityLogger::record(
++                $activity = ActivityLogger::record(
+                     $actor,
+                     'user.updated',
+                     "اطلاعات حساب {$user->name} به‌روزرسانی شد.",
+@@ -868,6 +888,7 @@ public function updateUser(Request $request, User $user)
+                     $user->name,
+                     ['before' => $oldState, 'after' => $newState],
+                 );
++                $this->notifyOtherAdmins($actor, 'حساب کاربری ویرایش شد', "اطلاعات حساب {$user->name} به‌روزرسانی شد.", (int) $activity->id);
+             }
+         });
+ 
+@@ -931,7 +952,7 @@ public function deleteUser(Request $request, User $user)
+                 $target->is_active = false;
+                 $target->save();
+                 $target->tokens()->delete();
+-                ActivityLogger::record(
++                $activity = ActivityLogger::record(
+                     $request->user(),
+                     'user.deactivated',
+                     "حساب {$target->name} به‌جای حذف فیزیکی غیرفعال شد تا سوابق وابسته حفظ شوند.",
+@@ -940,6 +961,7 @@ public function deleteUser(Request $request, User $user)
+                     $target->name,
+                     ['mode' => $mode, 'dependencies' => $dependencies],
+                 );
++                $this->notifyOtherAdmins($request->user(), 'حساب کاربری غیرفعال شد', "حساب {$target->name} غیرفعال شد.", (int) $activity->id);
+             } else {
+                 // Sessions and reset tokens are transient credentials, not audit history.
+                 if (\Illuminate\Support\Facades\Schema::hasTable('sessions')) {
+@@ -949,7 +971,7 @@ public function deleteUser(Request $request, User $user)
+                     DB::table('password_reset_tokens')->where('email', $target->email)->delete();
+                 }
+                 $target->tokens()->delete();
+-                ActivityLogger::record(
++                $activity = ActivityLogger::record(
+                     $request->user(),
+                     'user.deleted',
+                     "حساب بدون وابستگی «{$target->name}» حذف فیزیکی شد.",
+@@ -958,6 +980,7 @@ public function deleteUser(Request $request, User $user)
+                     $target->name,
+                     ['mode' => $mode, 'dependencies' => $dependencies],
+                 );
++                $this->notifyOtherAdmins($request->user(), 'حساب کاربری حذف شد', "حساب {$target->name} حذف شد.", (int) $activity->id);
+                 $target->delete();
+             }
+ 
+@@ -1021,7 +1044,7 @@ public function createGroup(Request $request)
+                 'name' => trim($validated['name']),
+                 'is_active' => true,
+             ]);
+-            ActivityLogger::record(
++            $activity = ActivityLogger::record(
+                 $request->user(),
+                 'group.created',
+                 "گروه آموزشی «{$group->name}» ایجاد شد.",
+@@ -1029,6 +1052,7 @@ public function createGroup(Request $request)
+                 $group->id,
+                 $group->name,
+             );
++            $this->notifyOtherAdmins($request->user(), 'گروه آموزشی ایجاد شد', "گروه آموزشی «{$group->name}» ایجاد شد.", (int) $activity->id);
+             return $group;
+         });
+ 
+@@ -1076,15 +1100,19 @@ public function updateGroup(Request $request, AcademicGroup $group)
+             $group->name = $newName;
+             $group->is_active = $validated['is_active'];
+             $group->save();
+-            ActivityLogger::record(
+-                $request->user(),
+-                'group.updated',
+-                "گروه آموزشی «{$group->name}» ویرایش شد.",
+-                'academic_group',
+-                $group->id,
+-                $group->name,
+-                ['before' => $before, 'after' => ['name' => $group->name, 'is_active' => $group->is_active]],
+-            );
++            $after = ['name' => $group->name, 'is_active' => $group->is_active];
++            if ($before !== $after) {
++                $activity = ActivityLogger::record(
++                    $request->user(),
++                    'group.updated',
++                    "گروه آموزشی «{$group->name}» ویرایش شد.",
++                    'academic_group',
++                    $group->id,
++                    $group->name,
++                    ['before' => $before, 'after' => $after],
++                );
++                $this->notifyOtherAdmins($request->user(), 'گروه آموزشی ویرایش شد', "گروه آموزشی «{$group->name}» ویرایش شد.", (int) $activity->id);
++            }
+         });
+ 
+         return response()->json([
+@@ -1123,7 +1151,7 @@ public function deleteGroup(Request $request, AcademicGroup $group)
+                 return ['blocked' => true, 'references' => $references, 'name' => $target->name];
+             }
+ 
+-            ActivityLogger::record(
++            $activity = ActivityLogger::record(
+                 $request->user(),
+                 'group.deleted',
+                 "گروه آموزشی بدون وابستگی فعال «{$target->name}» حذف شد.",
+@@ -1132,6 +1160,7 @@ public function deleteGroup(Request $request, AcademicGroup $group)
+                 $target->name,
+                 ['references' => $references],
+             );
++            $this->notifyOtherAdmins($request->user(), 'گروه آموزشی حذف شد', "گروه آموزشی «{$target->name}» حذف شد.", (int) $activity->id);
+             $target->delete();
+ 
+             return ['blocked' => false, 'references' => $references, 'name' => $target->name];
+diff --git a/backend/app/Support/InternalNotificationWriter.php b/backend/app/Support/InternalNotificationWriter.php
+index e33f86e..5bf885a 100644
+--- a/backend/app/Support/InternalNotificationWriter.php
++++ b/backend/app/Support/InternalNotificationWriter.php
+@@ -17,6 +17,12 @@ public static function send(User $recipient, string $type, string $title, string
+         );
+     }
+ 
++    public static function activeAdminsExcept(int $excludedUserId): iterable
++    {
++        return User::query()->where('is_active', true)->get(['id', 'role', 'roles'])
++            ->filter(fn (User $user) => (int) $user->id !== $excludedUserId && $user->hasRole('admin'));
++    }
++
+     public static function departmentHeads(Proposal $proposal): iterable
+     {
+         $groupId = $proposal->academic_group_id
+diff --git a/backend/tests/Feature/InternalNotificationsTest.php b/backend/tests/Feature/InternalNotificationsTest.php
+index 47f7389..88288c2 100644
+--- a/backend/tests/Feature/InternalNotificationsTest.php
++++ b/backend/tests/Feature/InternalNotificationsTest.php
+@@ -60,6 +60,45 @@ public function test_successful_proposal_submission_confirms_for_student_and_ref
+         ]);
+     }
+ 
++    public function test_admin_activity_notifies_only_other_active_admins_and_read_state_is_persistent(): void
++    {
++        $group = $this->group('گروه اعلان مدیر');
++        $actor = $this->user('notification.admin.actor@example.test', ['admin'], $group);
++        $multiRoleAdmin = $this->user('notification.admin.multi@example.test', ['department_head', 'admin'], $group);
++        $unrelatedHead = $this->user('notification.admin.head@example.test', ['department_head'], $group);
++        $inactiveAdmin = $this->user('notification.admin.inactive@example.test', ['admin'], $group);
++        $inactiveAdmin->update(['is_active' => false]);
++
++        Sanctum::actingAs($actor);
++        $this->postJson('/api/admin/groups', ['name' => 'گروه تازه برای اعلان مدیر'])->assertCreated();
++
++        $this->assertDatabaseCount('internal_notifications', 1);
++        $notification = InternalNotification::query()->firstOrFail();
++        $this->assertSame($multiRoleAdmin->id, $notification->recipient_id);
++        $this->assertSame('admin_activity', $notification->type);
++        $this->assertNull($notification->proposal_id);
++        $this->assertDatabaseMissing('internal_notifications', ['recipient_id' => $actor->id]);
++        $this->assertDatabaseMissing('internal_notifications', ['recipient_id' => $unrelatedHead->id]);
++        $this->assertDatabaseMissing('internal_notifications', ['recipient_id' => $inactiveAdmin->id]);
++
++        Sanctum::actingAs($multiRoleAdmin);
++        $this->getJson('/api/notifications')->assertOk()->assertJsonPath('unread_count', 1);
++        $this->postJson('/api/notifications/'.$notification->id.'/read')->assertOk();
++        $this->getJson('/api/notifications')->assertOk()->assertJsonPath('unread_count', 0);
++        $this->assertNotNull($notification->fresh()->read_at);
++
++        InternalNotificationWriter::send(
++            $multiRoleAdmin,
++            $notification->type,
++            $notification->title,
++            $notification->message,
++            null,
++            $notification->dedupe_key,
++        );
++        $this->assertDatabaseCount('internal_notifications', 1);
++        $this->assertNotNull($notification->fresh()->read_at);
++    }
++
+     public function test_supervisor_revision_notification_names_the_stage_without_exposing_private_comments(): void
+     {
+         $group = $this->group();
+diff --git a/frontend/tests/internal-notifications.test.js b/frontend/tests/internal-notifications.test.js
+index 9b2aab1..fff32e5 100644
+--- a/frontend/tests/internal-notifications.test.js
++++ b/frontend/tests/internal-notifications.test.js
+@@ -35,6 +35,22 @@ test('notification inbox uses the authenticated no-cache endpoint and marks a se
+   ]);
+ });
+ 
++test('admin, department head, and industry liaison expose the shared inbox in their top bars', async () => {
++  const dashboardCases = [
++    ['AdminDashboard.jsx', /admin-topbar-actions"><InternalNotifications theme=\{theme\} \/>/],
++    ['DepartmentHeadDashboard.jsx', /dh-topbar-tools">\s*<InternalNotifications theme=\{theme\} \/>/],
++    ['IndustryLiaisonDashboard.jsx', /il-topbar-actions">\s*<InternalNotifications theme=\{theme\} \/>/],
++  ];
++  for (const [path, headerPattern] of dashboardCases) {
++    const source = await readFile(new URL(`../src/components/${path}`, import.meta.url), 'utf8');
++    assert.match(source, /import InternalNotifications from '\.\/InternalNotifications\.jsx';/, `${path} imports shared notifications`);
++    assert.match(source, headerPattern, `${path} renders themed notifications in the header`);
++  }
++  const styles = await readFile(new URL('../src/components/internal-notifications.css', import.meta.url), 'utf8');
++  assert.match(styles, /\.internal-notifications-dark \.internal-notifications-popover/);
++  assert.match(styles, /@media\(max-width:520px\)/);
++});
++
+ test('all five role dashboards share the internal notification center and dark palette', async () => {
+   const dashboardPaths = [
+     'AdminDashboard.jsx', 'Dashboard.jsx', 'DepartmentHeadDashboard.jsx',
