@@ -136,6 +136,8 @@ export default function SupervisorDashboard({
   const [noticeOpen, setNoticeOpen] = useState(false);
   const [noticePosition, setNoticePosition] = useState(null);
   const [notificationRefreshKey, setNotificationRefreshKey] = useState(0);
+  const [refreshFeedback, setRefreshFeedback] = useState('');
+  const refreshFeedbackTimerRef = useRef(null);
   const proposalsRequestRef = useRef(null);
   const noticeWrapRef = useRef(null);
   const userMenuWrapRef = useRef(null);
@@ -169,34 +171,41 @@ export default function SupervisorDashboard({
   const statsLoaded = Boolean(statistics);
   const fullStatistics = statistics || EMPTY_STATS;
 
-  const loadProposals = async () => {
+  const loadProposals = () => {
     if (proposalsRequestRef.current) return proposalsRequestRef.current;
 
     setLoading(true);
     setError('');
-    const request = getSupervisorProposals();
+    const request = getSupervisorProposals()
+      .then((response) => {
+        setProposals(Array.isArray(response?.proposals) ? response.proposals : []);
+        setStudents(Array.isArray(response?.students) ? response.students : []);
+        setActivity(Array.isArray(response?.activity) ? response.activity : (Array.isArray(response?.proposals) ? response.proposals : []));
+        setReviewHistory(Array.isArray(response?.reviewHistory) ? response.reviewHistory : []);
+        setRevisionRequests(Array.isArray(response?.revisionRequests) ? response.revisionRequests : []);
+        setStatistics(response?.statistics || null);
+        return true;
+      })
+      .catch((err) => {
+        setStatistics(null);
+        setError(err.message || 'دریافت اطلاعات پروپوزال‌ها ناموفق بود.');
+        return false;
+      })
+      .finally(() => {
+        if (proposalsRequestRef.current === request) proposalsRequestRef.current = null;
+        setLoading(false);
+      });
     proposalsRequestRef.current = request;
-
-    try {
-      const response = await request;
-      setProposals(Array.isArray(response?.proposals) ? response.proposals : []);
-      setStudents(Array.isArray(response?.students) ? response.students : []);
-      setActivity(Array.isArray(response?.activity) ? response.activity : (Array.isArray(response?.proposals) ? response.proposals : []));
-      setReviewHistory(Array.isArray(response?.reviewHistory) ? response.reviewHistory : []);
-      setRevisionRequests(Array.isArray(response?.revisionRequests) ? response.revisionRequests : []);
-      setStatistics(response?.statistics || null);
-    } catch (err) {
-      setStatistics(null);
-      setError(err.message || 'دریافت اطلاعات پروپوزال‌ها ناموفق بود.');
-    } finally {
-      if (proposalsRequestRef.current === request) proposalsRequestRef.current = null;
-      setLoading(false);
-    }
+    return request;
   };
 
-  const refreshDashboard = () => {
+  const refreshDashboard = async () => {
+    setRefreshFeedback('در حال به‌روزرسانی…');
+    window.clearTimeout(refreshFeedbackTimerRef.current);
     setNotificationRefreshKey((key) => key + 1);
-    void loadProposals();
+    const succeeded = await loadProposals();
+    setRefreshFeedback(succeeded ? 'اطلاعات به‌روز شد' : 'به‌روزرسانی ناموفق بود');
+    refreshFeedbackTimerRef.current = window.setTimeout(() => setRefreshFeedback(''), 3000);
   };
 
   useEffect(() => {
@@ -546,6 +555,7 @@ export default function SupervisorDashboard({
             {onThemeChange && <ThemeToggle theme={theme} onChange={onThemeChange} />}
             <button type="button" className="supx-top-icon supx-settings-top" onClick={() => navigate('settings')} aria-label="تنظیمات"><Settings size={23} /></button>
             <button type="button" className="supx-top-icon supx-refresh-top" onClick={refreshDashboard} disabled={loading} aria-busy={loading} aria-label="به‌روزرسانی اطلاعات" title={loading ? 'در حال به‌روزرسانی' : 'به‌روزرسانی'}><RefreshCw size={20} className={loading ? 'supx-spin' : undefined} /></button>
+            <span className="supx-refresh-feedback" role="status" aria-live="polite">{refreshFeedback}</span>
             <div className="supx-user-wrap" ref={userMenuWrapRef}>
               <button type="button" className="supx-user-chip" onClick={toggleUserMenu} aria-expanded={userMenuOpen} aria-controls="supx-user-menu">
                 {user?.avatar_url ? <img src={user.avatar_url} alt="" /> : <span className="supx-avatar-initial">{avatarText}</span>}
