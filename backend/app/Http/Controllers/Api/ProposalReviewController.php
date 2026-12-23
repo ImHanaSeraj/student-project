@@ -7,6 +7,7 @@ use App\Models\Proposal;
 use App\Models\ProposalApproval;
 use App\Models\User;
 use App\Support\ActivityLogger;
+use App\Support\InternalNotificationWriter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -262,7 +263,7 @@ class ProposalReviewController extends Controller
             }
 
             // Save a new review history record.
-            $proposal->approvals()->create([
+            $approval = $proposal->approvals()->create([
                 'reviewer_id' => $supervisor->id,
                 'stage' => 'supervisor',
                 'decision' => $validated['decision'],
@@ -285,6 +286,29 @@ class ProposalReviewController extends Controller
             }
 
             $proposal->save();
+
+            $decisionLabels = ['approved' => 'تأیید شد', 'revision_requested' => 'نیازمند اصلاح شد', 'rejected' => 'رد نهایی شد'];
+            $stageLabel = $validated['decision'] === 'revision_requested' ? 'درخواست اصلاح از استاد راهنما' : 'تصمیم استاد راهنما';
+            InternalNotificationWriter::send(
+                $proposal->student,
+                'supervisor_decision',
+                $stageLabel,
+                "{$stageLabel}: پروپوزال «{$proposal->title}» {$decisionLabels[$validated['decision']]}.",
+                $proposal,
+                "proposal:{$proposal->id}:decision:supervisor:{$approval->id}",
+            );
+            if ($validated['decision'] === 'approved') {
+                foreach (InternalNotificationWriter::departmentHeads($proposal) as $departmentHead) {
+                    InternalNotificationWriter::send(
+                        $departmentHead,
+                        'proposal_referred_department_head',
+                        'ارجاع پروپوزال به مدیر گروه',
+                        "پروپوزال «{$proposal->title}» پس از تأیید استاد راهنما برای بررسی شما ارجاع شد.",
+                        $proposal,
+                        "proposal:{$proposal->id}:department:supervisor-approved",
+                    );
+                }
+            }
 
             return $proposal;
         });
@@ -392,7 +416,7 @@ class ProposalReviewController extends Controller
             }
 
             // Save a new review history record.
-            $proposal->approvals()->create([
+            $approval = $proposal->approvals()->create([
                 'reviewer_id' => $departmentHead->id,
                 'stage' => 'department_head',
                 'decision' => $validated['decision'],
@@ -432,6 +456,29 @@ class ProposalReviewController extends Controller
                     'occurred_at' => $proposal->approved_at,
                     'administrative_status' => 'referred',
                 ]);
+            }
+
+            $decisionLabels = ['approved' => 'تأیید شد', 'revision_requested' => 'نیازمند اصلاح شد', 'rejected' => 'رد نهایی شد'];
+            $stageLabel = $validated['decision'] === 'revision_requested' ? 'درخواست اصلاح از مدیر گروه' : 'تصمیم مدیر گروه';
+            InternalNotificationWriter::send(
+                $proposal->student,
+                'department_head_decision',
+                $stageLabel,
+                "{$stageLabel}: پروپوزال «{$proposal->title}» {$decisionLabels[$validated['decision']]}.",
+                $proposal,
+                "proposal:{$proposal->id}:decision:department_head:{$approval->id}",
+            );
+            if ($validated['decision'] === 'approved') {
+                foreach (InternalNotificationWriter::industryLiaisons($proposal) as $liaison) {
+                    InternalNotificationWriter::send(
+                        $liaison,
+                        'proposal_referred_industry_liaison',
+                        'ارجاع پروپوزال به مسئول ارتباط با صنعت',
+                        "پروپوزال «{$proposal->title}» پس از تأیید مدیر گروه برای پیگیری اداری ارجاع شد.",
+                        $proposal,
+                        "proposal:{$proposal->id}:industry:referral",
+                    );
+                }
             }
 
             return $proposal;

@@ -4,6 +4,7 @@ import industryActivityArt from '../assets/industry-dashboard-reference-activity
 import industryCrest from '../assets/logo.png';
 import SkeletonCards from './SkeletonCards.jsx';
 import SuccessMark from './SuccessMark.jsx';
+import InternalNotifications from './InternalNotifications.jsx';
 import PersianDatePicker from './PersianDatePicker.jsx';
 import { academicGroupName } from '../lib/academicGroupName.js';
 import { formatPersianDateTime, localDateTimeToIso } from '../lib/persianDate.js';
@@ -1642,6 +1643,7 @@ function IndustryLiaisonDashboard({ user, theme, onThemeChange, onLogout, onChan
           </div>
 
           <div className="il-topbar-actions">
+            <InternalNotifications theme={theme} />
             {onThemeChange && (
               <button
                 className="il-refresh-button"

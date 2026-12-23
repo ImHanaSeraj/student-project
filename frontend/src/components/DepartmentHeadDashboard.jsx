@@ -23,6 +23,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import ThemeToggle from './ThemeToggle.jsx';
+import InternalNotifications from './InternalNotifications.jsx';
 import SkeletonCards from './SkeletonCards.jsx';
 import SuccessMark from './SuccessMark.jsx';
 import {
@@ -377,7 +378,7 @@ export default function DepartmentHeadDashboard({
             <div><h1>پنل مدیر گروه</h1><p>مدیریت و بررسی پروپوزال‌های گروه به صورت حرفه‌ای و سریع</p></div>
           </div>
           <div className="dh-topbar-tools">
-            <button type="button" className="dh-notification-button" aria-label="مشاهده پروپوزال‌های در انتظار بررسی" onClick={() => openSection('proposals')}><Bell size={22} /><span>{statisticsReady ? statistics.pending : '—'}</span></button>
+            <InternalNotifications theme={theme} />
             <div className="dh-user-chip"><span className="dh-user-initial">{(user?.name || 'م گ').trim().charAt(0)}</span><div><strong>{user?.name || 'مدیر گروه'}</strong><small>{academicGroup || 'مدیر گروه آموزشی'}</small></div></div>
             {onThemeChange && <ThemeToggle theme={theme} onChange={onThemeChange} />}
             <button type="button" className="dh-mobile-menu" aria-label="باز کردن منو" onClick={() => setMenuOpen(true)}><Menu size={22} /></button>

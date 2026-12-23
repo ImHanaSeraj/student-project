@@ -36,6 +36,7 @@ import ThemeToggle from './ThemeToggle.jsx';
 import StudentProfile from './StudentProfile.jsx';
 import ProposalForm from './ProposalForm.jsx';
 import SuccessMark from './SuccessMark.jsx';
+import InternalNotifications from './InternalNotifications.jsx';
 
 // =====================================================
 // برچسب نقش‌ها
@@ -541,24 +542,7 @@ function StudentDashboard({
               <ChevronDown size={17} />
             </div>
 
-            <div className="dash-notification-wrap">
-              <button
-                className="dash-icon-btn"
-                type="button"
-                onClick={() => setNoticeOpen((open) => !open)}
-                aria-label="اعلان‌ها"
-                aria-expanded={noticeOpen}
-              >
-                <Bell size={20} />
-              </button>
-
-              {noticeOpen && (
-                <div className="notification-pop" role="status">
-                  <strong>اعلان‌های اخیر</strong>
-                  <p>در حال حاضر اعلان جدیدی ندارید.</p>
-                </div>
-              )}
-            </div>
+            <InternalNotifications theme={theme} />
 
             <ThemeToggle theme={theme} onChange={onThemeChange} />
           </div>

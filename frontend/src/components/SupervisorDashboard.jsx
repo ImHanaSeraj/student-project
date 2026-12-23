@@ -29,6 +29,7 @@ import {
   reviewProposalBySupervisor,
 } from '../services/api';
 import ThemeToggle from './ThemeToggle.jsx';
+import InternalNotifications from './InternalNotifications.jsx';
 import supervisorBanner from '../assets/supervisor-reference-banner.jpg';
 import supervisorCrest from '../assets/logo.png';
 import SkeletonCards from './SkeletonCards.jsx';
@@ -494,10 +495,7 @@ export default function SupervisorDashboard({
             {onThemeChange && <ThemeToggle theme={theme} onChange={onThemeChange} />}
             <button type="button" className="supx-top-icon supx-settings-top" onClick={() => navigate('settings')} aria-label="تنظیمات"><Settings size={23} /></button>
             <button type="button" className="supx-top-icon supx-refresh-top" onClick={loadProposals} disabled={loading} aria-label="به‌روزرسانی اطلاعات" title={loading ? 'در حال به‌روزرسانی' : 'به‌روزرسانی'}><RefreshCw size={20} className={loading ? 'supx-spin' : undefined} /></button>
-            <div className="supx-notice-wrap" ref={noticeWrapRef}>
-              <button type="button" className="supx-top-icon supx-notice-button" onClick={toggleNotice} aria-label="اطلاعیه‌ها"><Bell size={23} />{badgeCount > 0 && <small>{faNumber(badgeCount)}</small>}</button>
-              {noticeOpen && <div className="supx-dropdown supx-notice-dropdown" style={noticePosition ? { top: `${noticePosition.top}px`, right: `${noticePosition.right}px`, width: `${noticePosition.width}px` } : undefined}><strong>آخرین اطلاعیه‌ها</strong>{activity.length ? activity.slice(0, 3).map((item) => <button type="button" key={item.id} onClick={() => navigate('announcements')}><span>{statusMessage(item.status)}</span><small>{item.title || 'پروپوزال بدون عنوان'}</small></button>) : <p>{error ? 'اطلاعیه‌ها پس از اتصال به سامانه نمایش داده می‌شوند.' : 'اطلاعیه‌ای ثبت نشده است.'}</p>}</div>}
-            </div>
+            <InternalNotifications theme={theme} />
             <div className="supx-user-wrap">
               <button type="button" className="supx-user-chip" onClick={() => { setUserMenuOpen((open) => !open); setNoticeOpen(false); }} aria-expanded={userMenuOpen}>
                 {user?.avatar_url ? <img src={user.avatar_url} alt="" /> : <span className="supx-avatar-initial">{avatarText}</span>}

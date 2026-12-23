@@ -10,6 +10,7 @@ use App\Models\ActivityLog;
 use App\Models\User;
 use App\Models\StudentProfile;
 use App\Support\ActivityLogger;
+use App\Support\InternalNotificationWriter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -714,6 +715,22 @@ class ProposalController extends Controller
             ]);
 
             $this->saveKeywords($proposal, $validated['keywords']);
+            InternalNotificationWriter::send(
+                $student,
+                'proposal_registered',
+                'ثبت موفق پروپوزال',
+                "پروپوزال «{$proposal->title}» با موفقیت ثبت و برای استاد راهنما ارسال شد.",
+                $proposal,
+                "proposal:{$proposal->id}:registered",
+            );
+            InternalNotificationWriter::send(
+                $supervisor,
+                'proposal_referred_supervisor',
+                'ارجاع پروپوزال برای بررسی',
+                "پروپوزال «{$proposal->title}» از سوی دانشجو {$student->name} برای بررسی شما ارجاع شد.",
+                $proposal,
+                "proposal:{$proposal->id}:supervisor:submitted",
+            );
 
             return $proposal->load([
                 'keywords',
@@ -820,6 +837,25 @@ class ProposalController extends Controller
 
             // Review decisions and comments are append-only; retain all prior rows.
             $this->saveKeywords($proposal, $validated['keywords']);
+            $submissionKey = (string) $proposal->approvals()->count();
+            InternalNotificationWriter::send(
+                $student,
+                'proposal_resubmitted',
+                'ثبت اصلاحات پروپوزال',
+                "اصلاحات پروپوزال «{$proposal->title}» با موفقیت ثبت و برای ادامه بررسی ارسال شد.",
+                $proposal,
+                "proposal:{$proposal->id}:resubmitted:{$submissionKey}",
+            );
+            if ($proposal->supervisor) {
+                InternalNotificationWriter::send(
+                    $proposal->supervisor,
+                    'proposal_referred_supervisor',
+                    'ارجاع نسخه اصلاح‌شده برای بررسی',
+                    "نسخه اصلاح‌شده پروپوزال «{$proposal->title}» برای بررسی دوباره ارسال شد.",
+                    $proposal,
+                    "proposal:{$proposal->id}:supervisor:resubmitted:{$submissionKey}",
+                );
+            }
 
             return $proposal->refresh();
         });

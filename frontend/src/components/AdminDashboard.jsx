@@ -52,6 +52,7 @@ import SuccessMark from './SuccessMark.jsx';
 import { buildAdminUserPayload, toggleUserRole } from '../lib/adminUserManagement.js';
 import AdminProposalWorkspace from './AdminProposalWorkspace.jsx';
 import AdminSettingsPanel from './AdminSettingsPanel.jsx';
+import InternalNotifications from './InternalNotifications.jsx';
 
 const ROLE_INFO = {
   student: { label: 'دانشجو', icon: GraduationCap, tone: 'mint', description: 'ثبت و پیگیری پروپوزال‌ها' },
@@ -625,7 +626,7 @@ export default function AdminDashboard({ user, theme, onThemeChange, onLogout, o
         <header className="admin-topbar">
           <button className="admin-mobile-menu" type="button" onClick={() => setMobileNav((open) => !open)} aria-label="باز کردن منو"><Menu size={21} /></button>
           <div className="admin-breadcrumb"><span>مدیریت سامانه</span><ChevronLeft size={14} /><strong>{activeMenu.label}</strong></div>
-          <div className="admin-topbar-actions"><ThemeToggle theme={theme} onChange={onThemeChange} /><span className="admin-topbar-divider" /><div className="admin-topbar-user"><span><ShieldCheck size={17} /></span><div><strong>{userName}</strong><small>{user?.email || 'مدیر سامانه'}</small></div></div></div>
+          <div className="admin-topbar-actions"><InternalNotifications theme={theme} /><ThemeToggle theme={theme} onChange={onThemeChange} /><span className="admin-topbar-divider" /><div className="admin-topbar-user"><span><ShieldCheck size={17} /></span><div><strong>{userName}</strong><small>{user?.email || 'مدیر سامانه'}</small></div></div></div>
         </header>
         <main className="admin-content">
           {notice && <div className="admin-success-toast" role="status"><SuccessMark /><span>{notice}</span><button type="button" onClick={() => setNotice('')} aria-label="بستن"><X size={16} /></button></div>}

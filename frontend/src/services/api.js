@@ -82,6 +82,17 @@ async function request(endpoint, options = {}) {
 }
 
 // =====================================================
+// اعلان‌های داخلی
+// =====================================================
+export async function getInternalNotifications() {
+  return request('/notifications', { method: 'GET', cache: 'no-store' });
+}
+
+export async function markInternalNotificationRead(id) {
+  return request(`/notifications/${encodeURIComponent(id)}/read`, { method: 'POST' });
+}
+
+// =====================================================
 // احراز هویت
 // =====================================================
 
