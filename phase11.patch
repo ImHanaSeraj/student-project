@@ -1,5 +1,5 @@
 diff --git a/backend/app/Http/Controllers/Api/ProposalController.php b/backend/app/Http/Controllers/Api/ProposalController.php
-index 519b4c4..1154fb5 100644
+index 519b4c4c1cbbaa588feba78c74e8e110d7a6cd6e..1154fb5ed9a91d7dac8a44bca8d0b33dfa703095 100644
 --- a/backend/app/Http/Controllers/Api/ProposalController.php
 +++ b/backend/app/Http/Controllers/Api/ProposalController.php
 @@ -4,6 +4,9 @@
@@ -308,7 +308,7 @@ index 519b4c4..1154fb5 100644
       * Delete an unsubmitted draft owned by the authenticated student.
       */
 diff --git a/backend/tests/Feature/OfficialProposalFormTest.php b/backend/tests/Feature/OfficialProposalFormTest.php
-index b432452..7576615 100644
+index b4324524f786235e9537f0e76e1859ef040e63e1..7576615db81547e2ec0b088adecdab021829454a 100644
 --- a/backend/tests/Feature/OfficialProposalFormTest.php
 +++ b/backend/tests/Feature/OfficialProposalFormTest.php
 @@ -3,7 +3,10 @@
@@ -425,7 +425,7 @@ index b432452..7576615 100644
      {
          $group = $this->group();
 diff --git a/frontend/src/components/TrackForm.jsx b/frontend/src/components/TrackForm.jsx
-index 1e3960c..3c22e1d 100644
+index 1e3960cec67abd9bd184cd8f8bdd53d4bf2d6f2d..3c22e1de06a1501e75563c26deaca46fa1752884 100644
 --- a/frontend/src/components/TrackForm.jsx
 +++ b/frontend/src/components/TrackForm.jsx
 @@ -1,20 +1,17 @@
@@ -529,7 +529,7 @@ index 1e3960c..3c22e1d 100644
      </form>
    );
 diff --git a/frontend/src/services/api.js b/frontend/src/services/api.js
-index e266db5..8903bea 100644
+index e266db52fc3f7427e4292f10215a9a2f8986aa00..8903beab8c4150304238bebd5b04560c60968571 100644
 --- a/frontend/src/services/api.js
 +++ b/frontend/src/services/api.js
 @@ -11,6 +11,7 @@ function clearStoredAuth() {
@@ -578,7 +578,7 @@ index e266db5..8903bea 100644
  
  export async function getProposals() {
 diff --git a/frontend/src/styles/global.css b/frontend/src/styles/global.css
-index 7b9044d..1e98970 100644
+index 7b9044d8a2c6b7271218dd48c1ec03ad45651887..1e989704418c994c081120004adba37e8085366b 100644
 --- a/frontend/src/styles/global.css
 +++ b/frontend/src/styles/global.css
 @@ -197,13 +197,21 @@ img, svg { max-width: 100%; }
@@ -611,7 +611,7 @@ index 7b9044d..1e98970 100644
  /* ===== Responsive ===== */
  @media (max-width: 1024px) {
 diff --git a/frontend/tests/proposal-tracking.test.js b/frontend/tests/proposal-tracking.test.js
-index e3c9694..2e42b77 100644
+index e3c969443f7526b53564dcf2c9159098c226d3ce..2e42b77d04a7cb5bd5c48ddae241b11152762bf4 100644
 --- a/frontend/tests/proposal-tracking.test.js
 +++ b/frontend/tests/proposal-tracking.test.js
 @@ -29,17 +29,18 @@ test('public proposal tracking uses the entered code and returns only API data',
