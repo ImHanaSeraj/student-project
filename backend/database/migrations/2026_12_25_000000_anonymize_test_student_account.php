@@ -10,8 +10,16 @@ use Illuminate\Support\Str;
 return new class extends Migration
 {
     private const TARGET_EMAIL = 'student@test.com';
+    private const EXPECTED_TEST_NAME = 'Test Student';
+    private const EXPECTED_TEST_ROLE = 'student';
+    private const EXPECTED_TEST_STUDENT_ID = 'TEST-STUDENT-001';
     private const ANONYMIZED_LABEL = 'Anonymized Test Account';
 
+    /**
+     * One-off privacy correction for the known legacy test account. Query
+     * Builder keeps this deployment migration self-contained; runtime models
+     * and lifecycle services are intentionally not booted from migrations.
+     */
     public function up(): void
     {
         if (!Schema::hasColumn('users', 'is_anonymized')) {
@@ -34,7 +42,7 @@ return new class extends Migration
             $matches = DB::table('users')
                 ->whereRaw('LOWER(email) = ?', [self::TARGET_EMAIL])
                 ->lockForUpdate()
-                ->get(['id', 'name', 'email', 'is_anonymized']);
+                ->get(['id', 'name', 'email', 'role', 'roles', 'is_anonymized']);
 
             if ($matches->count() > 1) {
                 throw new RuntimeException('Multiple case variants of the test-student account exist; manual review is required.');
@@ -44,9 +52,30 @@ return new class extends Migration
             }
 
             $account = $matches->first();
+            $accountRoles = $account->roles === null
+                ? null
+                : json_decode((string) $account->roles, true);
+            $rolesMatchTestIdentity = $accountRoles === [self::EXPECTED_TEST_ROLE]
+                || ($account->roles === null && $account->role === self::EXPECTED_TEST_ROLE);
+            if (
+                $account->name !== self::EXPECTED_TEST_NAME
+                || $account->role !== self::EXPECTED_TEST_ROLE
+                || !$rolesMatchTestIdentity
+            ) {
+                throw new RuntimeException('The target email does not match the known test-student identity; manual review is required.');
+            }
+
             $profile = Schema::hasTable('student_profiles')
                 ? DB::table('student_profiles')->where('user_id', $account->id)->first()
                 : null;
+            if (
+                !$profile
+                || !Schema::hasColumn('student_profiles', 'student_id')
+                || $profile->student_id !== self::EXPECTED_TEST_STUDENT_ID
+            ) {
+                throw new RuntimeException('The target profile does not match the known test-student marker; manual review is required.');
+            }
+
             $sensitiveValues = array_values(array_filter([
                 $account->name,
                 $account->email,
@@ -63,12 +92,14 @@ return new class extends Migration
                 $suffix++;
             }
 
+            // Keep the business roles intact: role changes can invalidate
+            // RelationshipInstance predicates, while is_active is only an
+            // access gate and intentionally does not end relationship history.
+            // This migration is self-contained and does not invoke app services.
             DB::table('users')->where('id', $account->id)->update([
                 'name' => self::ANONYMIZED_LABEL,
                 'email' => $replacementEmail,
                 'password' => Hash::make(Str::random(64)),
-                'role' => 'student',
-                'roles' => json_encode(['student'], JSON_THROW_ON_ERROR),
                 'is_active' => false,
                 'is_anonymized' => true,
                 'email_verified_at' => null,

@@ -1,6 +1,6 @@
 # فاز ۱۷ — برنامهٔ اجرایی فنی پیام‌رسان داخلی
 
-- **وضعیت:** برنامهٔ فنی پیشنهادی برای پیاده‌سازی؛ هنوز اجرا نشده است
+- **وضعیت:** Phase 1 (ledger رابطه و lifecycle hooks) در Backend پیاده شده و در انتظار تأیید نهایی است؛ Phase 2 و مراحل بعدی آغاز نشده‌اند. موارد باقیماندهٔ Phase 1 و محدودیت اجرای concurrency در §۹ ثبت شده‌اند.
 - **سند مبنا:** [`phase-17-internal-messaging-design.md`](phase-17-internal-messaging-design.md)
 - **دامنه:** پیام‌رسان خصوصی دونفره برای `student`، `supervisor`، `department_head`، `industry_liaison` و `admin`
 - **محدودیت این مرحله:** تصمیم‌های قطعی دامنه در §۱ آمده‌اند؛ کد، Migration و دیتابیس تغییر نمی‌کنند. گردش‌کار دفاع (نمایش Proposal تأییدشده، رأی داوران، نمرهٔ نهایی و دفاع اصلاحی) خارج از فاز ۱۷ است و در Backend فعلی منبع داده/endpoint ندارد؛ در فاز مستقل طراحی می‌شود. روابط پیام‌رسانی مجاز غیر از pair صنعت↔دانشجو و سیاست‌های حریم خصوصی قبلی بدون تغییر می‌مانند.
@@ -54,7 +54,7 @@
 
 **رفتار فعلی رهگیری اداری و مرزش با طرح دفاع:** `recordEvent` پس از `final_result` همچنان status اداری باز می‌پذیرد و event را append می‌کند. `ProposalController::publicAdministrativeStatusLabel` آخرین referral/status/final_result را با `occurred_at` سپس id برمی‌گزیند؛ بنابراین event status با زمان جدیدتر می‌تواند label اداری را عوض کند. بااین‌حال `track` و `publicTrackingWorkflow` برای Proposal approved با وجود هر `final_result` یا status `completed/closed`، `is_final=true` و مرحلهٔ پیگیری صنعت `done` می‌دهند؛ `tracking.status` همچنان `approved` می‌ماند و `result_status` این محاسبه را تغییر نمی‌دهد. این ناسازگاری صرفاً در رهگیری **پیگیری اداری موجود** است؛ نه رأی، نمره یا وضعیت دفاع. `TrackForm.jsx` نیز همان label، workflow و history اداری را نمایش می‌دهد و فرم/صفحهٔ نتایج دفاع نیست.
 
-**Lifecycle پیام برای رابطه‌های مجاز صنعت (بدون pair با دانشجو):** statusهای اداری `referred/in_progress/awaiting_response` بازند؛ `completed/closed` و هر `final_result` دورهٔ جاری ارتباط اداری را می‌بندند. اگر بعداً status باز append شود، دورهٔ پیام تازه برای pairهای مسئول↔استاد/مدیر گروهِ از قبل مجاز ساخته می‌شود. Resolver باید effective event را با ترتیب append/id تعیین کند، نه timestamp قابل backdate. `publicAdministrativeStatusLabel` فعلی بر اساس occurred_at می‌چیند، پس ممکن است بعد از final_result برچسب باز بدهد درحالی‌که `is_final=true` و workflow پیگیری صنعت `done` است؛ این ناسازگاری صرفاً نمایشی و اداری است و در اجرای messaging باید در صورت اصلاح، در `ProposalController` با همان قاعدهٔ اداری همسو شود. برای هم‌راستایی lifecycle پیام اداریِ pairهای مجاز، در پیاده‌سازی آینده `IndustryLiaisonWorkspaceController::recordEvent` باید reconcile تراکنشی انجام دهد و `ProposalController::track`/`publicAdministrativeStatusLabel`/`publicTrackingWorkflow` در صورت تغییر قاعدهٔ effective event با ترتیب append id همسو شوند. هیچ‌یک از این رفتارها برای pair مسئول↔دانشجو فعال نیست و به وضعیت دفاع تعبیر نمی‌شود. history رویدادها دست‌نخورده می‌ماند.
+**Lifecycle پیام برای رابطه‌های مجاز صنعت (بدون pair با دانشجو) — وضعیت جاری:** statusهای `referred/in_progress/awaiting_response` بازند؛ `completed/closed` و هر `final_result` episode جاری را می‌بندند و status بازِ append‌شده بعدی episode تازه می‌سازد. `RelationshipResolver` effective event را بر اساس `id` append‌شده انتخاب می‌کند؛ `IndustryLiaisonWorkspaceController::recordEvent` در همان transaction بعد از append، `reconcileProposal` را صدا می‌زند. `ProposalController::publicAdministrativeStatusLabel` همچنان بر اساس `occurred_at` مرتب می‌کند و ممکن است label نمایش با lifecycle پیام تفاوت داشته باشد؛ این ناسازگاری نمایشی در رهگیری اداری باقی است و به رأی/دفاع مربوط نیست. event history دست‌نخورده می‌ماند و هیچ رابطهٔ Liaison↔Student ساخته نمی‌شود.
 
 **قاعدهٔ مصوب تفکیک:** `administrative_status`, `result_status` و `final_result` می‌توانند صرفاً در lifecycle پیگیری اداریِ pairهای صنعت↔استاد/مدیرگروه که از قبل مجازند استفاده شوند؛ این مقادیر رأی، نمره یا وضعیت دفاع نیستند. `referral` مبنای اداری همان روابط مجاز می‌ماند. برای دفاع، این فاز هیچ relationship instance یا DM مسئول↔دانشجو نمی‌سازد. سوابق اداری و `ProposalIndustryEvent` حفظ می‌شوند و سایر روابط پیام‌رسان/سیاست‌های حریم خصوصی تغییر نمی‌کنند.
 
@@ -71,7 +71,7 @@
 
 Proposal می‌تواند `approved` باقی بماند، درحالی‌که جلسهٔ دفاع برنامه‌ریزی‌شده، برگزارشده، نیازمند نتیجه یا دارای نوبت اصلاحی است. هیچ نگاشت خودکار از نتیجهٔ دفاع به `Proposal.status` تعریف نمی‌شود. هر تغییر در وضعیت Proposal، تصمیم جداگانهٔ محصول/گردش‌کار است.
 
-**مرز append-only و استثنای privacy:** Model `ProposalIndustryEvent` update/delete از مسیر Eloquent را رد می‌کند، اما Migration `2026_12_25_000000_anonymize_test_student_account.php` برخی متن‌های event را برای redaction حریم خصوصی مستقیماً با Query Builder اصلاح می‌کند. این استثنا دربارهٔ history اداری است و مجوز تغییر/بازاستفادهٔ آن به‌عنوان history دفاع نیست.
+**مرز append-only و استثنای privacy:** Model `ProposalIndustryEvent` update/delete از مسیر Eloquent را رد می‌کند. Migration `2026_12_25_000000_anonymize_test_student_account.php` فقط برای هویت دقیق test student (email، name، role/roles و `student_id=TEST-STUDENT-001`) اجرا می‌شود؛ اگر markerها مطابق نباشند، پیش از تغییر دادهٔ حساب با manual-review error متوقف می‌شود. Query Builder در این migration عمداً برای استقلال از runtime services به‌کار رفته است. فیلدهای هویتی/تماس و متن‌های حاوی PII redaction می‌شوند و credentialهای موقت لغو می‌شوند؛ ردیف، `event_type`، statusها، timestampها، FKها و کلیدهای ارتباطی دست‌نخورده می‌مانند. نقش‌های `role/roles` تغییر نمی‌کنند؛ `is_active=false` فقط access gate است و predicate رابطه را تغییر نمی‌دهد. این استثنا مجوز تغییر/بازاستفادهٔ history اداری به‌عنوان history دفاع نیست.
 
 > مدیر سامانه در فهرست رابطه‌های بالا نیست. هر سناریوی پشتیبانی با مدیر باید جداگانه تصویب شود و او را عضو صریح یکی از دو طرف کند؛ نقش admin هیچ دسترسی سراسری ایجاد نمی‌کند.
 
@@ -87,28 +87,28 @@ Proposal می‌تواند `approved` باقی بماند، درحالی‌که 
 
 ## ۳. مسیرهای فعلی Backend که رابطه را تغییر می‌دهند
 
-در پیاده‌سازی، همهٔ مسیرهای زیر باید در فهرست کنترل‌شدهٔ lifecycle قرار گیرند. عملیات‌های خواندنی مانند فهرست supervisorها به‌خودی‌خود رابطه را تغییر نمی‌دهند.
+وضعیت فعلی Phase 1: مسیرهای آنلاین زیر در کد به reconcile مرکزی متصل‌اند؛ در مواردی که منبع تغییر می‌کند، mutation و reconcile در یک transaction انجام می‌شوند. ردیف‌ها رفتار موجود را خلاصه می‌کنند، نه کارهای انجام‌نشده. عملیات‌های خواندنی مانند فهرست supervisorها به‌خودی‌خود رابطه را تغییر نمی‌دهند.
 
 | مسیر فعلی | Controller / متد | اثر و اقدام lifecycle |
 |---|---|---|
 | `POST /register` | `AuthController::register` | ایجاد دانشجوی فعال و گروه حساب؛ به‌تنهایی رابطهٔ پرونده‌ای/گفتگو نمی‌سازد. منبع برای Proposalهای بعدی آماده می‌شود. |
-| `PUT /student-profile` | `StudentProfileController::update` | `student_profiles.academic_group_id` و فیلدهای legacy حساب تغییر می‌کنند؛ قبل/بعد گروه دانشجو را مقایسه و episodeهای `student_department_head` مربوط را reconcile کند. |
-| `POST /proposals` | `ProposalController::store` | ایجاد Proposal با `student_id`، `supervisor_id` و `academic_group_id` و ارسال؛ پس از ثبت موفق episodeهای دانشجو–استاد/مدیر گروه واجد شرایط reconcile شوند. Retry با Idempotency-Key نباید episode یا گفتگو تکراری بسازد. |
-| `PUT /proposals/{id}` | `ProposalController::update` | ارسال مجدد و تغییر وضعیت Proposal؛ predicateهای واقعی messaging دوباره ارزیابی شوند. این statusها وضعیت دفاع نیستند و نباید از آنها رأی/نمره/جلسهٔ دفاع استنتاج شود. Assignmentهای موجود در این endpoint جاری از Client تغییر نمی‌کنند، ولی تغییرات آیندهٔ تخصیص هم باید lifecycle داشته باشند. |
-| `DELETE /proposals/{id}` | `ProposalController::destroy` | فقط پیش‌نویس تخصیص‌نیافته و بدون تاریخچه حذف می‌شود؛ با FK/guard رابطه و گفتگوی تاریخی حذف Proposal ممنوع باشد. تست صریح لازم است. |
-| `POST /proposals/{id}/supervisor-review` | `ProposalReviewController::reviewBySupervisor` | تغییر وضعیت به supervisor-approved، revision یا rejected؛ داخل همان تراکنش relationshipهای وضعیت‌محور reconcile شوند. تأیید استاد ممکن است رابطهٔ استاد–مدیر گروه را آغاز کند. |
-| `POST /proposals/{id}/department-review` | `ProposalReviewController::reviewByDepartmentHead` | تأیید Proposal می‌تواند `referral` اداری append-only بسازد و pairهای پیامِ از قبل مجاز مسئول صنعت↔استاد/مدیر گروه را واجد شرط کند؛ برای دانشجو DM ایجاد نمی‌کند و رویداد دفاع نیست. |
-| `POST /industry-liaison/proposals/{proposalId}/tracking-events` | `IndustryLiaisonWorkspaceController::recordEvent` | فقط history پیگیری اداری (`follow_up/status/final_result`) را append می‌کند؛ برای episodeهای پیام pairهای مسئول↔استاد/مدیر گروهِ از قبل مجاز lifecycle باز/بسته را تعیین می‌کند. هرگز رأی، نمره یا زمان دفاع نیست و بر pair مسئول↔دانشجو اثری ندارد. |
-| `PUT /industry-liaison/academic-groups` | `AcademicGroupController::updateManaged` | pivot مسئول–گروه با `sync` تغییر می‌کند؛ حذف گروه از مدیریت، episodeهای مربوط به پرونده‌های آن گروه را می‌بندد. افزودن گروه خارج از تخصیص در منطق فعلی رد می‌شود. |
-| `POST /academic-staff/` | `AcademicStaffController::store` | ایجاد supervisor/department_head؛ رابطهٔ تازه فقط در صورت تطبیق با پرونده/گروه معتبر قابل ایجاد است. |
-| `PUT /academic-staff/{id}` | `AcademicStaffController::update` | نقش‌ها، گروه و گاهی فعال‌بودن کارمند تغییر می‌کند؛ نقش/گروه قبل و بعد snapshot و episodeهای مرتبط reconcile شوند. |
-| `PATCH /academic-staff/{id}/status` | `AcademicStaffController::updateStatus` | فعال/غیرفعال‌کردن کارمند؛ غیرفعال‌سازی دسترسی همان حساب را می‌بندد، ولی طبق تعریف رابطه به‌تنهایی episode کسب‌وکار را حذف/پایان نمی‌دهد. |
-| `POST /admin/users` | `AdminDashboardController::createUser` | ایجاد حساب، نقش، گروه و گروه‌های مدیریت‌شدهٔ مسئول صنعت؛ فقط رابطه‌های واجد source معتبر ساخته شوند. |
-| `PUT /admin/users/{user}` | `AdminDashboardController::updateUser` | تغییر role، group، `managed_group_ids` و `is_active`؛ در همان تراکنش snapshot و lifecycle به‌روز شود؛ فعال‌بودن حساب جدا از episode ارزیابی شود. |
-| `DELETE /admin/users/{user}` | `AdminDashboardController::deleteUser` | حذف فیزیکی یا غیرفعال‌سازی؛ وجود عضویت گفتگو/instance باید حساب را در دستهٔ دارای سابقه قرار دهد تا حذف فیزیکی مسدود و به غیرفعال‌سازی تبدیل شود. پیام‌ها و فایل‌ها باقی بمانند. |
-| `PUT /admin/groups/{group}` | `AdminDashboardController::updateGroup` | تغییر نام ID canonical را عوض نمی‌کند؛ rename همگام legacy باید در predicate یک دورهٔ بی‌وقفه بماند. غیرفعال‌سازی گروه، رابطه‌های متکی به آن را می‌بندد. |
-| `DELETE /admin/groups/{group}` | `AdminDashboardController::deleteGroup` | حذف گروهِ دارای وابستگی فعلاً با 409 رد می‌شود؛ relationship history نیز باید وابستگی دائمی و مانع حذف فیزیکی باشد. گروه بی‌وابستگی قابل حذف باقی می‌ماند. |
-| `POST /admin/reset/proposals` | `AdminDashboardController::resetProposals` | reset فعلی بعضی Proposalهای غیرردشده و فاقد تاریخچهٔ صنعت را حذف می‌کند. قبل از حذف باید وجود هر conversation/relationship instance هم بررسی شود؛ پروندهٔ دارای تاریخچهٔ پیام باید حفظ و در شمارش گزارش شود. |
+| `PUT /student-profile` | `StudentProfileController::update` | تغییر `student_profiles.academic_group_id` و فیلدهای legacy حساب در transaction ذخیره می‌شود؛ همان‌جا Proposalهای دانشجو در گروه‌های قدیم/جدید و Proposalهای تاریخی او reconcile می‌شوند. |
+| `POST /proposals` | `ProposalController::store` | Proposal در transaction ساخته و episodeهای واجد شرایط همان‌جا reconcile می‌شوند؛ retry با Idempotency-Key همان Proposal را برمی‌گرداند و episode تکراری نمی‌سازد. |
+| `PUT /proposals/{id}` | `ProposalController::update` | ارسال مجدد و تغییر status داخل transaction انجام می‌شود و lifecycle همان Proposal پیش از commit reconcile می‌شود. Statusها دفاع نیستند؛ assignment از Client در این endpoint تغییر نمی‌کند. |
+| `DELETE /proposals/{id}` | `ProposalController::destroy` | فقط پیش‌نویس تخصیص‌نیافته و بدون تاریخچه حذف می‌شود؛ endpoint و `Proposal` model هر دو relationship history را حفظ/حذف را مسدود می‌کنند. آزمون Feature در `RelationshipLifecycleTest` و `StudentProposalDeletionTest` وجود دارد. |
+| `POST /proposals/{id}/supervisor-review` | `ProposalReviewController::reviewBySupervisor` | status و review history داخل transaction ذخیره و relationshipهای وضعیت‌محور در همان transaction reconcile می‌شوند. |
+| `POST /proposals/{id}/department-review` | `ProposalReviewController::reviewByDepartmentHead` | status و referral اداریِ append-only داخل transaction ذخیره می‌شوند؛ سپس relationshipهای از قبل مجاز همان‌جا reconcile می‌شوند. این رویداد دفاع نیست و برای دانشجو DM ایجاد نمی‌کند. |
+| `POST /industry-liaison/proposals/{proposalId}/tracking-events` | `IndustryLiaisonWorkspaceController::recordEvent` | رویداد پیگیری اداری (`follow_up/status/final_result`) را append و `reconcileProposal` را در همان transaction اجرا می‌کند؛ بر pair مسئول↔دانشجو اثری ندارد و رأی/نمره/دفاع نیست. |
+| `PUT /industry-liaison/academic-groups` | `AcademicGroupController::updateManaged` | pivot با `sync` و reconcile همهٔ Proposalهای گروه‌های قبلی/جدید در یک transaction انجام می‌شوند؛ اعطای scope جدید از مسیر خود Liaison رد می‌شود. |
+| `POST /academic-staff/` | `AcademicStaffController::store` | حساب و گروه در transaction ایجاد و Proposalهای همان گروه reconcile می‌شوند؛ فقط relationshipهای منطبق با predicate معتبر ساخته می‌شوند. |
+| `PUT /academic-staff/{id}` | `AcademicStaffController::update` | نقش و گروه در transaction به‌روزرسانی و Proposalهای direct، historical و گروه‌های قدیم/جدید reconcile می‌شوند؛ `is_active` گیت دسترسی است، نه پایان خودکار episode. |
+| `PATCH /academic-staff/{id}/status` | `AcademicStaffController::updateStatus` | تغییر `is_active`، لغو tokenهای غیرفعال‌سازی و reconcile Proposalهای مرتبط در یک transaction؛ غیرفعال‌سازی access gate است و episode را نمی‌بندد. |
+| `POST /admin/users` | `AdminDashboardController::createUser` | ایجاد حساب، نقش، گروه، profile/pivot و reconcile Proposalهای مرتبط در transaction؛ فقط رابطه‌های دارای source معتبر ساخته می‌شوند. |
+| `PUT /admin/users/{user}` | `AdminDashboardController::updateUser` | role، group، `managed_group_ids` و `is_active` در transaction ذخیره و Proposalهای direct، historical و گروه‌های قدیم/جدید reconcile می‌شوند؛ فعال‌بودن جدا از episode ارزیابی می‌شود. |
+| `DELETE /admin/users/{user}` | `AdminDashboardController::deleteUser` | وجود `relationship_instances` در dependencies، hard delete را به غیرفعال‌سازی تبدیل می‌کند؛ reconcile داخل transaction انجام و episodeها/سوابق حفظ می‌شوند. گیت `is_active` دسترسی حساب را می‌بندد. Conversation membership مربوط به Phase 2 هنوز پیاده نشده است. |
+| `PUT /admin/groups/{group}` | `AdminDashboardController::updateGroup` | rename و وضعیت active گروه در transaction ذخیره و Proposalهای canonical/legacy مرتبط reconcile می‌شوند؛ rename با حفظ ID canonical episode را قطع نمی‌کند و deactivation رابطه‌های متکی به گروه را می‌بندد. |
+| `DELETE /admin/groups/{group}` | `AdminDashboardController::deleteGroup` | Proposal، پروفایل، تخصیص Liaison یا `relationship_instances` مرتبط مانع hard delete می‌شوند؛ گروه بی‌وابستگی قابل حذف است. |
+| `POST /admin/reset/proposals` | `AdminDashboardController::resetProposals` | فقط Proposalهای واجد شرایط و فاقد تاریخچهٔ صنعت و `relationship_instances` حذف می‌شوند؛ پرونده‌های دارای ledger حفظ و شمارش می‌شوند. Conversationها متعلق به Phase 2 هستند. |
 | `POST /academic-groups`، `POST /admin/groups` | `AcademicGroupController::store`، `AdminDashboardController::createGroup` | ایجاد گروه به‌تنهایی رابطهٔ فعال با پروندهٔ موجود ایجاد نمی‌کند؛ در تخصیص‌های بعدی، Resolver آن را لحاظ می‌کند. |
 
 **تطبیق routeها:** در routeهای نوشتنی فعلیِ `backend/routes/api.php` مسیر mutation دیگری برای نقش، گروه، تخصیص استاد، پرونده یا رویداد پیگیری اداری پیدا نشد؛ `POST /academic-groups` و `POST /admin/groups` نیز در ردیف گروه‌سازی آمده‌اند. مسیرهای ورود/خروج، تغییر گذرواژه، نمایش فهرست‌ها و دانلود فایل‌های Proposal relation را تغییر نمی‌دهند. `GET /proposals/track/{trackingCode}` خواندنی و رهگیری Proposal/پیگیری اداری است؛ آن را نباید UI نتیجه یا schedule دفاع تلقی کرد. هر اصلاح آیندهٔ نمایش اداری جدا از feature دفاع تعریف شود.
@@ -117,28 +117,29 @@ Proposal می‌تواند `approved` باقی بماند، درحالی‌که 
 
 | داده | مسیرهای نوشتن تأییدشده |
 |---|---|
-| `users.role`, `roles`, `academic_group_id`, `is_active` | `AuthController::register` و `AdminDashboardController::createUser` حساب می‌سازند؛ `AdminDashboardController::updateUser` نقش‌ها را از `User::assignRoles` می‌گذراند و group/active را ذخیره می‌کند؛ `AcademicStaffController::store/update/updateStatus` هم برای حساب‌های staff همین فیلدهای نقش/گروه/فعال را می‌نویسد؛ `deleteUser` در شاخهٔ نگه‌داری تاریخچه `is_active=false` می‌کند. `DatabaseSeeder`/`AdminUserSeeder` مقداردهی اولیه دارند. Migration `2026_12_25_000000_anonymize_test_student_account.php` مستقیم role/roles/active را برای حساب آزمون بازنویسی می‌کند. |
+| `users.role`, `roles`, `academic_group_id`, `is_active` | مسیرهای آنلاین در `AdminDashboardController::createUser/updateUser`, `AcademicStaffController::store/update/updateStatus` و `deleteUser` در transaction lifecycle-aware هستند؛ `AuthController::register` فقط حساب تازه می‌سازد و هنوز Proposal source ندارد. `DatabaseSeeder`/`AdminUserSeeder` فقط مقداردهی اولیه‌اند. Migration `2026_12_25_000000_anonymize_test_student_account.php` اکنون `role/roles` را دست‌نخورده می‌گذارد و فقط `is_active=false` می‌کند؛ این فیلد access gate است و predicate RelationshipInstance را تغییر نمی‌دهد. |
 | `student_profiles.academic_group_id` | `StudentProfileController::update`; ساخت/ویرایش حساب دانشجوی Admin و AcademicStaff با `studentProfile()->updateOrCreate`; Migrationهای canonical-group `2026_12_20...` و `2026_12_21...`; redaction مستقیم فیلدهای شخصی profile در `2026_12_25...` (نه group ID). |
-| `proposals.student_id`, `supervisor_id`, `academic_group_id`, `status` | ایجاد/ارسال در `ProposalController::store`; ارسال مجدد و status در `ProposalController::update`; تصمیم‌ها/status در `ProposalReviewController::reviewBySupervisor/reviewByDepartmentHead`; `AdminDashboardController::resetProposals` و `ProposalController::destroy` حذف انبوه/تکی‌اند، نه ویرایش assignment. Migration `2026_12_22...` `academic_group_id` را backfill می‌کند. مسیرهای review/creation باید hook lifecycle داشته باشند؛ reset و delete باید سابقهٔ relationship/conversation را نیز محافظت کنند. |
-| pivot `industry_liaison_academic_group` | `AcademicGroupController::updateManaged` و `AdminDashboardController::createUser/updateUser` با `managedAcademicGroups()->sync`; Migration ساخت جدول فقط schema است. `deleteUser`/`deleteGroup` حذف حساب/گروه را کنترل می‌کنند؛ FKها در pivot cascade دارند، پس حذف فیزیکی گروه/مسئول پس از افزودن episode تاریخی باید همچنان مسدود/به deactivate تبدیل شود. |
+| `proposals.student_id`, `supervisor_id`, `academic_group_id`, `status` | ایجاد/ارسال در `ProposalController::store`; resubmission در `ProposalController::update`; status در دو متد `ProposalReviewController`; همهٔ writeهای آنلاین mutation و reconcile را در transaction انجام می‌دهند. `resetProposals` و `destroy` حذف‌اند و `relationship_instances` را حفظ/guard می‌کنند. Migration `2026_12_22...` گروه canonical را پیش از ledger backfill می‌کند. |
+| pivot `industry_liaison_academic_group` | `AcademicGroupController::updateManaged` و `AdminDashboardController::createUser/updateUser` با `managedAcademicGroups()->sync`; تغییرات آنلاین با reconcile تراکنشی همراه‌اند. FKهای pivot cascade دارند، اما `deleteUser` و `deleteGroup` به‌دلیل relationship history hard delete را مسدود/به deactivate تبدیل می‌کنند. |
 | `proposal_industry_events` (referral/status/final result) | referral در `ProposalReviewController::reviewByDepartmentHead`; status/final_result و follow_up در `IndustryLiaisonWorkspaceController::recordEvent`; Migration `2026_12_23...` برای approvedهای قبلی referral درج می‌کند. Model جلوی Eloquent update/delete را می‌گیرد؛ استثنای redaction مستقیم Migration `2026_12_25...` در §۲.۲ توضیح داده شد. FK خود event به Proposal `RESTRICT` است و `resetProposals` پروندهٔ دارای هر industry event را کنار می‌گذارد. |
 
-همچنین `AdminDashboardController::updateGroup` با bulk Query Builder نام legacy متنی را در `users.academic_group` و `student_profiles.academic_group` عوض می‌کند، اما `academic_group_id`های canonical را دست نمی‌زند؛ این rename نباید episode را ببندد. `backend/routes/console.php` فقط command خواندنی `academic-groups:audit` دارد. در جست‌وجوی repository برای فایل‌های import/job/observer و الگوهای `ShouldQueue`, `Excel::`, `dispatch`, `upsert` مسیر اجرایی مرتبط دیگری پیدا نشد؛ این نتیجه نبود importer/Job فعلی را نشان می‌دهد، نه تضمین آینده. Migrationها و Seederها مسیر نوشتن زمان نصب/maintenance هستند و نباید به‌عنوان hook آنلاین lifecycle تلقی شوند. جست‌وجوی routeهای mutation در `backend/routes/api.php` نیز مسیر دیگری برای فیلدهای فهرست‌شده نشان نداد.
+همچنین `AdminDashboardController::updateGroup` نام‌های legacy را با bulk Query Builder در همان transaction تغییر می‌دهد و سپس `reconcileForGroups` را اجرا می‌کند؛ `academic_group_id`های canonical ثابت می‌مانند و rename به‌تنهایی episode را نمی‌بندد. `backend/routes/console.php` فقط command خواندنی `academic-groups:audit` دارد. جست‌وجوی repository برای import/job/observer و الگوهای `ShouldQueue`, `Excel::`, `dispatch`, `upsert` مسیر آنلاین دیگری نیافت؛ این نتیجه تضمین آینده نیست. Migrationها و Seederها hook آنلاین نیستند: migrationهای backfill گروه و Proposal پیش از ledger اجرا می‌شوند؛ Migration anonymization نقش‌ها را دست نمی‌زند و فقط access gate را خاموش می‌کند، بنابراین نیازی به runtime service ندارد. هر bulk/import آینده‌ای که منبع predicate را تغییر دهد باید lifecycle را در همان transaction فراخوانی کند یا پیش از فعال‌شدن پیام‌رسان با reconciliation کنترل‌شده اجرا شود.
 
-**اقدام لازم برای اجرای طرح:** hookهای write آنلاین بالا باید داخل همان transaction منبع و از یک LifecycleService مرکزی reconcile شوند؛ به‌ویژه bulk/rename/deactivation، حذف‌ها، registration و pivot sync باید در registry و تست endpoint پوشش داشته باشند. Seederها/Backfillهای موجود دادهٔ پیام تولید نمی‌کنند. هر bulk/import آینده باید صریحاً از همان سرویس عبور کند یا در زمان import غیرفعال، با reconcile کنترل‌شده پس از import بسته/ساخته شود؛ هیچ مسیر مستقیم جدیدی نباید lifecycle را دور بزند.
+**وضعیت پوشش:** routeهای mutation آنلاین فهرست‌شده در جدول بالا به LifecycleService وصل‌اند و endpoint tests برای تغییرهای کلیدی وجود دارد. مسیر مستقیم جدیدی برای mutation این منابع در `backend/routes/api.php` یا job/import فعلی پیدا نشد. هر مسیر جدید یا maintenance script که نقش/گروه/تخصیص/Proposal/event را تغییر دهد باید در این فهرست و تست‌ها افزوده شود.
 
 ### ۳.۱ تغییرات حفاظتی در مسیرهای حذف موجود
 
-- `deleteUser`: شمارش `conversation_participants`/`relationship_instances` در وابستگی‌های دارای سابقه؛ در حضور تاریخچه، فقط غیرفعال‌سازی/anonymization مطابق رفتار موجود، نه hard delete.
-- `resetProposals`: Proposalهای دارای relationship/conversation را از مجموعهٔ قابل reset خارج کند؛ پیام‌ها یا FKهایشان را cascade-delete نکند.
-- `destroy Proposal`: پیش‌نویس قابل حذف نباید هیچ relationship/conversation داشته باشد؛ `RESTRICT` در FK آخرین حفاظت باشد.
-- `deleteGroup`: وجود episode تاریخی، حتی بسته، مانع حذف فیزیکی باشد؛ در صورت نیاز گروه deactivate شود.
+**وضعیت Phase 1 — انجام‌شده:**
+- `deleteUser`: `relationship_instances` در شمارش dependencyهاست؛ دارای سابقه فقط deactivate می‌شود و history حفظ می‌ماند. `conversation_participants` هنوز متعلق به Phase 2 است.
+- `resetProposals`: Proposal دارای `relationship_instances` یا event اداری از reset مستثنا و در شمارش گزارش می‌شود؛ bulk delete فقط روی پرونده‌های واجد شرایط اجرا می‌شود.
+- `destroy Proposal`: فقط draft تخصیص‌نیافته و بدون history حذف می‌شود؛ endpoint، model guard و FK restrict لایه‌های حفاظت‌اند.
+- `deleteGroup`: هر `relationship_instances` وابسته حذف فیزیکی گروه را مسدود می‌کند؛ گروه در صورت نیاز باید deactivate شود.
 
-این اصلاحات برای حفظ طرح و تاریخچه‌اند و نباید behavior حفظ سوابق فعلی رد نهایی، اعلان‌ها یا پیگیری‌های اداری را تضعیف کنند.
+این کنترل‌ها حفظ تاریخچهٔ موجود رد نهایی، اعلان‌ها و پیگیری اداری را تضعیف نمی‌کنند. گفت‌وگوها/شرکت‌کنندگان گفتگو هنوز schema ندارند و در Phase 2 بررسی می‌شوند.
 
 ## ۴. طرح Schema پیشنهادی
 
-برای اجرای دقیق episode، یک جدول پشتیبانِ پنجم به نام `relationship_instances` ضروری است؛ چهار جدول پیام‌رسان زیر همان جداول اصلی‌اند. همهٔ نام‌ها و نوع‌های زیر طرح‌اند و باید با driver واقعی، نسخه Laravel و migrationهای موجود تطبیق داده شوند.
+Ledger `relationship_instances` در Phase 1 پیاده شده است؛ ستون‌ها و قیود جدول زیر قرارداد جاری migration `2026_12_23_000001_create_relationship_instances_table.php` را توصیف می‌کنند. چهار جدول گفتگو/پیام/پیوست پایین‌تر هنوز طرح Phase 2 هستند و باید با driver و نسخه Laravel هدف پیش از پیاده‌سازی تطبیق داده شوند.
 
 ### ۴.۱ `relationship_instances` — دوره‌های رابطه
 
@@ -278,10 +279,11 @@ Proposal می‌تواند `approved` باقی بماند، درحالی‌که 
 
 ### مرحلهٔ ۱ — ledger رابطه و lifecycle hooks
 
-- **کارها:** مدل/جدول `relationship_instances` additive؛ Resolver و LifecycleService؛ قفل و idempotency episode؛ اتصال hook به مسیرهای §۳. آزمون مسیرهای POST/PUT/DELETE واقعی با before/after؛ اضافه‌کردن وابستگی چت به `deleteUser`, `deleteGroup`, Proposal destroy و admin reset.
-- **Backend tests:** transition valid→invalid، invalid→valid با episode جدید، بدون تغییر، multi-role حفظ رابطه، group rename بدون قطع، group deactivation/assignment removal، reset/delete محافظت‌شده و retry/هم‌زمانی. برای pairهای مجاز مسئول↔استاد/مدیر گروه، `final_result`/status terminal باید episode اداری را ببندد و status بازِ بعدی با episode تازه بازگردد؛ رویداد و تاریخچه تغییر/حذف نشود. هیچ تستی این فیلدها را رأی/نتیجهٔ دفاع تلقی نکند و هیچ تستی pair مسئول↔دانشجو را مجاز نکند.
-- **Frontend tests:** آزمون API/helper برای mapping وضعیت relationship-open/ended، هنوز بدون ارسال واقعی.
-- **ریسک:** یک مسیر mutation جاافتاده یا bulk write بیرون سرویس می‌تواند episode را دیر ببندد؛ مسیرهای بالای جدول باید به‌عنوان release checklist پوشش داده شوند.
+- **وضعیت:** پیاده‌سازی Backend در مخزن موجود است؛ هنوز gate تأیید نهایی این Phase بسته نشده است. `relationship_instances`، Resolver، LifecycleService، hookهای routeهای §۳، idempotency episode و حفاظت حذف/تاریخچه پیاده شده‌اند.
+- **پوشش Backend:** Feature tests برای transition valid→invalid→valid، retry ثبت Proposal، چند Proposal با یک زوج، review، تغییر گروه/نقش/تخصیص Liaison، deactivation، terminal event/reopen و حفاظت history وجود دارند. `final_result`/status terminal برای pairهای مجاز Liaison episode را می‌بندد؛ status بازِ بعدی episode تازه می‌سازد؛ رویدادهای منبع باقی می‌مانند.
+- **آخرین گزارش محلیِ پیش از این اصلاحات:** 161 passed، 2 skipped؛ این عدد نتیجهٔ تغییرات این بازبینی (Migration guard و تست حفظ ledger) نیست. دو guard صریح موجودند: archive download در نبود `ZipArchive` skip می‌شود (`IndustryLiaisonWorkspaceTest`)؛ تست race در نبود هر یک از `pdo_sqlite` یا `pcntl` skip می‌شود (`ProposalIdempotencyConcurrencyTest`). تست race خودش تنظیم اتصال را موقتاً به فایل SQLite تازه در `sys_get_temp_dir()` می‌برد و config را restore می‌کند؛ با PHP/dependencies و هر دو extension قابل اجراست و به DB اصلی نیاز ندارد. تا اجرای آن، race بین دو process به‌طور تجربی تأیید نشده است.
+- **موارد باقی‌مانده برای gate:** اجرای کامل suite در محیط دارای PHP/Composer؛ اجرای صریح concurrency test با `pdo_sqlite` و `pcntl`; مرور نهایی و تأیید Phase 1. Phase 2 شروع نشده است.
+- **ریسک:** هر write path تازه، raw import یا maintenance migration که role/group/Proposal/referral را تغییر دهد باید به registry افزوده شود؛ eventهای runtime همین حالا در transaction reconcile می‌شوند.
 
 ### مرحلهٔ ۲ — schema اصلی پیام و مدل‌ها
 
@@ -319,39 +321,23 @@ Proposal می‌تواند `approved` باقی بماند، درحالی‌که 
 - **Frontend tests:** `npm test`, `npm run build`, تست دستی/مرورگری Inbox برای هر پنج پنل و role switch؛ بدون ایجاد دادهٔ واقعی در دیتابیس اصلی.
 - **ریسک:** rollout ناموفق ممکن است اعلان تکراری، مسیر فایل عمومی یا تاریخچهٔ ناقص بسازد؛ rollback فقط feature flag/کد باشد، نه حذف جدول/داده؛ داده‌های پیام و اعلان پس از rollback حفظ شوند.
 
-## ۱۰. فایل‌های درگیر در پیاده‌سازی آینده
+## ۱۰. وضعیت فایل‌های اجرایی و دامنهٔ باقی‌مانده
 
-### Backend — فایل‌های جدید
+### Phase 1 — پیاده‌سازی‌شده در Backend (در انتظار تأیید نهایی)
 
-- `backend/database/migrations/*_create_relationship_instances_table.php`
-- `backend/database/migrations/*_create_conversations_table.php`
-- `backend/database/migrations/*_create_conversation_participants_table.php`
-- `backend/database/migrations/*_create_messages_table.php`
-- `backend/database/migrations/*_create_message_attachments_table.php`
-- `backend/app/Models/RelationshipInstance.php`, `Conversation.php`, `ConversationParticipant.php`, `Message.php`, `MessageAttachment.php`
-- `backend/app/Services/Messaging/RelationshipResolver.php`
-- `backend/app/Services/Messaging/RelationshipLifecycleService.php`
-- `backend/app/Services/Messaging/ConversationAuthorization.php`
-- `backend/app/Services/Messaging/ConversationService.php`
-- `backend/app/Services/Messaging/MessageService.php`
-- `backend/app/Services/Messaging/PrivateAttachmentService.php`
-- کنترلرها/Requestها برای Conversations، Messages و Attachments؛ مسیر دقیق با قرارداد نهایی تثبیت شود.
-- تست‌های Feature/Unit متناظر برای relationship lifecycle، API، فایل، اعلان و حفظ تاریخچه.
+- `backend/database/migrations/2026_12_23_000001_create_relationship_instances_table.php`
+- `backend/app/Models/RelationshipInstance.php`, `Proposal.php`
+- `backend/app/Services/Messaging/RelationshipResolver.php`, `RelationshipLifecycleService.php`
+- Hookهای موجود در `StudentProfileController`, `ProposalController`, `ProposalReviewController`, `IndustryLiaisonWorkspaceController`, `AcademicStaffController`, `AcademicGroupController` و `AdminDashboardController`؛ وضعیت و مسیر هرکدام در §۳ آمده است.
+- Feature coverage در `RelationshipLifecycleTest.php` و تست‌های موجود deletion/anonymization/review. تست race در `ProposalIdempotencyConcurrencyTest.php` شرط extension دارد و در صورت skip باید جداگانه اجرا شود.
 
-### Backend — فایل‌های موجودی که باید تغییر کنند
+### Phase 2+ — باقی‌مانده و هنوز آغازنشده
 
-- `backend/routes/api.php` — endpointهای پیام‌رسان تحت auth+active و rate limit.
-- `backend/app/Http/Controllers/Api/StudentProfileController.php` — `update`.
-- `backend/app/Http/Controllers/Api/ProposalController.php` — `store`, `update`, `destroy`.
-- `backend/app/Http/Controllers/Api/ProposalReviewController.php` — `reviewBySupervisor`, `reviewByDepartmentHead`.
-- `backend/app/Http/Controllers/Api/IndustryLiaisonWorkspaceController.php` — `recordEvent` باید برای pairهای اداریِ از قبل مجاز به LifecycleService وصل شود؛ معنای رویدادهای اداری به دفاع تغییر نکند. Feature دفاع controller/route مستقلِ فاز بعد می‌خواهد.
-- `backend/app/Http/Controllers/Api/AcademicStaffController.php` — `store`, `update`, `updateStatus`.
-- `backend/app/Http/Controllers/Api/AcademicGroupController.php` — `store`, `updateManaged`.
-- `backend/app/Http/Controllers/Api/AdminDashboardController.php` — `createUser`, `updateUser`, `deleteUser`, `createGroup`, `updateGroup`, `deleteGroup`, `resetProposals`.
-- `backend/app/Models/User.php`, `Proposal.php`, `AcademicGroup.php`, `ProposalIndustryEvent.php` — روابط ORM/قیدهای لازم، بدون تغییر تاریخچهٔ موجود.
-- `backend/app/Support/InternalNotificationWriter.php` — در صورت نیاز helper اعلان dedupe؛ متن عمومی و recipient-only.
-- `backend/config/filesystems.php` و محیط deploy — اطمینان از disk خصوصی؛ secret/path واقعی در Git ثبت نشود.
-- فایل‌های test موجود: `InternalNotificationsTest.php`, `AdminProposalResetTest.php`, `AdminDeletionSafetyTest.php`, `IndustryLiaisonAdministrativeTrackingTest.php`, `StudentProposalDeletionTest.php`, `SupervisorDashboardWorkflowTest.php`, `DepartmentHeadDashboardWorkflowTest.php`, `ProposalMigrationPreservationTest.php`.
+- additive migrations و مدل‌ها برای `conversations`, `conversation_participants`, `messages`, `message_attachments`؛ هیچ‌یک هنوز پیاده نشده‌اند.
+- `ConversationAuthorization`, `ConversationService`, `MessageService`, `PrivateAttachmentService` و کنترلرها/Requestهای API گفت‌وگو، پیام و پیوست.
+- `backend/routes/api.php` — routeهای پیام‌رسان با auth+active، membership checks و rate limits.
+- اتصال UI مشترک Inbox به پنل‌ها و تست‌های API/UI مربوط؛ اعلان فعلی جایگزین Inbox نیست.
+- تست‌های IDOR، دو عضو، پیام/پیوست خصوصی، read receipts، و race بین بستن رابطه و ارسال پیام.
 
 ### Frontend — فایل‌های جدید/موجود
 

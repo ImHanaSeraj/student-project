@@ -9,6 +9,7 @@ use App\Models\ProposalFile;
 use App\Models\ProposalIndustryEvent;
 use App\Models\StudentProfile;
 use App\Models\User;
+use App\Services\Messaging\RelationshipLifecycleService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -25,6 +26,8 @@ class TestStudentAnonymizationTest extends TestCase
         // Simulate the legacy database state before the anonymization migration has been applied.
         DB::table('blocked_account_emails')->delete();
         $admin = $this->user('anonymization.admin@example.test', 'Kept Admin', 'admin', $group);
+        $admin->roles = ['admin', 'supervisor'];
+        $admin->save();
         $adminBefore = $admin->only(['id', 'name', 'email', 'role', 'is_active', 'password']);
         $target = $this->user('student@test.com', 'Test Student', 'student', $group);
         $target->studentProfile()->create([
@@ -45,6 +48,11 @@ class TestStudentAnonymizationTest extends TestCase
             'methodology' => 'روش اجرایی آزمون.',
             'status' => 'approved',
         ]);
+        $lifecycle = app(RelationshipLifecycleService::class);
+        $relationship = $lifecycle->reconcileProposal($proposal)
+            ->firstWhere('relationship_type', 'student_supervisor');
+        $this->assertNotNull($relationship);
+
         $approval = ProposalApproval::create([
             'proposal_id' => $proposal->id,
             'reviewer_id' => $target->id,
@@ -128,6 +136,16 @@ class TestStudentAnonymizationTest extends TestCase
             'academic_group_id' => $group->id,
         ]);
         $this->assertDatabaseHas('proposals', ['id' => $proposal->id, 'student_id' => $target->id]);
+        $this->assertDatabaseHas('relationship_instances', [
+            'id' => $relationship->id,
+            'proposal_id' => $proposal->id,
+            'participant_low_id' => $relationship->participant_low_id,
+            'participant_high_id' => $relationship->participant_high_id,
+            'source_key' => $relationship->source_key,
+            'ended_at' => null,
+        ]);
+        $this->assertSame($relationship->id, $lifecycle->reconcileProposal($proposal->fresh())
+            ->firstWhere('relationship_type', 'student_supervisor')?->id);
         $this->assertDatabaseHas('proposal_approvals', ['id' => $approval->id, 'proposal_id' => $proposal->id]);
         $this->assertDatabaseHas('proposal_files', ['id' => $file->id, 'file_path' => 'proposals/opaque-proof.pdf']);
         $this->assertDatabaseHas('proposal_industry_events', ['id' => $event->id, 'proposal_id' => $proposal->id, 'actor_name' => 'Anonymized Test Account']);
@@ -178,6 +196,27 @@ class TestStudentAnonymizationTest extends TestCase
         $this->getJson('/api/admin/reports')
             ->assertOk()
             ->assertJsonMissing(['id' => $target->id, 'email' => 'student@test.com']);
+    }
+
+    public function test_anonymization_migration_refuses_to_mutate_an_unrecognized_operational_account(): void
+    {
+        $group = AcademicGroup::query()->findOrFail(1);
+        DB::table('blocked_account_emails')->delete();
+        $account = $this->user('student@test.com', 'Operations Supervisor', 'supervisor', $group);
+        $before = $account->only(['name', 'email', 'role', 'roles', 'is_active', 'password']);
+        $migration = require database_path('migrations/2026_12_25_000000_anonymize_test_student_account.php');
+
+        try {
+            $migration->up();
+            $this->fail('The migration must refuse an account that does not match its known test identity.');
+        } catch (\RuntimeException $exception) {
+            $this->assertStringContainsString('manual review is required', $exception->getMessage());
+        }
+
+        $this->assertSame($before, $account->fresh()->only(['name', 'email', 'role', 'roles', 'is_active', 'password']));
+        $this->assertDatabaseMissing('blocked_account_emails', [
+            'email_hash' => hash('sha256', 'student@test.com'),
+        ]);
     }
 
     public function test_seeders_do_not_recreate_the_removed_test_student_email(): void
