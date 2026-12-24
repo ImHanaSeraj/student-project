@@ -1,9 +1,9 @@
 # فاز ۱۷ — برنامهٔ اجرایی فنی پیام‌رسان داخلی
 
-**وضعیت:** برنامهٔ فنی پیشنهادی برای پیاده‌سازی؛ هنوز اجرا نشده است
-**سند مبنا:** [`phase-17-internal-messaging-design.md`](phase-17-internal-messaging-design.md)
-**دامنه:** پیام‌رسان خصوصی دونفره برای `student`، `supervisor`، `department_head`، `industry_liaison` و `admin`
-**محدودیت این مرحله:** فقط این برنامهٔ مستنداتی تهیه شده است؛ کد، Migration و دیتابیس تغییر نکرده‌اند.
+- **وضعیت:** برنامهٔ فنی پیشنهادی برای پیاده‌سازی؛ هنوز اجرا نشده است
+- **سند مبنا:** [`phase-17-internal-messaging-design.md`](phase-17-internal-messaging-design.md)
+- **دامنه:** پیام‌رسان خصوصی دونفره برای `student`، `supervisor`، `department_head`، `industry_liaison` و `admin`
+- **محدودیت این مرحله:** فقط این برنامهٔ مستنداتی تهیه شده است؛ کد، Migration و دیتابیس تغییر نکرده‌اند.
 
 ## ۱. اصولی که همهٔ مراحل باید رعایت کنند
 
@@ -43,7 +43,13 @@
 | `supervisor_department_head` | Proposal مشخص، استاد تخصیص‌یافته و مدیر گروه همان گروه؛ Proposal در یکی از وضعیت‌های `supervisor_approved`، `department_review` یا `approved` است. | تغییر استاد/گروه، ازدست‌رفتن نقش، یا خروج Proposal از این محدوده (برای نمونه درخواست اصلاح/رد). اگر بعداً دوباره وارد محدوده شود، نمونهٔ تازه ساخته می‌شود. |
 | `industry_liaison_student`, `industry_liaison_supervisor`, `industry_liaison_department_head` | Proposal در وضعیت `approved` و دارای رویداد `referral` است؛ مسئول ارتباط با صنعت نقش لازم دارد و به گروه canonical/legacy همان پرونده تخصیص دارد؛ طرف دیگر یکی از دانشجو، استاد تخصیص‌یافته یا مدیر گروه همان پرونده است. منبع، Proposal و رویداد ارجاع است. | حذف/لغو اعتبار ارجاع، خروج Proposal از وضعیت approved، ازبین‌رفتن تخصیص مسئول به گروه، غیرفعال‌شدن گروه، تغییر طرف پرونده/گروه، یا ازبین‌رفتن نقش لازم. |
 
-برای رابطهٔ ارتباط با صنعت، آخرین رویداد اداری مؤثر نیز بخشی از predicate است: `referred`، `in_progress` و `awaiting_response` باز می‌مانند؛ `completed` و `closed` دوره را می‌بندند. ثبت `final_result` نیز پایان دوره محسوب می‌شود. تغییر میان وضعیت‌های باز یک دوره را حفظ می‌کند. پس از وضعیت پایانی یا نتیجهٔ نهایی، فقط ثبت یک رویداد وضعیتِ بازِ جدید دورهٔ رابطهٔ جدید می‌سازد. سوابق append-only قبلی دست‌نخورده می‌مانند.
+**انطباق با Backend فعلی:** Migration `2026_12_23_000000_create_proposal_industry_events_table.php` فیلدهای `event_type`، `administrative_status` و `result_status` را از نوع `string(40)` تعریف می‌کند، نه enum/constraint؛ مقادیر مجاز در `IndustryLiaisonWorkspaceController::recordEvent` اعتبارسنجی می‌شوند. Controller اجازهٔ `event_type`های `follow_up`، `status` و `final_result` را می‌دهد؛ `referral` فقط از گردش‌کار تأیید مدیر گروه ساخته می‌شود و در این endpoint قابل ارسال نیست. برای `status` مقادیر مجاز دقیقاً `referred`، `in_progress`، `awaiting_response`، `completed` و `closed` هستند. برای `final_result`، مقادیر `result_status` عبارت‌اند از `successful`، `partially_successful`، `unsuccessful` و `cancelled`. `follow_up`، `status` و `final_result` هر سه رویدادهای مستقل‌اند؛ فقط `status`، `administrative_status` و فقط `final_result`، `result_status` لازم دارد. Model `ProposalIndustryEvent`، به‌دلیل نداشتن `updated_at`، رویدادها را append-only می‌کند و update/delete را رد می‌کند.
+
+Migration بالا برای Proposalهای قبلاً تأییدشده‌ای که referral نداشتند، رویداد `referral` را به‌صورت backfill اضافه می‌کند؛ `down()` آن عمداً غیرقابل‌بازگشت است. این Migration در ممیزی حاضر اجرا نشده است و در پیاده‌سازی پیام‌رسان نباید به‌عنوان مسیر ایجاد یا حذف episodeهای تاریخی استفاده شود.
+
+**قاعدهٔ پیشنهادی lifecycle:** `referred`، `in_progress` و `awaiting_response` وضعیت‌های بازند؛ `completed`، `closed` و هر `final_result` دورهٔ جاری را می‌بندند. وضعیت مؤثر برای episode جدید باید از آخرین رویداد مرتبط برحسب ترتیب ثبت append-only (شناسهٔ رویداد) به‌دست آید، نه تاریخ `occurred_at` قابل‌ورود توسط کاربر. رویداد status باز که پس از یک وضعیت پایانی ثبت شود، episode تازه می‌سازد؛ رویدادهای قدیمی و episodeهای بسته دست‌نخورده می‌مانند.
+
+**تفاوت مهم با منطق نمایش فعلی:** برای Proposalهای `approved`، `track` و `publicTrackingWorkflow` وجودِ هر رویداد `final_result` یا هر `administrative_status` از نوع `completed/closed` را کافی برای نهایی‌شدن پیگیری می‌دانند؛ نوع `result_status` نتیجه (موفق/ناموفق/لغوشده) این شرط را عوض نمی‌کند. `publicAdministrativeStatusLabel` از سوی دیگر رویدادهای `referral/status/final_result` را با `occurred_at` و سپس شناسه مرتب و آخرین را نمایش می‌دهد. بنابراین reopen lifecycle که بالا پیشنهاد شد هنوز با منطق نمایش فعلی سازگار نیست. هنگام پیاده‌سازی باید محاسبهٔ `administrativeComplete` و برچسب/گردش‌کار در `ProposalController` به قاعدهٔ episode و ترتیب append همسو شوند، درحالی‌که `proposal_industry_events` همچنان تغییرناپذیر بماند.
 
 > مدیر سامانه در فهرست رابطه‌های بالا نیست. هر سناریوی پشتیبانی با مدیر باید جداگانه تصویب شود و او را عضو صریح یکی از دو طرف کند؛ نقش admin هیچ دسترسی سراسری ایجاد نمی‌کند.
 
@@ -82,6 +88,8 @@
 | `DELETE /admin/groups/{group}` | `AdminDashboardController::deleteGroup` | حذف گروهِ دارای وابستگی فعلاً با 409 رد می‌شود؛ relationship history نیز باید وابستگی دائمی و مانع حذف فیزیکی باشد. گروه بی‌وابستگی قابل حذف باقی می‌ماند. |
 | `POST /admin/reset/proposals` | `AdminDashboardController::resetProposals` | reset فعلی بعضی Proposalهای غیرردشده و فاقد تاریخچهٔ صنعت را حذف می‌کند. قبل از حذف باید وجود هر conversation/relationship instance هم بررسی شود؛ پروندهٔ دارای تاریخچهٔ پیام باید حفظ و در شمارش گزارش شود. |
 | `POST /academic-groups`، `POST /admin/groups` | `AcademicGroupController::store`، `AdminDashboardController::createGroup` | ایجاد گروه به‌تنهایی رابطهٔ فعال با پروندهٔ موجود ایجاد نمی‌کند؛ در تخصیص‌های بعدی، Resolver آن را لحاظ می‌کند. |
+
+**تطبیق routeها:** در routeهای نوشتنی فعلیِ `backend/routes/api.php` مسیر mutation دیگری برای نقش، گروه، تخصیص استاد، پرونده، referral یا وضعیت اداری پیدا نشد؛ `POST /academic-groups` و `POST /admin/groups` نیز در ردیف گروه‌سازی آمده‌اند. مسیرهای ورود/خروج، تغییر گذرواژه، نمایش فهرست‌ها و دانلود فایل‌های Proposal relation را تغییر نمی‌دهند. `GET /proposals/track/{trackingCode}` هم فقط خواندنی است و مسیر قطع رابطه محسوب نمی‌شود، اما چون منطق نمایش وضعیت نهایی را دارد باید هنگام اضافه‌شدن قاعدهٔ reopen با lifecycle همسو شود.
 
 **سیاست کامل‌بودن فهرست:** پیش از merge، تمام writeهای مستقیم روی `users.roles/role/academic_group_id/is_active`، `student_profiles.academic_group_id`، `proposals.student_id/supervisor_id/academic_group_id/status`، pivot مسئول–گروه و رویدادهای referral/status با `rg`/بازبینی مجدد پوشش داده شوند. `User::assignRoles` و هر Job، Seeder یا import آینده نباید مسیر دورزدن lifecycle داشته باشند. Seeder برای تولید پیام یا بازنشانی دادهٔ واقعی استفاده نمی‌شود.
 
@@ -137,8 +145,8 @@
 | ستون | نوع/قید پیشنهادی | کاربرد |
 |---|---|---|
 | `id` | bigint PK | شناسهٔ ردیف |
-| `conversation_id` | FK conversations, `RESTRICT`, index | گفتگوی والد |
-| `user_id` | FK users, `RESTRICT`, index | شناسهٔ ثابت حساب |
+| `conversation_id` | FK `conversations`, `RESTRICT`, `index` | گفتگوی والد |
+| `user_id` | FK `users`, `RESTRICT`, `index` | شناسهٔ ثابت حساب |
 | `joined_at` | timestamp | زمان عضویت |
 | `created_at` | timestamp | نگه‌داری |
 
@@ -229,52 +237,53 @@
 
 ### مرحلهٔ ۰ — قرارداد و baseline
 
-**کارها:** تثبیت predicateها/terminal statusها، truth table رابطه‌ها، قرارداد endpoint و caps فایل؛ تهیهٔ baseline تست‌های موجود در DB تست مجزا؛ بازبینی تمام نوشتن‌های مستقیم مدل‌های منبع.
-**Backend tests:** تست‌های unit برای ماتریس رابطه بر اساس fixtureهای ساختگی؛ هیچ DB اصلی/دادهٔ واقعی.
-**Frontend tests:** تست helperهای مدل status/role و مرور مسیر پنل‌ها؛ هنوز UI پیام اضافه نمی‌شود.
-**ریسک:** legacy group values و رفتار status می‌تواند تعریف رابطه را مبهم کند؛ پیش از schema باید با منطق فعلی تطبیق داده شود.
+- **کارها:** تثبیت predicateها/terminal statusها، truth table رابطه‌ها، قرارداد endpoint و caps فایل؛ تهیهٔ baseline تست‌های موجود در DB تست مجزا؛ بازبینی تمام نوشتن‌های مستقیم مدل‌های منبع.
+- **Backend tests:** تست‌های unit برای ماتریس رابطه بر اساس fixtureهای ساختگی؛ هیچ DB اصلی/دادهٔ واقعی.
+- **Frontend tests:** تست helperهای مدل status/role و مرور مسیر پنل‌ها؛ هنوز UI پیام اضافه نمی‌شود.
+- **ریسک:** legacy group values و رفتار status می‌تواند تعریف رابطه را مبهم کند؛ پیش از schema باید با منطق فعلی تطبیق داده شود.
 
 ### مرحلهٔ ۱ — ledger رابطه و lifecycle hooks
 
-**کارها:** مدل/جدول `relationship_instances` additive؛ Resolver و LifecycleService؛ قفل و idempotency episode؛ اتصال hook به مسیرهای §۳. آزمون مسیرهای POST/PUT/DELETE واقعی با before/after؛ اضافه‌کردن وابستگی چت به `deleteUser`, `deleteGroup`, Proposal destroy و admin reset.
-**Backend tests:** transition valid→invalid، invalid→valid با episode جدید، بدون تغییر، multi-role حفظ رابطه، group rename بدون قطع، group deactivation/assignment removal، referral active→terminal/final_result→active episode تازه، عدم حذف/بازنویسی eventها، reset/delete محافظت‌شده، retry/هم‌زمانی.
-**Frontend tests:** آزمون API/helper برای mapping وضعیت relationship-open/ended، هنوز بدون ارسال واقعی.
-**ریسک:** یک مسیر mutation جاافتاده یا bulk write بیرون سرویس می‌تواند episode را دیر ببندد؛ مسیرهای بالای جدول باید به‌عنوان release checklist پوشش داده شوند.
+- **کارها:** مدل/جدول `relationship_instances` additive؛ Resolver و LifecycleService؛ قفل و idempotency episode؛ اتصال hook به مسیرهای §۳. آزمون مسیرهای POST/PUT/DELETE واقعی با before/after؛ اضافه‌کردن وابستگی چت به `deleteUser`, `deleteGroup`, Proposal destroy و admin reset.
+- **Backend tests:** transition valid→invalid، invalid→valid با episode جدید، بدون تغییر، multi-role حفظ رابطه، group rename بدون قطع، group deactivation/assignment removal، referral active→terminal/final_result→active episode تازه، عدم حذف/بازنویسی eventها، reset/delete محافظت‌شده، retry/هم‌زمانی.
+- **Frontend tests:** آزمون API/helper برای mapping وضعیت relationship-open/ended، هنوز بدون ارسال واقعی.
+- **ریسک:** یک مسیر mutation جاافتاده یا bulk write بیرون سرویس می‌تواند episode را دیر ببندد؛ مسیرهای بالای جدول باید به‌عنوان release checklist پوشش داده شوند.
 
 ### مرحلهٔ ۲ — schema اصلی پیام و مدل‌ها
 
-**کارها:** Migrationهای additive برای `conversations`, `conversation_participants`, `messages`, `message_attachments`، FKهای restrict/indexها، invariant دو عضو و مدل‌های Eloquent. اجرای تست Migration فقط در پایگاه تست خالی و تست حفظ داده با fixture؛ هیچ `migrate:fresh` روی DB اصلی.
-**Backend tests:** up/down در DB موقت (down فقط برای پایگاه تست disposable)، FK/restrict، unique/idempotency، pagination index، عضویت دقیقاً دو نفر، حفظ همهٔ جداول notification/history موجود در fixture pre-migration.
-**Frontend tests:** تست قرارداد types/serialization یا API parsing با نمونه‌های fixture.
-**ریسک:** تفاوت MySQL/SQLite در check constraints، nullable unique و JSON؛ migration باید روی DBهای واقعاً پشتیبانی‌شده verify شود، بدون دست‌کاری دادهٔ production.
+- **کارها:** Migrationهای additive برای `conversations`, `conversation_participants`, `messages`, `message_attachments`، FKهای restrict/indexها، invariant دو عضو و مدل‌های Eloquent. اجرای تست Migration فقط در پایگاه تست خالی و تست حفظ داده با fixture؛ هیچ `migrate:fresh` روی DB اصلی.
+- **Backend tests:** up/down در DB موقت (down فقط برای پایگاه تست disposable)، FK/restrict، unique/idempotency، pagination index، عضویت دقیقاً دو نفر، حفظ همهٔ جداول notification/history موجود در fixture pre-migration.
+- **Frontend tests:** تست قرارداد types/serialization یا API parsing با نمونه‌های fixture.
+- **ریسک:** تفاوت MySQL/SQLite در check constraints، nullable unique و JSON؛ migration باید روی DBهای واقعاً پشتیبانی‌شده verify شود، بدون دست‌کاری دادهٔ production.
 
 ### مرحلهٔ ۳ — سرویس مجوز و متن/Inbox API
 
-**کارها:** Authorization/Conversation/Message services، APIهای فهرست، create-or-get، تاریخچه، ارسال متن، رسید خواندن؛ routeها فقط auth+active؛ rate limiting و responseهای بی‌نشت.
-**Backend tests:** ماتریس پنج نقش/زوج مجاز، role switching با یک Inbox، admin non-member forbidden، IDOR، participant سوم، inactive account، closed history read-only، relation reactivation creates new conversation، XSS as plain text، pagination، idempotent send، read receipt فقط گیرنده، race ارسال/قطع رابطه.
-**Frontend tests:** `frontend/tests/internal-messaging-api.test.js` (Node test/fetch mock): request, auth header, pagination, 409 relationship-ended, 401/403 و retry/cancel.
-**ریسک:** کش‌کردن عضویت/رابطه در UI یا API می‌تواند write پس از revoke را بپذیرد؛ هر write باید سروری و transactional validate شود.
+- **کارها:** Authorization/Conversation/Message services، APIهای فهرست، create-or-get، تاریخچه، ارسال متن، رسید خواندن؛ routeها فقط auth+active؛ rate limiting و responseهای بی‌نشت.
+- **Backend tests:** ماتریس پنج نقش/زوج مجاز، role switching با یک Inbox، admin non-member forbidden، IDOR، participant سوم، inactive account، closed history read-only، relation reactivation creates new conversation، XSS as plain text، pagination، idempotent send، read receipt فقط گیرنده، race ارسال/قطع رابطه.
+- **Frontend tests:** `frontend/tests/internal-messaging-api.test.js` (Node test/fetch mock): request, auth header, pagination, 409 relationship-ended, 401/403 و retry/cancel.
+- **ریسک:** کش‌کردن عضویت/رابطه در UI یا API می‌تواند write پس از revoke را بپذیرد؛ هر write باید سروری و transactional validate شود.
 
 ### مرحلهٔ ۴ — upload و download خصوصی
 
-**کارها:** PrivateAttachmentService، quarantine، allowlist، quota، stream endpoint و پاک‌سازی orphan؛ download از مسیر API احراز‌شده، نه URL مستقیم.
-**Backend tests:** MIME spoof، پسوند نامعتبر، oversize، path traversal، نام خطرناک، فایل quarantine، attachment IDOR، non-member/inactive، دانلود پس از قطع رابطه برای اعضای فعال، no-store/nosniff، DB rollback و orphan cleanup؛ تست stream روی disk موقت.
-**Frontend tests:** FormData (بدون set دستی Content-Type boundary)، upload progress/error، نمایش خطای 413/415، لینک download از endpoint auth؛ Node test و مرورگر smoke در همهٔ نقش‌ها.
-**ریسک:** نبود antivirus/storage private در محیط deploy، orphan فایل، حجم و هزینهٔ ذخیره‌سازی؛ rollout تا تأیید disk و backup متوقف بماند.
+- **کارها:** PrivateAttachmentService، quarantine، allowlist، quota، stream endpoint و پاک‌سازی orphan؛ download از مسیر API احراز‌شده، نه URL مستقیم.
+
+- **Backend tests:** MIME spoof، پسوند نامعتبر، oversize، path traversal، نام خطرناک، فایل quarantine، attachment IDOR، non-member/inactive، دانلود پس از قطع رابطه برای اعضای فعال، no-store/nosniff، DB rollback و orphan cleanup؛ تست stream روی disk موقت.
+- **Frontend tests:** FormData (بدون set دستی Content-Type boundary)، upload progress/error، نمایش خطای 413/415، لینک download از endpoint auth؛ Node test و مرورگر smoke در همهٔ نقش‌ها.
+- **ریسک:** نبود antivirus/storage private در محیط deploy، orphan فایل، حجم و هزینهٔ ذخیره‌سازی؛ rollout تا تأیید disk و backup متوقف بماند.
 
 ### مرحلهٔ ۵ — اعلان، Inbox مشترک و اتصال پنل‌ها
 
-**کارها:** اعلان عمومی و dedupe پس از پیام موفق؛ component مشترک Inbox/conversation/messages/attachments؛ mount در Dashboardهای پنج‌گانه بدون نقش‌محوری داده؛ کنتراست/RTL/keyboard.
-**Backend tests:** recipient-only notification، عدم نشت body/file name، inactive recipient، dedupe در retry، notification read از message read جدا، حفظ `InternalNotificationsTest`.
-**Frontend tests:** `frontend/tests/internal-messaging-ui.test.js` با روش قابل پشتیبانی توسط test stack فعلی (Node test برای pure helpers و API mocks؛ مرورگر smoke برای interaction)، plus `internal-notifications.test.js`: unread badge، refresh، thread closed read-only، disabled account، same Inbox در role switch، attachment state، empty/error/loading/RTL/keyboard در پنج پنل.
-**ریسک:** تغییر Inbox در پنل Admin نباید به‌اشتباه دسترسی محتوایی برای admin بدهد؛ اعلان‌های فعلی و ساختار پنج داشبورد نباید regression کنند.
+- **کارها:** اعلان عمومی و dedupe پس از پیام موفق؛ component مشترک Inbox/conversation/messages/attachments؛ mount در Dashboardهای پنج‌گانه بدون نقش‌محوری داده؛ کنتراست/RTL/keyboard.
+- **Backend tests:** recipient-only notification، عدم نشت body/file name، inactive recipient، dedupe در retry، notification read از message read جدا، حفظ `InternalNotificationsTest`.
+- **Frontend tests:** `frontend/tests/internal-messaging-ui.test.js` با روش قابل پشتیبانی توسط test stack فعلی (Node test برای pure helpers و API mocks؛ مرورگر smoke برای interaction)، plus `internal-notifications.test.js`: unread badge، refresh، thread closed read-only، disabled account، same Inbox در role switch، attachment state، empty/error/loading/RTL/keyboard در پنج پنل.
+- **ریسک:** تغییر Inbox در پنل Admin نباید به‌اشتباه دسترسی محتوایی برای admin بدهد؛ اعلان‌های فعلی و ساختار پنج داشبورد نباید regression کنند.
 
 ### مرحلهٔ ۶ — یکپارچه‌سازی، امنیت و rollout
 
-**کارها:** اجرای کل suite روی DB تست؛ audit route/middleware/rate limits/logging/cache/storage; تطبیق تعداد رابطه‌ها و حفاظت داده؛ feature flag محدود، سپس فعال‌سازی تدریجی؛ مانیتور outbox، error 409، orphan و storage.
-**Backend tests:** کل suite Laravel؛ رگرسیون `AdminDeletionSafetyTest`, `AdminProposalResetTest`, `InternalNotificationsTest`, `IndustryLiaisonAdministrativeTrackingTest`, `StudentProposalDeletionTest`, workflowهای Supervisor/DepartmentHead و preservation migration.
-**Frontend tests:** `npm test`, `npm run build`, تست دستی/مرورگری Inbox برای هر پنج پنل و role switch؛ بدون ایجاد دادهٔ واقعی در دیتابیس اصلی.
-**ریسک:** rollout ناموفق ممکن است اعلان تکراری، مسیر فایل عمومی یا تاریخچهٔ ناقص بسازد؛ rollback فقط feature flag/کد باشد، نه حذف جدول/داده؛ داده‌های پیام و اعلان پس از rollback حفظ شوند.
+- **کارها:** اجرای کل suite روی DB تست؛ audit route/middleware/rate limits/logging/cache/storage; تطبیق تعداد رابطه‌ها و حفاظت داده؛ feature flag محدود، سپس فعال‌سازی تدریجی؛ مانیتور outbox، error 409، orphan و storage.
+- **Backend tests:** کل suite Laravel؛ رگرسیون `AdminDeletionSafetyTest`, `AdminProposalResetTest`, `InternalNotificationsTest`, `IndustryLiaisonAdministrativeTrackingTest`, `StudentProposalDeletionTest`, workflowهای Supervisor/DepartmentHead و preservation migration.
+- **Frontend tests:** `npm test`, `npm run build`, تست دستی/مرورگری Inbox برای هر پنج پنل و role switch؛ بدون ایجاد دادهٔ واقعی در دیتابیس اصلی.
+- **ریسک:** rollout ناموفق ممکن است اعلان تکراری، مسیر فایل عمومی یا تاریخچهٔ ناقص بسازد؛ rollback فقط feature flag/کد باشد، نه حذف جدول/داده؛ داده‌های پیام و اعلان پس از rollback حفظ شوند.
 
 ## ۱۰. فایل‌های درگیر در پیاده‌سازی آینده
 
@@ -325,11 +334,17 @@
 ریسک‌های سراسری:
 
 - فراموش‌شدن write pathهای User/Proposal/Group، race condition یا import مستقیم DB می‌تواند stale episode بسازد؛ از mutation registry و تست‌های endpoint-based استفاده شود.
+
 - رابطهٔ چندپرونده‌ای ممکن است برای یک زوج چند thread بسازد؛ Inbox باید threadها را با context جدا نشان دهد، نه اینکه فقط زوج کاربران را unique کند.
+
 - FK cascade، reset پروپوزال یا hard-delete کاربر می‌تواند تاریخچه را نابود کند؛ از `RESTRICT`، وابستگی‌های reset/delete و regression preservation استفاده شود.
+
 - پرش نقش فعال نباید Inbox تازه بسازد؛ از account ID ثابت استفاده شود.
+
 - فاش‌شدن body از notification/activity/admin یا فایل از URL عمومی نقض محرمانگی است؛ response/log tests release-blocking باشند.
+
 - تفاوت legacy group name و canonical ID باید همان قاعدهٔ workflow را مصرف کند؛ دو پیاده‌سازی مستقل احتمال مجوز نادرست دارد.
+
 - غیرفعال‌سازی حساب دسترسی آن را قطع می‌کند، اما نباید پیام/فایل را حذف کند؛ رفتار طرف فعال و اعلان گیرندهٔ غیرفعال باید با سیاست §۱ منطبق بماند.
 
 ## ۱۲. وضعیت اقدام
