@@ -150,13 +150,29 @@ function preciseNow() {
  * state update. Other tabs that collide with the lock wait and reuse the same
  * key; independent submissions after a successful response get a new key.
  */
-export async function submitProposalIdempotently(studentId, payload, sendRequest, {
-  storage = getStorage('localStorage'),
-  tabStorage = getStorage('sessionStorage'),
-  locks = getCrossTabLocks(),
-  cryptoApi = globalThis.crypto,
-  now = preciseNow,
-} = {}) {
+function hasOwnOption(options, name) {
+  return Object.prototype.hasOwnProperty.call(options, name);
+}
+
+export async function submitProposalIdempotently(studentId, payload, sendRequest, options = {}) {
+  const suppliedOptions = options ?? {};
+  // Preserve explicit undefined overrides so tests and callers can reliably
+  // represent unavailable browser capabilities instead of falling back to a
+  // different global environment via destructuring defaults.
+  const storage = hasOwnOption(suppliedOptions, 'storage')
+    ? suppliedOptions.storage
+    : getStorage('localStorage');
+  const tabStorage = hasOwnOption(suppliedOptions, 'tabStorage')
+    ? suppliedOptions.tabStorage
+    : getStorage('sessionStorage');
+  const locks = hasOwnOption(suppliedOptions, 'locks')
+    ? suppliedOptions.locks
+    : getCrossTabLocks();
+  const cryptoApi = hasOwnOption(suppliedOptions, 'cryptoApi')
+    ? suppliedOptions.cryptoApi
+    : globalThis.crypto;
+  const now = suppliedOptions.now ?? preciseNow;
+
   requireCrossTabCapabilities(storage, tabStorage, locks);
   if (typeof sendRequest !== 'function') throw new TypeError('sendRequest must be a function');
 

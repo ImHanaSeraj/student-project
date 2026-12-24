@@ -213,6 +213,21 @@ test('cross-tab submission fails closed when Web Locks or shared storage is unav
     }),
     /Web Locks/,
   );
+
+  const inaccessibleStorage = {
+    getItem() { throw new Error('storage access denied'); },
+    setItem() {},
+    removeItem() {},
+  };
+  await assert.rejects(
+    submitProposalIdempotently(23, { title: 'storage access denied' }, send, {
+      storage: inaccessibleStorage,
+      tabStorage: makeStorage(),
+      locks,
+      cryptoApi: webcrypto,
+    }),
+    /قابل خواندن نیست/,
+  );
   assert.equal(sendCount, 0);
 });
 
