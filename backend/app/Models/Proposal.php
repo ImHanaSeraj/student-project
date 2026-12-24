@@ -24,10 +24,17 @@ class Proposal extends Model
         'beneficiary_community',
         'required_facilities',
         'additional_explanations',
+        'submission_idempotency_key',
+        'submission_payload_hash',
         'status',
         'revision_stage',
         'submitted_at',
         'approved_at',
+    ];
+
+    protected $hidden = [
+        'submission_idempotency_key',
+        'submission_payload_hash',
     ];
 
     protected function casts(): array

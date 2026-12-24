@@ -274,9 +274,10 @@ class RejectedProposalFinalityTest extends TestCase
         $rejected = $this->proposal($student, $supervisor, 'rejected');
         Sanctum::actingAs($student);
 
-        $response = $this->postJson('/api/proposals', $this->validProposalPayload([
-            'supervisor_id' => $supervisor->id,
-        ]))->assertCreated()->assertJsonPath('proposal.status', 'supervisor_review');
+        $response = $this->withHeader('Idempotency-Key', '277380a4-9ce8-4b35-8d75-14da4d42ee74')
+            ->postJson('/api/proposals', $this->validProposalPayload([
+                'supervisor_id' => $supervisor->id,
+            ]))->assertCreated()->assertJsonPath('proposal.status', 'supervisor_review');
 
         $newId = $response->json('proposal.id');
         $this->assertNotSame($rejected->id, $newId);

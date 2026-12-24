@@ -94,7 +94,8 @@ class InternalNotificationsTest extends TestCase
         $supervisor = $this->user('notification.submission.supervisor@example.test', ['supervisor'], $group);
         Sanctum::actingAs($student);
 
-        $response = $this->postJson('/api/proposals', $this->submissionPayload($supervisor->id))->assertCreated();
+        $response = $this->withHeader('Idempotency-Key', '81e9f60d-3c56-4f28-898b-f20223cd544a')
+            ->postJson('/api/proposals', $this->submissionPayload($supervisor->id))->assertCreated();
         $proposalId = $response->json('proposal.id');
 
         $this->assertDatabaseHas('internal_notifications', [

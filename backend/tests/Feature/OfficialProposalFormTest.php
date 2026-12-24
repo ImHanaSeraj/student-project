@@ -11,6 +11,7 @@ use App\Models\StudentProfile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -23,7 +24,7 @@ class OfficialProposalFormTest extends TestCase
         [$student, $supervisor, $group] = $this->participants('official-submit');
         Sanctum::actingAs($student);
 
-        $response = $this->postJson('/api/proposals', $this->payload($supervisor))
+        $response = $this->postProposal($this->payload($supervisor))
             ->assertCreated()
             ->assertJsonPath('proposal.academic_semester', 2)
             ->assertJsonPath('proposal.academic_year', 1405)
@@ -70,20 +71,104 @@ class OfficialProposalFormTest extends TestCase
             ->assertJsonPath('proposal.objectives', 'هدف اصلی و اهداف فرعی پروژه');
     }
 
+    public function test_retry_with_same_key_and_payload_returns_original_proposal_without_duplicate_side_effects(): void
+    {
+        [$student, $supervisor] = $this->participants('official-idempotent-retry');
+        Sanctum::actingAs($student);
+        $key = 'cc7b46cc-3d72-4be0-a780-3d095b3020b5';
+        $payload = $this->payload($supervisor);
+
+        $first = $this->postProposal($payload, $key)->assertCreated();
+        $second = $this->postProposal($payload, $key)
+            ->assertOk()
+            ->assertJsonPath('proposal.id', $first->json('proposal.id'))
+            ->assertJsonMissingPath('proposal.submission_idempotency_key')
+            ->assertJsonMissingPath('proposal.submission_payload_hash');
+
+        $this->assertSame($first->json('proposal.id'), $second->json('proposal.id'));
+        $this->assertDatabaseCount('proposals', 1);
+        $this->assertDatabaseCount('proposal_keywords', 3);
+        $this->assertDatabaseHas('proposals', [
+            'id' => $first->json('proposal.id'),
+            'submission_idempotency_key' => $key,
+        ]);
+        $this->assertDatabaseCount('internal_notifications', 2);
+        $this->assertDatabaseCount('activity_logs', 1);
+    }
+
+    public function test_unique_database_constraint_rejects_duplicate_keys_as_a_concurrency_safety_net(): void
+    {
+        [$student, $supervisor] = $this->participants('official-idempotent-unique-index');
+        Sanctum::actingAs($student);
+        $this->postProposal($this->payload($supervisor), '73d5bfb1-a87c-49c3-a2b5-5c81b265e5df')
+            ->assertCreated();
+
+        $duplicate = Proposal::query()->firstOrFail()->replicate();
+        $duplicate->tracking_code = null;
+
+        $this->expectException(\Illuminate\Database\QueryException::class);
+        $duplicate->save();
+    }
+
+    public function test_reusing_a_key_for_changed_payload_is_rejected_but_new_keys_create_independent_proposals(): void
+    {
+        [$student, $supervisor] = $this->participants('official-idempotent-independent');
+        Sanctum::actingAs($student);
+        $payload = $this->payload($supervisor);
+        $key = '57218f01-c9b1-4ce5-a8cb-6deabca498f2';
+
+        $first = $this->postProposal($payload, $key)->assertCreated();
+        $this->postProposal(array_merge($payload, ['title' => 'درخواست متفاوت']), $key)
+            ->assertConflict();
+
+        $second = $this->postProposal($payload, 'a5dc2bf6-0cae-4868-a88d-8381d887ef58')
+            ->assertCreated();
+
+        $this->assertNotSame($first->json('proposal.id'), $second->json('proposal.id'));
+        $this->assertDatabaseCount('proposals', 2);
+    }
+
+    public function test_idempotency_key_cannot_replay_another_students_proposal(): void
+    {
+        [$student, $supervisor, $group] = $this->participants('official-idempotent-owner');
+        $otherStudent = $this->user('official-idempotent-other@example.test', ['student'], $group);
+        $this->fillProfile($otherStudent, $group);
+        $key = '903d63fd-3aa5-4848-bd8e-09fdde53fa64';
+
+        Sanctum::actingAs($student);
+        $this->postProposal($this->payload($supervisor), $key)->assertCreated();
+
+        Sanctum::actingAs($otherStudent);
+        $this->postProposal($this->payload($supervisor), $key)->assertConflict();
+        $this->assertDatabaseCount('proposals', 1);
+        $this->assertDatabaseHas('proposals', ['student_id' => $student->id]);
+    }
+
+    public function test_submission_requires_a_valid_idempotency_key(): void
+    {
+        [$student, $supervisor] = $this->participants('official-idempotency-header');
+        Sanctum::actingAs($student);
+
+        $this->postJson('/api/proposals', $this->payload($supervisor))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('idempotency_key');
+        $this->assertDatabaseCount('proposals', 0);
+    }
+
     public function test_submission_requires_four_to_thirty_two_estimated_description_lines_and_academic_term(): void
     {
         [$student, $supervisor] = $this->participants('official-validation');
         Sanctum::actingAs($student);
 
-        $this->postJson('/api/proposals', $this->payload($supervisor, [
+        $this->postProposal($this->payload($supervisor, [
             'project_description' => str_repeat('شرح پروژه با جزئیات کافی. ', 5),
         ]))->assertUnprocessable()->assertJsonValidationErrors('project_description');
 
-        $this->postJson('/api/proposals', $this->payload($supervisor, [
+        $this->postProposal($this->payload($supervisor, [
             'project_description' => str_repeat('شرح رسمی پروژه با جزئیات کافی برای بررسی دقیق. ', 90),
         ]))->assertUnprocessable()->assertJsonValidationErrors('project_description');
 
-        $this->postJson('/api/proposals', $this->payload($supervisor, [
+        $this->postProposal($this->payload($supervisor, [
             'academic_semester' => 3,
             'academic_year' => null,
         ]))->assertUnprocessable()->assertJsonValidationErrors(['academic_semester', 'academic_year']);
@@ -103,24 +188,24 @@ class OfficialProposalFormTest extends TestCase
             'additional_explanations' => str_repeat('a', 5001),
         ];
         foreach ($oversizedValues as $field => $value) {
-            $this->postJson('/api/proposals', $this->payload($supervisor, [$field => $value]))
+            $this->postProposal($this->payload($supervisor, [$field => $value]))
                 ->assertUnprocessable()
                 ->assertJsonValidationErrors($field);
         }
 
-        $this->postJson('/api/proposals', $this->payload($supervisor, [
+        $this->postProposal($this->payload($supervisor, [
             'keywords' => array_map(fn (int $index) => 'keyword-'.$index, range(1, 9)),
         ]))->assertUnprocessable()->assertJsonValidationErrors('keywords');
 
-        $this->postJson('/api/proposals', $this->payload($supervisor, [
+        $this->postProposal($this->payload($supervisor, [
             'keywords' => 'not-an-array',
         ]))->assertUnprocessable()->assertJsonValidationErrors('keywords');
 
-        $this->postJson('/api/proposals', $this->payload($supervisor, [
+        $this->postProposal($this->payload($supervisor, [
             'supervisor_id' => ['not-an-id'],
         ]))->assertUnprocessable()->assertJsonValidationErrors('supervisor_id');
 
-        $this->postJson('/api/proposals', $this->payload($supervisor, [
+        $this->postProposal($this->payload($supervisor, [
             'supervisor_id' => 999999999,
         ]))->assertUnprocessable()->assertJsonValidationErrors('supervisor_id');
 
@@ -139,7 +224,7 @@ class OfficialProposalFormTest extends TestCase
         $supervisor = $this->user('official-incomplete-supervisor@example.test', ['supervisor'], $group);
         Sanctum::actingAs($student);
 
-        $this->postJson('/api/proposals', $this->payload($supervisor))
+        $this->postProposal($this->payload($supervisor))
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['student_id', 'field_of_study', 'mobile']);
         $this->assertDatabaseCount('proposals', 0);
@@ -175,7 +260,7 @@ class OfficialProposalFormTest extends TestCase
         $wrongSupervisor = $this->user('official-wrong-group-supervisor@example.test', ['supervisor'], $otherGroup);
         Sanctum::actingAs($student);
 
-        $this->postJson('/api/proposals', $this->payload($wrongSupervisor))
+        $this->postProposal($this->payload($wrongSupervisor))
             ->assertUnprocessable()
             ->assertJsonValidationErrors('supervisor_id');
         $this->assertDatabaseCount('proposals', 0);
@@ -295,6 +380,12 @@ class OfficialProposalFormTest extends TestCase
             ['name' => 'گروه فرم رسمی آزمون'],
             ['is_active' => true],
         );
+    }
+
+    private function postProposal(array $payload, ?string $key = null)
+    {
+        return $this->withHeader('Idempotency-Key', $key ?? (string) Str::uuid())
+            ->postJson('/api/proposals', $payload);
     }
 
     private function user(string $email, array $roles, AcademicGroup $group): User

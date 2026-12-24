@@ -249,9 +249,14 @@ export async function updateStudentProfile(profileData) {
 // پروپوزال‌های دانشجو
 // =====================================================
 
-export async function createProposal(proposalData) {
+export async function createProposal(proposalData, idempotencyKey) {
+  if (!idempotencyKey) {
+    throw new Error('شناسه امن ارسال پروپوزال موجود نیست؛ فرم را دوباره باز کنید.');
+  }
+
   return request('/proposals', {
     method: 'POST',
+    headers: { 'Idempotency-Key': idempotencyKey },
     body: JSON.stringify(proposalData),
   });
 }

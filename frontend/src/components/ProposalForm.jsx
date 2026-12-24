@@ -38,6 +38,7 @@ import PersianDatePicker from './PersianDatePicker.jsx';
 import SuccessMark from './SuccessMark.jsx';
 import { academicGroupDisplayName, displayScalarValue, profileFieldDisplayValue } from '../lib/proposalProfileDisplay.js';
 import { studentProfileFormFromApi, studentProfileUpdatePayload } from '../lib/studentProfileForm.js';
+import { runOnce, submitProposalIdempotently } from '../lib/proposalSubmissionIdempotency.js';
 import '../styles/proposal-form.css';
 import '../styles/proposal-form-reference.css';
 import proposalWideBanner from '../assets/proposal-wide-banner.jpg';
@@ -107,6 +108,7 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
   const [supervisorSearch, setSupervisorSearch] = useState('');
 
   const supervisorPickerRef = useRef(null);
+  const submissionLockRef = useRef(false);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -421,82 +423,92 @@ function ProposalForm({ onSuccess, onBack, proposalToEdit = null }) {
     return '';
   };
 
-  // ثبت پروپوزال
+  // ثبت پروپوزال با قفل هم‌زمانی و کلید idempotency پایدار در همان تب
   const handleSubmit = async (event) => {
     event.preventDefault();
 
-    setError('');
-    setSuccess('');
+    await runOnce(submissionLockRef, async () => {
+      setError('');
+      setSuccess('');
 
-    const validationError = validateForm();
-
-    if (validationError) {
-      setError(validationError);
-      return;
-    }
-
-    setLoading(true);
-
-    try {
-      // Save the editable profile through its existing authenticated API before
-      // creating/updating the proposal. Authenticated name/email never enter this payload.
-      const profileSaveResult = await persistStudentProfile();
-      if (profileSaveResult.supervisorSelectionInvalidated) {
-        setError('اطلاعات پروفایل و گروه آموزشی ذخیره شد؛ استاد راهنما برای گروه جدید را انتخاب کنید و دوباره ثبت نهایی را بزنید.');
+      const validationError = validateForm();
+      if (validationError) {
+        setError(validationError);
         return;
       }
-      const proposalData = {
-        ...form,
-        academic_semester: Number(academicSemester),
-        academic_year: Number(academicYear),
-        ...(supervisorId ? { supervisor_id: Number(supervisorId) } : {}),
-        keywords: cleanKeywords,
-      };
-      const result = proposalToEdit
-        ? await updateProposal(proposalToEdit.id, proposalData)
-        : await createProposal(proposalData);
 
-      let attachmentWarning = '';
-      for (const file of attachments) {
-        try {
-          await uploadStudentProposalFile(result.proposal.id, file);
-        } catch (uploadError) {
-          attachmentWarning = `پروپوزال ثبت شد، اما بارگذاری «${file.name}» انجام نشد: ${uploadError.message}`;
-          break;
+      setLoading(true);
+      try {
+        // Save the editable profile through its existing authenticated API before
+        // creating/updating the proposal. Authenticated name/email never enter this payload.
+        const profileSaveResult = await persistStudentProfile();
+        if (profileSaveResult.supervisorSelectionInvalidated) {
+          setError('اطلاعات پروفایل و گروه آموزشی ذخیره شد؛ استاد راهنما برای گروه جدید را انتخاب کنید و دوباره ثبت نهایی را بزنید.');
+          return;
         }
+        const proposalData = {
+          ...form,
+          academic_semester: Number(academicSemester),
+          academic_year: Number(academicYear),
+          ...(supervisorId ? { supervisor_id: Number(supervisorId) } : {}),
+          keywords: cleanKeywords,
+        };
+        let result;
+        if (proposalToEdit) {
+          result = await updateProposal(proposalToEdit.id, proposalData);
+        } else {
+          if (!studentIdentity?.id) {
+            throw new Error('شناسهٔ حساب دانشجو دریافت نشد؛ برای جلوگیری از ثبت تکراری، ارسال ممکن نیست.');
+          }
+          result = await submitProposalIdempotently(
+            studentIdentity.id,
+            proposalData,
+            (idempotencyKey) => createProposal(proposalData, idempotencyKey),
+          );
+        }
+
+        let attachmentWarning = '';
+        for (const file of attachments) {
+          try {
+            await uploadStudentProposalFile(result.proposal.id, file);
+          } catch (uploadError) {
+            attachmentWarning = `پروپوزال ثبت شد، اما بارگذاری «${file.name}» انجام نشد: ${uploadError.message}`;
+            break;
+          }
+        }
+
+        const trackingNotice = result.proposal?.tracking_code
+          ? ` کد رهگیری: ${result.proposal.tracking_code}`
+          : '';
+        setSuccess(`${attachmentWarning || result.message || 'پروپوزال با موفقیت ثبت شد.'}${trackingNotice}`);
+
+        setForm(initialForm);
+        setAttachments([]);
+        setKeywords(['', '', '']);
+        setAcademicSemester('');
+        setAcademicYear('');
+        setSupervisorId('');
+        setSupervisorSearch('');
+        setSupervisorOpen(false);
+        setActiveStep(0);
+
+        if (onSuccess) {
+          onSuccess(result.proposal, attachmentWarning);
+        }
+      } catch (requestError) {
+        const validationMessages = requestError.errors
+          ? Object.values(requestError.errors).flat()
+          : [];
+
+        setError(
+          validationMessages[0] ||
+          requestError.message ||
+          'ثبت پروپوزال انجام نشد. لطفاً دوباره تلاش کنید.'
+        );
+      } finally {
+        setLoading(false);
       }
-
-      const trackingNotice = result.proposal?.tracking_code
-        ? ` کد رهگیری: ${result.proposal.tracking_code}`
-        : '';
-      setSuccess(`${attachmentWarning || result.message || 'پروپوزال با موفقیت ثبت شد.'}${trackingNotice}`);
-
-      setForm(initialForm);
-      setAttachments([]);
-      setKeywords(['', '', '']);
-      setAcademicSemester('');
-      setAcademicYear('');
-      setSupervisorId('');
-      setSupervisorSearch('');
-      setSupervisorOpen(false);
-      setActiveStep(0);
-
-      if (onSuccess) {
-        onSuccess(result.proposal, attachmentWarning);
-      }
-    } catch (requestError) {
-      const validationMessages = requestError.errors
-        ? Object.values(requestError.errors).flat()
-        : [];
-
-      setError(
-        validationMessages[0] ||
-        requestError.message ||
-        'ثبت پروپوزال انجام نشد. لطفاً دوباره تلاش کنید.'
-      );
-    } finally {
-      setLoading(false);
-    }
+    });
   };
 
   const renderEditableProfileField = ([field, label]) => {

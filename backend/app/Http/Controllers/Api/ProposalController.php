@@ -11,10 +11,12 @@ use App\Models\User;
 use App\Models\StudentProfile;
 use App\Support\ActivityLogger;
 use App\Support\InternalNotificationWriter;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
 class ProposalController extends Controller
@@ -660,19 +662,39 @@ class ProposalController extends Controller
         $this->ensureStudent($request);
 
         $student = $request->user();
+        $idempotencyKey = Validator::make([
+            'idempotency_key' => $request->header('Idempotency-Key'),
+        ], [
+            'idempotency_key' => ['required', 'string', 'uuid'],
+        ], [
+            'idempotency_key.required' => 'شناسهٔ یکتای ارسال الزامی است.',
+            'idempotency_key.uuid' => 'شناسهٔ یکتای ارسال معتبر نیست.',
+        ])->validate()['idempotency_key'];
 
         $validated = $this->validateProposal($request);
 
         $supervisorId = $request->validate([
-            'supervisor_id' => [
-                'required',
-                'integer',
-                'exists:users,id',
-            ],
+            'supervisor_id' => ['required', 'integer'],
         ], [
             'supervisor_id.required' => 'انتخاب استاد راهنما الزامی است.',
-            'supervisor_id.exists' => 'استاد راهنمای انتخاب‌شده معتبر نیست.',
         ])['supervisor_id'];
+
+        // Resolve a completed request before rechecking mutable profile/supervisor
+        // state so a valid retry still receives its original result.
+        $payloadHash = hash('sha256', json_encode([
+            'proposal' => $validated,
+            'supervisor_id' => (int) $supervisorId,
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+        $existingSubmission = $this->findIdempotentSubmission($idempotencyKey);
+        if ($existingSubmission) {
+            return $this->idempotentSubmissionResponse($existingSubmission, $student, $payloadHash);
+        }
+
+        $request->validate([
+            'supervisor_id' => ['exists:users,id'],
+        ], [
+            'supervisor_id.exists' => 'استاد راهنمای انتخاب‌شده معتبر نیست.',
+        ]);
 
         $this->ensureFormalStudentProfile($student);
         $academicGroup = $this->getStudentAcademicGroup($student);
@@ -692,79 +714,172 @@ class ProposalController extends Controller
             ]);
         }
 
-        $proposal = DB::transaction(function () use (
-            $validated,
-            $student,
-            $supervisor,
-            $academicGroup
-        ) {
-            $proposal = Proposal::create([
-                'student_id' => $student->id,
-                'supervisor_id' => $supervisor->id,
-                'academic_group_id' => $academicGroup->id,
+        $sqliteLockRetries = 0;
+        while (true) {
+            try {
+                $submission = DB::transaction(function () use (
+                    $validated,
+                    $student,
+                    $supervisor,
+                    $academicGroup,
+                    $idempotencyKey,
+                    $payloadHash
+                ): array {
+                    // Recheck inside the write transaction. The unique index
+                    // remains the final guard when two transactions saw no row.
+                    $existing = Proposal::query()
+                        ->where('submission_idempotency_key', $idempotencyKey)
+                        ->lockForUpdate()
+                        ->first();
+                    if ($existing) {
+                        return ['proposal' => $existing, 'replayed' => true];
+                    }
 
-                'title' => $validated['title'],
-                'academic_semester' => $validated['academic_semester'],
-                'academic_year' => $validated['academic_year'],
-                'short_description' => $validated['short_description'] ?? null,
-                'objectives' => $validated['objectives'] ?? null,
-                'project_description' => $validated['project_description'],
-                'methodology' => $validated['methodology'],
+                    $proposal = Proposal::create([
+                        'student_id' => $student->id,
+                        'supervisor_id' => $supervisor->id,
+                        'academic_group_id' => $academicGroup->id,
+                        'submission_idempotency_key' => $idempotencyKey,
+                        'submission_payload_hash' => $payloadHash,
 
-                'start_date' => $validated['start_date'] ?? null,
-                'expected_end_date' => $validated['expected_end_date'] ?? null,
+                        'title' => $validated['title'],
+                        'academic_semester' => $validated['academic_semester'],
+                        'academic_year' => $validated['academic_year'],
+                        'short_description' => $validated['short_description'] ?? null,
+                        'objectives' => $validated['objectives'] ?? null,
+                        'project_description' => $validated['project_description'],
+                        'methodology' => $validated['methodology'],
 
-                'beneficiary_community' => $validated['beneficiary_community'] ?? null,
-                'required_facilities' => $validated['required_facilities'] ?? null,
-                'additional_explanations' => $validated['additional_explanations'] ?? null,
+                        'start_date' => $validated['start_date'] ?? null,
+                        'expected_end_date' => $validated['expected_end_date'] ?? null,
 
-                'status' => 'supervisor_review',
-                'submitted_at' => now(),
-            ]);
+                        'beneficiary_community' => $validated['beneficiary_community'] ?? null,
+                        'required_facilities' => $validated['required_facilities'] ?? null,
+                        'additional_explanations' => $validated['additional_explanations'] ?? null,
 
-            $this->saveKeywords($proposal, $validated['keywords']);
-            InternalNotificationWriter::send(
-                $student,
-                'proposal_registered',
-                'ثبت موفق پروپوزال',
-                "پروپوزال «{$proposal->title}» با موفقیت ثبت و برای استاد راهنما ارسال شد.",
-                $proposal,
-                "proposal:{$proposal->id}:registered",
-            );
-            InternalNotificationWriter::send(
-                $supervisor,
-                'proposal_referred_supervisor',
-                'ارجاع پروپوزال برای بررسی',
-                "پروپوزال «{$proposal->title}» از سوی دانشجو {$student->name} برای بررسی شما ارجاع شد.",
-                $proposal,
-                "proposal:{$proposal->id}:supervisor:submitted",
-            );
+                        'status' => 'supervisor_review',
+                        'submitted_at' => now(),
+                    ]);
 
-            return $proposal->load([
-                'keywords',
-                'supervisor:id,name,email',
-                'student:id,name,email,academic_group,academic_group_id',
-                'student.studentProfile',
-                'student.academicGroup:id,name',
-                'academicGroup:id,name',
-            ]);
-        });
+                    $this->saveKeywords($proposal, $validated['keywords']);
+                    InternalNotificationWriter::send(
+                        $student,
+                        'proposal_registered',
+                        'ثبت موفق پروپوزال',
+                        "پروپوزال «{$proposal->title}» با موفقیت ثبت و برای استاد راهنما ارسال شد.",
+                        $proposal,
+                        "proposal:{$proposal->id}:registered",
+                    );
+                    InternalNotificationWriter::send(
+                        $supervisor,
+                        'proposal_referred_supervisor',
+                        'ارجاع پروپوزال برای بررسی',
+                        "پروپوزال «{$proposal->title}» از سوی دانشجو {$student->name} برای بررسی شما ارجاع شد.",
+                        $proposal,
+                        "proposal:{$proposal->id}:supervisor:submitted",
+                    );
+                    ActivityLogger::record(
+                        $student,
+                        'proposal.submitted',
+                        "پروپوزال «{$proposal->title}» برای بررسی ارسال شد.",
+                        'proposal',
+                        $proposal->id,
+                        $proposal->title,
+                        ['status' => $proposal->status],
+                    );
 
-        ActivityLogger::record(
-            $student,
-            'proposal.submitted',
-            "پروپوزال «{$proposal->title}» برای بررسی ارسال شد.",
-            'proposal',
-            $proposal->id,
-            $proposal->title,
-            ['status' => $proposal->status],
-        );
+                    return [
+                        'proposal' => $proposal->load([
+                            'keywords',
+                            'supervisor:id,name,email',
+                            'student:id,name,email,academic_group,academic_group_id',
+                            'student.studentProfile',
+                            'student.academicGroup:id,name',
+                            'academicGroup:id,name',
+                        ]),
+                        'replayed' => false,
+                    ];
+                }, DB::connection()->getDriverName() === 'sqlite' ? 1 : 3);
+
+                break;
+            } catch (QueryException $exception) {
+                // Unique-key collisions are resolved from the committed winner.
+                // SQLite may instead report SQLITE_BUSY/LOCKED while that writer
+                // is committing; retry briefly rather than returning a false 5xx.
+                $racedSubmission = $this->findIdempotentSubmission($idempotencyKey);
+                if ($racedSubmission) {
+                    return $this->idempotentSubmissionResponse($racedSubmission, $student, $payloadHash);
+                }
+
+                if ($this->isSqliteLockError($exception) && $sqliteLockRetries < 5) {
+                    usleep(50000 * (2 ** $sqliteLockRetries));
+                    $sqliteLockRetries++;
+                    continue;
+                }
+
+                throw $exception;
+            }
+        }
+
+        $proposal = $submission['proposal'];
+        if ($submission['replayed']) {
+            return $this->idempotentSubmissionResponse($proposal, $student, $payloadHash);
+        }
 
         return response()->json([
             'success' => true,
             'message' => 'پروپوزال با موفقیت ثبت و برای استاد راهنما ارسال شد.',
             'proposal' => $proposal,
         ], 201);
+    }
+
+    private function findIdempotentSubmission(string $idempotencyKey): ?Proposal
+    {
+        $retries = 0;
+        while (true) {
+            try {
+                return Proposal::query()
+                    ->where('submission_idempotency_key', $idempotencyKey)
+                    ->first();
+            } catch (QueryException $exception) {
+                if (!$this->isSqliteLockError($exception) || $retries >= 5) {
+                    throw $exception;
+                }
+
+                usleep(50000 * (2 ** $retries));
+                $retries++;
+            }
+        }
+    }
+
+    private function isSqliteLockError(QueryException $exception): bool
+    {
+        return DB::connection()->getDriverName() === 'sqlite'
+            && preg_match('/(?:database|table).*locked|SQLITE_(?:BUSY|LOCKED)/i', $exception->getMessage()) === 1;
+    }
+
+    /** Return the original result for a retry, without exposing another student's record. */
+    private function idempotentSubmissionResponse(Proposal $proposal, User $student, string $payloadHash)
+    {
+        if ((int) $proposal->student_id !== (int) $student->id
+            || !hash_equals((string) $proposal->submission_payload_hash, $payloadHash)) {
+            abort(409, 'این شناسهٔ ارسال پیش‌تر برای درخواست دیگری استفاده شده است.');
+        }
+
+        $proposal->load([
+            'keywords',
+            'supervisor:id,name,email',
+            'student:id,name,email,academic_group,academic_group_id',
+            'student.studentProfile',
+            'student.academicGroup:id,name',
+            'academicGroup:id,name',
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'این پروپوزال پیش‌تر با موفقیت ثبت شده است.',
+            'proposal' => $proposal,
+        ], 200);
     }
 
     /**

@@ -84,6 +84,41 @@ test('profile API exposes validation messages and field errors for the form to d
   );
 });
 
+test('new proposal submission posts the full authenticated proposal payload and returns its tracking record', async () => {
+  const payload = {
+    title: 'عنوان آزمایشی',
+    short_description: 'خلاصه هدف',
+    objectives: 'اهداف پروژه',
+    project_description: 'شرح فارسی حداقل یکصد نویسه و چهار سطر در این مجموعهٔ آزمون.',
+    methodology: 'روش اجرای پروژه',
+    academic_semester: 1,
+    academic_year: 1405,
+    supervisor_id: 42,
+    keywords: ['پژوهش', 'دانشجو', 'سامانه'],
+  };
+  const idempotencyKey = 'cf2b21d2-4728-4210-a54a-2321b76ab141';
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url, '/api/proposals');
+    assert.equal(options.method, 'POST');
+    assert.equal(options.headers['Idempotency-Key'], idempotencyKey);
+    assert.equal(options.headers.Authorization, 'Bearer student-session');
+    assert.deepEqual(JSON.parse(options.body), payload);
+    return Response.json({
+      success: true,
+      proposal: { id: 31, tracking_code: 'SP-ABC123DEF456', student_id: 7, supervisor_id: 42 },
+    }, { status: 201 });
+  };
+
+  const result = await api.createProposal(payload, idempotencyKey);
+  assert.equal(result.proposal.id, 31);
+  assert.equal(result.proposal.tracking_code, 'SP-ABC123DEF456');
+  assert.equal(result.proposal.supervisor_id, 42);
+});
+
+test('new proposal API refuses requests without an idempotency key', async () => {
+  await assert.rejects(api.createProposal({ title: 'Needs a key' }), /شناسه امن ارسال پروپوزال/);
+});
+
 test('revision submission updates the same proposal through its owner-authenticated PUT endpoint', async () => {
   const proposalData = { title: 'Corrected title', keywords: ['one', 'two', 'three'] };
   globalThis.fetch = async (url, options) => {
