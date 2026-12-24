@@ -1,0 +1,62 @@
+name: Backend concurrency tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  proposal-idempotency-concurrency:
+    name: Proposal idempotency concurrency (Ubuntu)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ":memory:"
+      DB_URL: ""
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: pcntl, pdo_sqlite, zip
+          coverage: none
+          tools: composer:v2
+
+      - name: Install locked Composer dependencies without scripts
+        working-directory: backend
+        run: composer install --no-interaction --prefer-dist --no-progress --no-scripts
+
+      # Composer scripts are disabled above to ensure setup/migration scripts
+      # cannot run. Package discovery is safe here and does not migrate a DB.
+      - name: Discover Laravel packages
+        working-directory: backend
+        run: php artisan package:discover --ansi
+
+      - name: Verify concurrency test extensions
+        run: |
+          php -r '
+          if (!extension_loaded("pdo_sqlite")) {
+              fwrite(STDERR, "Required PHP extension pdo_sqlite is not loaded.\n");
+              exit(1);
+          }
+          if (!function_exists("pcntl_fork")) {
+              fwrite(STDERR, "Required function pcntl_fork is unavailable.\n");
+              exit(1);
+          }
+          echo "pdo_sqlite and pcntl_fork are available.\n";
+          '
+
+      - name: Run proposal idempotency concurrency tests
+        working-directory: backend
+        run: vendor/bin/phpunit tests/Feature/ProposalIdempotencyConcurrencyTest.php
