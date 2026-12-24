@@ -1,3 +1,37 @@
+:root {
+  --mp-filter-label: #104c40;
+  --mp-control-bg: #ffffff;
+  --mp-control-border: #789589;
+  --mp-control-text: #183d34;
+  --mp-control-placeholder: #63796f;
+  --mp-control-icon: #16836a;
+  --mp-control-focus-border: #16836a;
+  --mp-control-hover: #f2faf5;
+  --mp-control-selected: #e6f5ec;
+  --mp-control-selected-text: #10543f;
+  --mp-control-focus: rgba(22, 131, 106, 0.23);
+  --mp-menu-bg: #ffffff;
+  --mp-menu-border: #789589;
+  --mp-menu-shadow: 0 18px 44px rgba(12, 49, 37, 0.2);
+}
+
+:root[data-theme='dark'] {
+  --mp-filter-label: #d1eadd;
+  --mp-control-bg: #102b24;
+  --mp-control-border: #5b8474;
+  --mp-control-text: #effff7;
+  --mp-control-placeholder: #b2cbbf;
+  --mp-control-icon: #78dfba;
+  --mp-control-focus-border: #62ddb2;
+  --mp-control-hover: #194335;
+  --mp-control-selected: #1e5944;
+  --mp-control-selected-text: #e0fff0;
+  --mp-control-focus: rgba(98, 221, 178, 0.24);
+  --mp-menu-bg: #102b24;
+  --mp-menu-border: #5b8474;
+  --mp-menu-shadow: 0 20px 48px rgba(0, 0, 0, 0.5);
+}
+
 .my-proposals {
   --mp-primary: #16836a;
   --mp-dark: #104c40;
@@ -68,7 +102,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: end;
-  gap: 14px;
+  gap: 15px;
   margin: 0 0 8px;
   padding: 18px;
   border: 1px solid var(--mp-border);
@@ -76,23 +110,165 @@
   background: var(--mp-light);
 }
 
-.my-proposals-filters label {
+.my-proposals-filter-field {
   display: grid;
-  gap: 6px;
+  gap: 7px;
   min-width: min(100%, 230px);
-  color: var(--mp-dark);
+  color: var(--mp-filter-label);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 750;
 }
 
-.my-proposals-filters input,
-.my-proposals-filters select {
+.my-proposals-search-field {
+  flex: 1 1 310px;
+  min-width: min(100%, 260px);
+}
+
+.my-proposals-status-field {
+  position: relative;
+  flex: 0 1 265px;
+}
+
+.my-proposals-filter-label {
+  line-height: 1.6;
+}
+
+.my-proposals-search-control {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 49px;
+  color-scheme: light;
+  border: 1px solid var(--mp-control-border);
+  border-radius: 13px;
+  background: var(--mp-control-bg);
+  color: var(--mp-control-text);
+  box-shadow: 0 3px 10px rgba(16, 76, 64, 0.055);
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+.my-proposals-search-control:focus-within,
+.my-proposals-status-trigger:focus-visible {
+  border-color: var(--mp-control-focus-border);
+  outline: none;
+  box-shadow: 0 0 0 4px var(--mp-control-focus), 0 5px 15px rgba(16, 76, 64, 0.1);
+}
+
+.my-proposals-search-control input {
+  width: 100%;
+  min-width: 0;
+  min-height: 47px;
+  padding: 10px 43px 10px 14px;
+  border: 0;
+  border-radius: inherit;
+  outline: 0;
+  background: transparent;
+  color: var(--mp-control-text);
+  font: inherit;
+  font-size: 14px;
+}
+
+.my-proposals-search-control input::placeholder {
+  color: var(--mp-control-placeholder);
+  opacity: 1;
+}
+
+.my-proposals-search-control input::-webkit-search-cancel-button {
+  cursor: pointer;
+}
+
+.my-proposals-search-icon {
+  position: absolute;
+  inset-inline-start: 14px;
+  color: var(--mp-control-icon);
+  pointer-events: none;
+}
+
+.my-proposals-status-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 49px;
+  padding: 10px 13px;
+  border: 1px solid var(--mp-control-border);
+  border-radius: 13px;
+  background: var(--mp-control-bg);
+  color: var(--mp-control-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: start;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(16, 76, 64, 0.055);
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+.my-proposals-status-trigger:hover {
+  border-color: var(--mp-control-focus-border);
+  background: var(--mp-control-hover);
+}
+
+.my-proposals-status-chevron {
+  flex: 0 0 auto;
+  color: var(--mp-control-icon);
+  transition: transform 160ms ease;
+}
+
+.my-proposals-status-trigger[aria-expanded='true'] .my-proposals-status-chevron {
+  transform: rotate(180deg);
+}
+
+.my-proposals-status-menu {
+  position: fixed;
+  z-index: 1200;
+  display: grid;
+  gap: 4px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 7px;
+  border: 1px solid var(--mp-menu-border);
+  border-radius: 15px;
+  background: var(--mp-menu-bg);
+  color: var(--mp-control-text);
+  box-shadow: var(--mp-menu-shadow);
+  overscroll-behavior: contain;
+  scrollbar-color: var(--mp-control-border) transparent;
+  scrollbar-width: thin;
+}
+
+.my-proposals-status-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   min-height: 42px;
-  padding: 8px 12px;
-  border: 1px solid var(--mp-border);
-  border-radius: 10px;
-  background: white;
-  color: var(--mp-text);
+  padding: 9px 11px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: var(--mp-control-text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.7;
+  cursor: pointer;
+  transition: background-color 130ms ease, border-color 130ms ease, color 130ms ease;
+}
+
+.my-proposals-status-option:hover,
+.my-proposals-status-option.is-active {
+  border-color: var(--mp-control-border);
+  background: var(--mp-control-hover);
+}
+
+.my-proposals-status-option.is-selected {
+  background: var(--mp-control-selected);
+  color: var(--mp-control-selected-text);
+  font-weight: 800;
+}
+
+.my-proposals-status-option.is-active.is-selected {
+  border-color: var(--mp-control-focus-border);
 }
 
 .my-proposals-result-count {
@@ -407,6 +583,10 @@
   --mp-light: #203f34;
 }
 
+:root[data-theme='dark'] .my-proposals-search-control {
+  color-scheme: dark;
+}
+
 :root[data-theme='dark'] .my-proposals-summary,
 :root[data-theme='dark'] .my-proposals-state,
 :root[data-theme='dark'] .my-proposals-empty,
@@ -433,6 +613,12 @@
   .my-proposals-header {
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  .my-proposals-search-field,
+  .my-proposals-status-field {
+    flex: 1 1 100%;
+    min-width: 0;
   }
 
   .my-proposal-card {

@@ -1,5 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
+  Check,
+  ChevronDown,
   FileText,
   Plus,
   CalendarDays,
@@ -18,6 +21,7 @@ import {
   RotateCcw,
   Ban,
   LoaderCircle,
+  Search,
   Trash2,
 } from 'lucide-react';
 
@@ -48,6 +52,11 @@ const statusLabels = {
   approved: 'تأیید نهایی',
   rejected: 'رد نهایی',
 };
+
+const statusFilterOptions = [
+  { value: '', label: 'همه وضعیت‌ها' },
+  ...Object.entries(statusLabels).map(([value, label]) => ({ value, label })),
+];
 
 const stageLabels = {
   supervisor: 'بررسی استاد راهنما',
@@ -80,6 +89,109 @@ export default function MyProposals({ onCreateNew, onEditProposal }) {
   const [fileError, setFileError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [statusMenuOpen, setStatusMenuOpen] = useState(false);
+  const [activeStatusIndex, setActiveStatusIndex] = useState(0);
+  const [statusMenuPosition, setStatusMenuPosition] = useState(null);
+  const statusFilterControlRef = useRef(null);
+  const statusFilterTriggerRef = useRef(null);
+  const statusFilterMenuRef = useRef(null);
+  const statusFilterId = useId();
+  const statusFilterLabelId = `${statusFilterId}-label`;
+  const statusFilterValueId = `${statusFilterId}-value`;
+  const selectedStatusIndex = Math.max(0, statusFilterOptions.findIndex((option) => option.value === statusFilter));
+
+  const getStatusMenuPosition = useCallback(() => {
+    const trigger = statusFilterTriggerRef.current;
+    if (!trigger || typeof window === 'undefined') return null;
+
+    const rect = trigger.getBoundingClientRect();
+    const viewportWidth = window.innerWidth;
+    const viewportHeight = window.innerHeight;
+    const edge = 12;
+    const gap = 8;
+    const width = Math.max(0, Math.min(Math.max(rect.width, 280), viewportWidth - edge * 2));
+    const left = Math.max(edge, Math.min(rect.right - width, viewportWidth - width - edge));
+    const expectedHeight = Math.min(320, statusFilterOptions.length * 46 + 14);
+    const belowSpace = Math.max(0, viewportHeight - rect.bottom - edge);
+    const aboveSpace = Math.max(0, rect.top - edge);
+    const openAbove = belowSpace < Math.min(expectedHeight, 190) && aboveSpace > belowSpace;
+    const availableSpace = Math.max(0, (openAbove ? aboveSpace : belowSpace) - gap);
+    const maxHeight = Math.min(expectedHeight, availableSpace);
+    const top = openAbove ? Math.max(edge, rect.top - maxHeight - gap) : rect.bottom + gap;
+
+    return { top, left, width, maxHeight };
+  }, []);
+
+  const openStatusMenu = (index = selectedStatusIndex) => {
+    setActiveStatusIndex(index);
+    setStatusMenuPosition(getStatusMenuPosition());
+    setStatusMenuOpen(true);
+  };
+
+  const selectStatusOption = (index) => {
+    const option = statusFilterOptions[index];
+    if (!option) return;
+    setStatusFilter(option.value);
+    setStatusMenuOpen(false);
+    statusFilterTriggerRef.current?.focus();
+  };
+
+  const handleStatusFilterKeyDown = (event) => {
+    const lastIndex = statusFilterOptions.length - 1;
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      if (statusMenuOpen) setActiveStatusIndex((index) => (index + 1) % statusFilterOptions.length);
+      else openStatusMenu(selectedStatusIndex);
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (statusMenuOpen) setActiveStatusIndex((index) => (index - 1 + statusFilterOptions.length) % statusFilterOptions.length);
+      else openStatusMenu(selectedStatusIndex);
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      if (!statusMenuOpen) openStatusMenu(0);
+      else setActiveStatusIndex(0);
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      if (!statusMenuOpen) openStatusMenu(lastIndex);
+      else setActiveStatusIndex(lastIndex);
+    } else if (event.key === 'Escape' && statusMenuOpen) {
+      event.preventDefault();
+      setStatusMenuOpen(false);
+    } else if ((event.key === 'Enter' || event.key === ' ') && statusMenuOpen) {
+      event.preventDefault();
+      selectStatusOption(activeStatusIndex);
+    } else if (event.key === 'Tab' && statusMenuOpen) {
+      setStatusMenuOpen(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!statusMenuOpen) return;
+    document.getElementById(`${statusFilterId}-option-${activeStatusIndex}`)?.scrollIntoView?.({ block: 'nearest' });
+  }, [activeStatusIndex, statusMenuOpen, statusFilterId]);
+
+  useEffect(() => {
+    if (!statusMenuOpen) return undefined;
+
+    const closeOnOutsidePointer = (event) => {
+      const insideControl = statusFilterControlRef.current?.contains(event.target);
+      const insideMenu = statusFilterMenuRef.current?.contains(event.target);
+      if (!insideControl && !insideMenu) setStatusMenuOpen(false);
+    };
+    const repositionMenu = () => {
+      const nextPosition = getStatusMenuPosition();
+      if (nextPosition) setStatusMenuPosition(nextPosition);
+    };
+
+    document.addEventListener('pointerdown', closeOnOutsidePointer);
+    window.addEventListener('resize', repositionMenu);
+    window.addEventListener('scroll', repositionMenu, true);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsidePointer);
+      window.removeEventListener('resize', repositionMenu);
+      window.removeEventListener('scroll', repositionMenu, true);
+    };
+  }, [statusMenuOpen, getStatusMenuPosition]);
 
   const visibleProposals = useMemo(() => {
     const filtered = filterProposalRecords(proposals, { query: searchQuery, status: statusFilter });
@@ -607,23 +719,68 @@ export default function MyProposals({ onCreateNew, onEditProposal }) {
       {!loading && !error && proposals.length > 0 && (
         <>
           <div className="my-proposals-filters">
-            <label>
-              <span>جست‌وجو در پروپوزال‌های من</span>
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
-                placeholder="عنوان یا کد رهگیری"
-                aria-label="جست‌وجوی عنوان یا کد رهگیری پروپوزال‌های من"
-              />
+            <label className="my-proposals-filter-field my-proposals-search-field">
+              <span className="my-proposals-filter-label">جست‌وجو در پروپوزال‌های من</span>
+              <span className="my-proposals-search-control">
+                <Search className="my-proposals-search-icon" size={18} aria-hidden="true" />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                  placeholder="عنوان یا کد رهگیری"
+                  aria-label="جست‌وجوی عنوان یا کد رهگیری پروپوزال‌های من"
+                />
+              </span>
             </label>
-            <label>
-              <span>فیلتر وضعیت پروپوزال‌ها</span>
-              <select aria-label="فیلتر وضعیت پروپوزال‌ها" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
-                <option value="">همه وضعیت‌ها</option>
-                {Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
-            </label>
+            <div className="my-proposals-filter-field my-proposals-status-field" ref={statusFilterControlRef}>
+              <span className="my-proposals-filter-label" id={statusFilterLabelId}>فیلتر وضعیت پروپوزال‌ها</span>
+              <button
+                ref={statusFilterTriggerRef}
+                type="button"
+                className="my-proposals-status-trigger"
+                role="combobox"
+                aria-labelledby={`${statusFilterLabelId} ${statusFilterValueId}`}
+                aria-haspopup="listbox"
+                aria-expanded={statusMenuOpen}
+                aria-controls={statusMenuOpen ? `${statusFilterId}-listbox` : undefined}
+                aria-activedescendant={statusMenuOpen ? `${statusFilterId}-option-${activeStatusIndex}` : undefined}
+                onClick={() => {
+                  if (statusMenuOpen) setStatusMenuOpen(false);
+                  else openStatusMenu();
+                }}
+                onKeyDown={handleStatusFilterKeyDown}
+              >
+                <span id={statusFilterValueId}>{statusFilterOptions[selectedStatusIndex].label}</span>
+                <ChevronDown className="my-proposals-status-chevron" size={18} aria-hidden="true" />
+              </button>
+              {statusMenuOpen && statusMenuPosition && typeof document !== 'undefined' && createPortal(
+                <div
+                  id={`${statusFilterId}-listbox`}
+                  ref={statusFilterMenuRef}
+                  className="my-proposals-status-menu"
+                  role="listbox"
+                  dir="rtl"
+                  aria-labelledby={statusFilterLabelId}
+                  style={statusMenuPosition}
+                >
+                  {statusFilterOptions.map((option, index) => (
+                    <div
+                      id={`${statusFilterId}-option-${index}`}
+                      className={`my-proposals-status-option${activeStatusIndex === index ? ' is-active' : ''}${statusFilter === option.value ? ' is-selected' : ''}`}
+                      key={option.value || 'all'}
+                      role="option"
+                      aria-selected={statusFilter === option.value}
+                      onMouseEnter={() => setActiveStatusIndex(index)}
+                      onClick={() => selectStatusOption(index)}
+                    >
+                      <span>{option.label}</span>
+                      {statusFilter === option.value && <Check size={17} aria-hidden="true" />}
+                    </div>
+                  ))}
+                </div>,
+                document.body,
+              )}
+            </div>
           </div>
           <p className="my-proposals-result-count" role="status" aria-live="polite">
             {`تعداد نتایج: ${visibleProposals.length.toLocaleString('fa-IR')}`}
