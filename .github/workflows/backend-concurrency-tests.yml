@@ -25,10 +25,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up PHP 8.3
+      - name: Set up PHP 8.5
         uses: shivammathur/setup-php@v2
         with:
-          php-version: "8.3"
+          php-version: "8.5"
           extensions: pcntl, pdo_sqlite, zip
           coverage: none
           tools: composer:v2
@@ -46,15 +46,17 @@ jobs:
       - name: Verify concurrency test extensions
         run: |
           php -r '
-          if (!extension_loaded("pdo_sqlite")) {
-              fwrite(STDERR, "Required PHP extension pdo_sqlite is not loaded.\n");
-              exit(1);
+          foreach (["pcntl", "pdo_sqlite", "zip"] as $extension) {
+              if (!extension_loaded($extension)) {
+                  fwrite(STDERR, "Required PHP extension {$extension} is not loaded.\n");
+                  exit(1);
+              }
           }
           if (!function_exists("pcntl_fork")) {
               fwrite(STDERR, "Required function pcntl_fork is unavailable.\n");
               exit(1);
           }
-          echo "pdo_sqlite and pcntl_fork are available.\n";
+          echo "pcntl, pdo_sqlite, zip, and pcntl_fork are available.\n";
           '
 
       - name: Run proposal idempotency concurrency tests
