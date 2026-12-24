@@ -387,6 +387,8 @@ class RelationshipLifecycleTest extends TestCase
                 str_repeat('Expected outcome and beneficiaries. ', 3),
             ]),
             'methodology' => 'A documented test method.',
+            'start_date' => '2027-01-10',
+            'expected_end_date' => '2027-06-10',
             'keywords' => ['messaging', 'lifecycle', 'proposal'],
         ];
         $key = '0c7074cf-1fe1-4e0c-91ef-605775651381';
