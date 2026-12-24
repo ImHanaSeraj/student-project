@@ -9,6 +9,7 @@ use App\Models\ProposalIndustryEvent;
 use App\Models\ActivityLog;
 use App\Models\User;
 use App\Models\StudentProfile;
+use App\Services\Messaging\RelationshipLifecycleService;
 use App\Support\ActivityLogger;
 use App\Support\InternalNotificationWriter;
 use Illuminate\Database\QueryException;
@@ -611,6 +612,10 @@ class ProposalController extends Controller
                 abort(409, 'فقط پیش‌نویسی که هنوز به استاد راهنما ارجاع نشده قابل حذف است.');
             }
 
+            if ($proposal->relationshipInstances()->exists()) {
+                abort(409, 'پیش‌نویسی که برای آن سابقهٔ رابطهٔ پیام‌رسانی ثبت شده قابل حذف نیست.');
+            }
+
             $proposalId = (int) $proposal->id;
             $proposalTitle = $proposal->title;
             $filePaths = $proposal->files()->pluck('file_path')->all();
@@ -687,6 +692,8 @@ class ProposalController extends Controller
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
         $existingSubmission = $this->findIdempotentSubmission($idempotencyKey);
         if ($existingSubmission) {
+            DB::transaction(fn () => app(RelationshipLifecycleService::class)->reconcileProposal($existingSubmission));
+
             return $this->idempotentSubmissionResponse($existingSubmission, $student, $payloadHash);
         }
 
@@ -732,6 +739,8 @@ class ProposalController extends Controller
                         ->lockForUpdate()
                         ->first();
                     if ($existing) {
+                        app(RelationshipLifecycleService::class)->reconcileProposal($existing);
+
                         return ['proposal' => $existing, 'replayed' => true];
                     }
 
@@ -762,6 +771,7 @@ class ProposalController extends Controller
                     ]);
 
                     $this->saveKeywords($proposal, $validated['keywords']);
+                    app(RelationshipLifecycleService::class)->reconcileProposal($proposal);
                     InternalNotificationWriter::send(
                         $student,
                         'proposal_registered',
@@ -957,6 +967,7 @@ class ProposalController extends Controller
                 'revision_stage' => null,
                 'submitted_at' => now(),
             ]);
+            app(RelationshipLifecycleService::class)->reconcileProposal($proposal);
 
             // Review decisions and comments are append-only; retain all prior rows.
             $this->saveKeywords($proposal, $validated['keywords']);

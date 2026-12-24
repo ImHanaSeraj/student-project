@@ -5,7 +5,9 @@ use App\Http\Controllers\Controller;
 use App\Models\AcademicGroup;
 use App\Models\User;
 use App\Models\Proposal;
+use App\Services\Messaging\RelationshipLifecycleService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -391,16 +393,22 @@ class AcademicStaffController extends Controller
 
         $group = $this->resolveManagedGroup($liaison, $validated);
 
-        $staff = User::create([
-            'name' => $validated['name'],
-            'email' => $validated['email'],
-            'password' => $validated['password'],
-            'role' => $roles[0],
-            'roles' => $roles,
-            'academic_group' => $group->name,
-            'academic_group_id' => $group->id,
-            'is_active' => true,
-        ]);
+        $staff = DB::transaction(function () use ($validated, $roles, $group): User {
+            $staff = User::create([
+                'name' => $validated['name'],
+                'email' => $validated['email'],
+                'password' => $validated['password'],
+                'role' => $roles[0],
+                'roles' => $roles,
+                'academic_group' => $group->name,
+                'academic_group_id' => $group->id,
+                'is_active' => true,
+            ]);
+
+            app(RelationshipLifecycleService::class)->reconcileForUser($staff, [$group->id]);
+
+            return $staff;
+        });
 
         return response()->json([
             'success' => true,
@@ -517,18 +525,32 @@ class AcademicStaffController extends Controller
             $validated['role'] = $roles[0];
         }
 
-        $staff->update($validated);
+        $oldRelatedGroupIds = array_filter([
+            $staff->academic_group_id,
+            $staff->academic_group,
+            $staff->studentProfile()->value('academic_group_id'),
+            $staff->studentProfile()->value('academic_group'),
+        ]);
 
-        if ($staff->studentProfile()->exists()) {
-            $staff->studentProfile()->updateOrCreate([], [
-                'academic_group' => $staff->academic_group,
-                'academic_group_id' => $staff->academic_group_id,
-            ]);
-        }
+        DB::transaction(function () use ($staff, $validated, $shouldRevokeTokens, $oldRelatedGroupIds): void {
+            $staff->update($validated);
 
-        if ($shouldRevokeTokens) {
-            $staff->tokens()->delete();
-        }
+            if ($staff->studentProfile()->exists()) {
+                $staff->studentProfile()->updateOrCreate([], [
+                    'academic_group' => $staff->academic_group,
+                    'academic_group_id' => $staff->academic_group_id,
+                ]);
+            }
+
+            if ($shouldRevokeTokens) {
+                $staff->tokens()->delete();
+            }
+
+            app(RelationshipLifecycleService::class)->reconcileForUser(
+                $staff,
+                array_values(array_unique([...$oldRelatedGroupIds, $staff->academic_group_id])),
+            );
+        });
 
         return response()->json([
             'success' => true,
@@ -563,13 +585,20 @@ class AcademicStaffController extends Controller
 
         $staff = $this->findManagedStaff($liaison, (int) $id);
 
-        $staff->update([
-            'is_active' => $validated['is_active'],
-        ]);
+        DB::transaction(function () use ($staff, $validated): void {
+            $staff->update([
+                'is_active' => $validated['is_active'],
+            ]);
 
-        if (!$validated['is_active']) {
-            $staff->tokens()->delete();
-        }
+            if (!$validated['is_active']) {
+                $staff->tokens()->delete();
+            }
+
+            app(RelationshipLifecycleService::class)->reconcileForUser(
+                $staff,
+                array_filter([$staff->academic_group_id, $staff->studentProfile()->value('academic_group_id')]),
+            );
+        });
 
         return response()->json([
             'success' => true,

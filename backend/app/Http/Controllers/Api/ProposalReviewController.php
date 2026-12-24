@@ -6,6 +6,7 @@ use App\Models\AcademicGroup;
 use App\Models\Proposal;
 use App\Models\ProposalApproval;
 use App\Models\User;
+use App\Services\Messaging\RelationshipLifecycleService;
 use App\Support\ActivityLogger;
 use App\Support\InternalNotificationWriter;
 use Illuminate\Database\Eloquent\Builder;
@@ -288,6 +289,7 @@ class ProposalReviewController extends Controller
             }
 
             $proposal->save();
+            app(RelationshipLifecycleService::class)->reconcileProposal($proposal);
 
             $decisionLabels = ['approved' => 'تأیید شد', 'revision_requested' => 'نیازمند اصلاح شد', 'rejected' => 'رد نهایی شد'];
             $stageLabel = $validated['decision'] === 'revision_requested' ? 'درخواست اصلاح از استاد راهنما' : 'تصمیم استاد راهنما';
@@ -459,6 +461,7 @@ class ProposalReviewController extends Controller
                     'administrative_status' => 'referred',
                 ]);
             }
+            app(RelationshipLifecycleService::class)->reconcileProposal($proposal);
 
             $decisionLabels = ['approved' => 'تأیید شد', 'revision_requested' => 'نیازمند اصلاح شد', 'rejected' => 'رد نهایی شد'];
             $stageLabel = $validated['decision'] === 'revision_requested' ? 'درخواست اصلاح از مدیر گروه' : 'تصمیم مدیر گروه';

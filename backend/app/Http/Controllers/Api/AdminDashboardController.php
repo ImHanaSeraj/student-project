@@ -7,6 +7,7 @@ use App\Models\AcademicGroup;
 use App\Models\ActivityLog;
 use App\Models\Proposal;
 use App\Models\User;
+use App\Services\Messaging\RelationshipLifecycleService;
 use App\Support\ActivityLogger;
 use App\Support\InternalNotificationWriter;
 use App\Services\AdminReportService;
@@ -210,10 +211,14 @@ class AdminDashboardController extends Controller
             $proposalsWithPermanentLiaisonHistory = DB::table('proposal_industry_events')
                 ->distinct()
                 ->pluck('proposal_id');
+            $proposalsWithMessagingHistory = DB::table('relationship_instances')
+                ->distinct()
+                ->pluck('proposal_id');
             $proposalIds = $lockedProposals
                 ->reject(fn (Proposal $proposal) =>
                     $proposal->status === 'rejected'
                     || $proposalsWithPermanentLiaisonHistory->contains($proposal->id)
+                    || $proposalsWithMessagingHistory->contains($proposal->id)
                 )
                 ->pluck('id')
                 ->values();
@@ -228,6 +233,9 @@ class AdminDashboardController extends Controller
                 'preserved_liaison_history' => $lockedProposals->filter(fn (Proposal $proposal) =>
                     $proposal->status !== 'rejected'
                     && $proposalsWithPermanentLiaisonHistory->contains($proposal->id)
+                )->count(),
+                'preserved_messaging_history' => $lockedProposals->filter(fn (Proposal $proposal) =>
+                    $proposalsWithMessagingHistory->contains($proposal->id)
                 )->count(),
                 'approvals' => DB::table('proposal_approvals')->whereIn('proposal_id', $proposalIds)->count(),
                 'keywords' => DB::table('proposal_keywords')->whereIn('proposal_id', $proposalIds)->count(),
@@ -718,6 +726,11 @@ class AdminDashboardController extends Controller
                 ]);
             }
 
+            app(RelationshipLifecycleService::class)->reconcileForUser(
+                $user,
+                array_values(array_unique([$academicGroup?->id, ...$managedGroupIds])),
+            );
+
             $activity = ActivityLogger::record(
                 $actor,
                 'user.created',
@@ -824,8 +837,15 @@ class AdminDashboardController extends Controller
             'managed_group_ids' => $user->managedAcademicGroups()->pluck('academic_groups.id')->map(fn ($id) => (int) $id)->all(),
             'is_active' => $user->is_active,
         ];
+        $oldRelatedGroupIds = array_filter([
+            $user->academic_group_id,
+            $oldState['academic_group'],
+            $user->studentProfile()->value('academic_group_id'),
+            $user->studentProfile()->value('academic_group'),
+            ...$oldState['managed_group_ids'],
+        ]);
 
-        DB::transaction(function () use ($user, $validated, $roles, $actor, $oldState, $shouldRevokeTokens, $groupName, $managedGroupIds) {
+        DB::transaction(function () use ($user, $validated, $roles, $actor, $oldState, $oldRelatedGroupIds, $shouldRevokeTokens, $groupName, $managedGroupIds) {
             $academicGroup = $groupName
                 ? AcademicGroup::query()->where('name', $groupName)->firstOrFail()
                 : null;
@@ -850,6 +870,15 @@ class AdminDashboardController extends Controller
             }
 
             $user->managedAcademicGroups()->sync($managedGroupIds);
+            app(RelationshipLifecycleService::class)->reconcileForUser(
+                $user,
+                array_values(array_unique([
+                    ...$oldRelatedGroupIds,
+                    $academicGroup?->id,
+                    $academicGroup?->name,
+                    ...$managedGroupIds,
+                ])),
+            );
 
             if ($shouldRevokeTokens) {
                 $user->tokens()->delete();
@@ -912,10 +941,23 @@ class AdminDashboardController extends Controller
                 throw ValidationException::withMessages(['user' => ['حساب مدیر اصلیِ پیکربندی‌شده محافظت شده است.']]);
             }
 
+            $relatedGroupIds = array_filter([
+                $target->academic_group_id,
+                $target->academic_group,
+                $target->studentProfile()->value('academic_group_id'),
+                $target->studentProfile()->value('academic_group'),
+                ...$target->managedAcademicGroups()->pluck('academic_groups.id')->all(),
+            ]);
+            app(RelationshipLifecycleService::class)->reconcileForUser($target, $relatedGroupIds);
+
             $dependencies = [
                 'student_profile' => $target->studentProfile()->count(),
                 'submitted_proposals' => $target->submittedProposals()->count(),
                 'supervised_proposals' => $target->supervisedProposals()->count(),
+                'relationship_instances' => DB::table('relationship_instances')
+                    ->where('participant_low_id', $target->id)
+                    ->orWhere('participant_high_id', $target->id)
+                    ->count(),
                 'review_records' => $target->proposalReviews()->count(),
                 'uploaded_files' => $target->uploadedFiles()->count(),
                 'managed_groups' => $target->managedAcademicGroups()->count(),
@@ -947,6 +989,7 @@ class AdminDashboardController extends Controller
             if ($mode === 'deactivated') {
                 $target->is_active = false;
                 $target->save();
+                app(RelationshipLifecycleService::class)->reconcileForUser($target, $relatedGroupIds);
                 $target->tokens()->delete();
                 $activity = ActivityLogger::record(
                     $request->user(),
@@ -1097,6 +1140,7 @@ class AdminDashboardController extends Controller
             $group->name = $newName;
             $group->is_active = $validated['is_active'];
             $group->save();
+            app(RelationshipLifecycleService::class)->reconcileForGroups([$group->id]);
             $after = ['name' => $group->name, 'is_active' => $group->is_active];
             if ($before !== $after) {
                 $activity = ActivityLogger::record(
@@ -1141,6 +1185,7 @@ class AdminDashboardController extends Controller
                 'profile_group_ids' => \App\Models\StudentProfile::query()->where('academic_group_id', $target->id)->count(),
                 'profile_group_names' => \App\Models\StudentProfile::query()->where('academic_group', $target->name)->count(),
                 'proposals' => Proposal::query()->where('academic_group_id', $target->id)->count(),
+                'relationship_instances' => DB::table('relationship_instances')->where('academic_group_id', $target->id)->count(),
                 'industry_liaison_links' => DB::table('industry_liaison_academic_group')->where('academic_group_id', $target->id)->count(),
             ];
 

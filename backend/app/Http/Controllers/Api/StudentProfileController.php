@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use App\Models\AcademicGroup;
 use App\Models\StudentProfile;
+use App\Services\Messaging\RelationshipLifecycleService;
 use App\Support\ActivityLogger;
 
 class StudentProfileController extends Controller
@@ -87,7 +88,14 @@ class StudentProfileController extends Controller
             'mobile' => ['nullable', 'string', 'max:20'],
         ]);
 
-        $profile = DB::transaction(function () use ($user, $validated) {
+        $relatedGroupIds = array_filter([
+            $user->academic_group_id,
+            $user->academic_group,
+            $user->studentProfile()->value('academic_group_id'),
+            $user->studentProfile()->value('academic_group'),
+        ]);
+
+        $profile = DB::transaction(function () use ($user, $validated, $relatedGroupIds) {
             $group = AcademicGroup::query()
                 ->where('name', $validated['academic_group'])
                 ->firstOrFail();
@@ -119,6 +127,8 @@ class StudentProfileController extends Controller
             if ($userGroupChanged && ! in_array('academic_group', $updatedFields, true)) {
                 $updatedFields[] = 'academic_group';
             }
+
+            app(RelationshipLifecycleService::class)->reconcileForUser($user, $relatedGroupIds);
 
             if ($updatedFields !== []) {
                 ActivityLogger::record(

@@ -5,6 +5,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
+use LogicException;
 
 class Proposal extends Model
 {
@@ -56,6 +57,12 @@ class Proposal extends Model
                 $proposal->tracking_code = 'SP-'.Str::upper(Str::random(12));
             }
         });
+
+        static::deleting(function (Proposal $proposal): void {
+            if ($proposal->relationshipInstances()->exists()) {
+                throw new LogicException('A proposal with relationship history cannot be deleted.');
+            }
+        });
     }
 
     public function academicGroup(): BelongsTo
@@ -91,5 +98,10 @@ class Proposal extends Model
     public function industryEvents(): HasMany
     {
         return $this->hasMany(ProposalIndustryEvent::class)->orderBy('id');
+    }
+
+    public function relationshipInstances(): HasMany
+    {
+        return $this->hasMany(RelationshipInstance::class);
     }
 }

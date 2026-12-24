@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Proposal;
 use App\Models\ProposalFile;
 use App\Models\User;
+use App\Services\Messaging\RelationshipLifecycleService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -44,7 +45,7 @@ class IndustryLiaisonWorkspaceController extends Controller
             $lockedProposal = $this->findManagedApprovedProposal($liaison, (int) $proposal->id, true);
             abort_unless($lockedProposal->industryEvents()->where('event_type', 'referral')->exists(), 404);
 
-            return $lockedProposal->industryEvents()->create([
+            $event = $lockedProposal->industryEvents()->create([
                 'actor_id' => $liaison->id,
                 'actor_name' => $liaison->name,
                 'actor_role' => 'industry_liaison',
@@ -58,6 +59,10 @@ class IndustryLiaisonWorkspaceController extends Controller
                 'administrative_status' => $validated['administrative_status'] ?? null,
                 'result_status' => $validated['result_status'] ?? null,
             ]);
+
+            app(RelationshipLifecycleService::class)->reconcileProposal($lockedProposal);
+
+            return $event;
         });
 
         return response()->json([

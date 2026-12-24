@@ -74,6 +74,127 @@ class RelationshipLifecycleService
         }, 3);
     }
 
+    /** Reconcile several sources in stable order inside the caller's transaction. */
+    public function reconcileProposals(iterable $proposalIds, ?DateTimeInterface $at = null): Collection
+    {
+        $ids = collect($proposalIds)
+            ->map(fn ($id): int => (int) $id)
+            ->filter(fn (int $id): bool => $id > 0)
+            ->unique()
+            ->sort()
+            ->values();
+
+        return DB::transaction(function () use ($ids, $at): Collection {
+            $reconciled = collect();
+            foreach ($ids as $id) {
+                $reconciled = $reconciled->concat($this->reconcileProposal((int) $id, $at));
+            }
+
+            return $reconciled->values();
+        });
+    }
+
+    /** Reconcile every proposal directly or historically associated with a user. */
+    public function reconcileForUser(User|int $user, iterable $relatedGroupIds = []): Collection
+    {
+        $account = $user instanceof User
+            ? $user
+            : User::query()->with('studentProfile')->find($user);
+        $userId = $user instanceof User ? (int) $user->getKey() : (int) $user;
+        $groupReferences = collect($relatedGroupIds);
+        if ($account) {
+            $account->loadMissing('studentProfile');
+            $groupReferences = $groupReferences->merge([
+                $account->academic_group_id,
+                $account->academic_group,
+                $account->studentProfile?->academic_group_id,
+                $account->studentProfile?->academic_group,
+            ]);
+        }
+        $groupIds = $this->normalizeGroupIds($groupReferences);
+        $proposalIds = Proposal::query()
+            ->where(function ($query) use ($userId, $groupIds): void {
+                $query->where('student_id', $userId)
+                    ->orWhere('supervisor_id', $userId);
+                if ($groupIds->isNotEmpty()) {
+                    $query->orWhereIn('academic_group_id', $groupIds);
+                }
+            })
+            ->pluck('id');
+        $proposalIds = $proposalIds->merge(RelationshipInstance::query()
+            ->where(function ($query) use ($userId): void {
+                $query->where('participant_low_id', $userId)
+                    ->orWhere('participant_high_id', $userId);
+            })
+            ->pluck('proposal_id'));
+
+        if ($groupIds->isNotEmpty()) {
+            $proposalIds = $proposalIds->merge($this->proposalIdsForGroups($groupIds));
+        }
+
+        return $this->reconcileProposals($proposalIds);
+    }
+
+    /** Reconcile all proposals whose canonical or legacy scope uses these groups. */
+    public function reconcileForGroups(iterable $groupIds): Collection
+    {
+        return $this->reconcileProposals($this->proposalIdsForGroups($groupIds));
+    }
+
+    /** @return Collection<int, int> */
+    private function normalizeGroupIds(iterable $groupReferences): Collection
+    {
+        $references = collect($groupReferences)->filter(fn ($value): bool => $value !== null && $value !== '');
+        $ids = $references
+            ->filter(fn ($value): bool => is_numeric($value))
+            ->map(fn ($value): int => (int) $value)
+            ->filter(fn (int $id): bool => $id > 0);
+        $names = $references
+            ->filter(fn ($value): bool => is_string($value) && !is_numeric($value))
+            ->map(fn (string $name): string => trim($name))
+            ->filter(fn (string $name): bool => $name !== '')
+            ->unique()
+            ->values();
+
+        if ($names->isNotEmpty()) {
+            $ids = $ids->merge(AcademicGroup::query()->whereIn('name', $names)->pluck('id'));
+        }
+
+        return $ids->unique()->values();
+    }
+
+    /** @return Collection<int, int> */
+    private function proposalIdsForGroups(iterable $groupIds): Collection
+    {
+        $ids = $this->normalizeGroupIds($groupIds);
+        if ($ids->isEmpty()) {
+            return collect();
+        }
+
+        $names = AcademicGroup::query()->whereIn('id', $ids)->pluck('name');
+        $proposalIds = Proposal::query()
+            ->whereIn('academic_group_id', $ids)
+            ->orWhere(function ($query) use ($ids, $names): void {
+                $query->whereNull('academic_group_id')
+                    ->where(function ($studentScope) use ($ids, $names): void {
+                        $studentScope->whereHas('student', function ($studentQuery) use ($ids, $names): void {
+                            $studentQuery->whereIn('academic_group_id', $ids)
+                                ->orWhereIn('academic_group', $names);
+                        })->orWhereHas('student.studentProfile', function ($profileQuery) use ($ids, $names): void {
+                            $profileQuery->whereIn('academic_group_id', $ids)
+                                ->orWhereIn('academic_group', $names);
+                        });
+                    });
+            })
+            ->pluck('id');
+
+        return $proposalIds->merge(RelationshipInstance::query()
+            ->whereIn('academic_group_id', $ids)
+            ->pluck('proposal_id'))
+            ->unique()
+            ->values();
+    }
+
     private function endReasonFor(RelationshipInstance $instance, Proposal $proposal): string
     {
         if ($instance->academic_group_id !== null) {
@@ -81,6 +202,10 @@ class RelationshipLifecycleService
             if (!$group || !$group->is_active) {
                 return 'group_deactivated';
             }
+        }
+
+        if (!$this->participantsStillHaveRequiredRoles($instance)) {
+            return 'role_removed';
         }
 
         if (str_starts_with($instance->relationship_type, 'industry_liaison_')) {
@@ -114,10 +239,6 @@ class RelationshipLifecycleService
             && !in_array($proposal->status, ['supervisor_approved', 'department_review', 'approved'], true)
         ) {
             return 'proposal_status_changed';
-        }
-
-        if (!$this->participantsStillHaveRequiredRoles($instance)) {
-            return 'role_removed';
         }
 
         return 'relationship_no_longer_valid';

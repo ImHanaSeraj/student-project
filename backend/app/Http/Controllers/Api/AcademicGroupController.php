@@ -4,7 +4,10 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\AcademicGroup;
+use App\Models\User;
+use App\Services\Messaging\RelationshipLifecycleService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -153,29 +156,35 @@ class AcademicGroupController extends Controller
             ],
         ]);
 
-        $currentlyManagedIds = $liaison->managedAcademicGroups()
-            ->pluck('academic_groups.id')
-            ->map(fn ($id) => (int) $id)
-            ->all();
         $requestedIds = array_values(array_unique(array_map('intval', $validated['group_ids'])));
-        $unauthorizedIds = array_diff($requestedIds, $currentlyManagedIds);
 
-        if ($unauthorizedIds !== []) {
-            throw ValidationException::withMessages([
-                'group_ids' => ['مسئول ارتباط با صنعت نمی‌تواند خودش دسترسی به گروه‌های جدید را اعطا کند؛ تخصیص گروه باید توسط مدیر سامانه انجام شود.'],
-            ]);
-        }
+        DB::transaction(function () use ($liaison, $requestedIds): void {
+            $lockedLiaison = User::query()->whereKey($liaison->id)->lockForUpdate()->firstOrFail();
+            $currentlyManagedIds = $lockedLiaison->managedAcademicGroups()
+                ->lockForUpdate()
+                ->pluck('academic_groups.id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+            $unauthorizedIds = array_diff($requestedIds, $currentlyManagedIds);
 
-        $inactiveAssignedIds = AcademicGroup::query()
-            ->whereIn('id', $currentlyManagedIds)
-            ->where('is_active', false)
-            ->pluck('id')
-            ->map(fn ($id) => (int) $id)
-            ->all();
-        $liaison->managedAcademicGroups()->sync(array_values(array_unique([
-            ...$requestedIds,
-            ...$inactiveAssignedIds,
-        ])));
+            if ($unauthorizedIds !== []) {
+                throw ValidationException::withMessages([
+                    'group_ids' => ['مسئول ارتباط با صنعت نمی‌تواند خودش دسترسی به گروه‌های جدید را اعطا کند؛ تخصیص گروه باید توسط مدیر سامانه انجام شود.'],
+                ]);
+            }
+
+            $inactiveAssignedIds = AcademicGroup::query()
+                ->whereIn('id', $currentlyManagedIds)
+                ->where('is_active', false)
+                ->pluck('id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+            $syncIds = array_values(array_unique([...$requestedIds, ...$inactiveAssignedIds]));
+            $relatedGroupIds = array_values(array_unique([...$currentlyManagedIds, ...$syncIds]));
+
+            $lockedLiaison->managedAcademicGroups()->sync($syncIds);
+            app(RelationshipLifecycleService::class)->reconcileForGroups($relatedGroupIds);
+        });
 
         $groups = $liaison->managedAcademicGroups()
             ->where('academic_groups.is_active', true)
