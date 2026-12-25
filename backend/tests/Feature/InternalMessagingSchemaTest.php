@@ -1061,9 +1061,9 @@ class InternalMessagingSchemaTest extends TestCase
         $endedRelationship = $relationship->fresh();
         $closedConversation = $conversation->fresh();
         $this->assertNotNull($endedRelationship->ended_at);
-        $this->assertSame('relationship_no_longer_valid', $endedRelationship->end_reason);
+        $this->assertSame('role_removed', $endedRelationship->end_reason);
         $this->assertSame(Conversation::STATUS_CLOSED, $closedConversation->status);
-        $this->assertSame('relationship_no_longer_valid', $closedConversation->close_reason);
+        $this->assertSame('role_removed', $closedConversation->close_reason);
         $this->assertSame(Conversation::STATUS_OPEN, $unrelatedConversation->fresh()->status);
         $this->assertNull($unrelatedRelationship->fresh()->ended_at);
 

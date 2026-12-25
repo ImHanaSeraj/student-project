@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Str;
 use LogicException;
 
@@ -115,6 +116,11 @@ class RelationshipInstance extends Model
     public function referralEvent(): BelongsTo
     {
         return $this->belongsTo(ProposalIndustryEvent::class, 'referral_event_id');
+    }
+
+    public function conversation(): HasOne
+    {
+        return $this->hasOne(Conversation::class, 'relationship_instance_id', 'id');
     }
 
     public function isOpen(): bool
