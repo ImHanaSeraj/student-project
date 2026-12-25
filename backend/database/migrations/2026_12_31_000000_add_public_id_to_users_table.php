@@ -13,14 +13,17 @@ return new class extends Migration
             throw new RuntimeException('Canonical messaging schema is supported only on SQLite in this phase.');
         }
 
-        Schema::table('users', function (Blueprint $table): void {
-            // Keep this nullable for the staged rollout. Existing accounts are not
-            // backfilled here, and legacy writers can still omit the column.
-            $table->uuid('public_id')->nullable();
-        });
+        // Laravel's SQLite schema grammar does not wrap migrations in a transaction.
+        DB::transaction(function (): void {
+            Schema::table('users', function (Blueprint $table): void {
+                // Keep this nullable for the staged rollout. Existing accounts are not
+                // backfilled here, and legacy writers can still omit the column.
+                $table->uuid('public_id')->nullable();
+            });
 
-        Schema::table('users', function (Blueprint $table): void {
-            $table->unique('public_id', 'users_public_id_unique');
+            Schema::table('users', function (Blueprint $table): void {
+                $table->unique('public_id', 'users_public_id_unique');
+            });
         });
     }
 
