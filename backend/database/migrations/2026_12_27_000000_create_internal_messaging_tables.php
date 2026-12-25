@@ -230,7 +230,13 @@ return new class extends Migration
             'ri.participant_low_id',
             'ri.participant_high_id',
         );
-        $storedRelationshipRoleCompatibility = $conversationRoleCompatibility;
+        // SQLite trigger bodies do not accept an UPDATE target alias; this predicate uses
+        // the table-qualified columns from the unaliased UPDATE below.
+        $storedRelationshipRoleCompatibility = $this->sqliteRelationshipRolePredicate(
+            'relationship_instances.relationship_type',
+            'relationship_instances.participant_low_id',
+            'relationship_instances.participant_high_id',
+        );
 
         // User::roleNames() treats NULL and an empty array as legacy-role fallback,
         // and a nonempty array as authoritative. Keep the persisted JSON shape
@@ -273,12 +279,13 @@ return new class extends Migration
             FOR EACH ROW
             WHEN NEW.role IS NOT OLD.role OR NEW.roles IS NOT OLD.roles
             BEGIN
-                UPDATE relationship_instances AS ri
+                UPDATE relationship_instances
                 SET ended_at = CURRENT_TIMESTAMP,
                     end_reason = 'role_incompatible',
                     updated_at = CURRENT_TIMESTAMP
-                WHERE ri.ended_at IS NULL
-                  AND (ri.participant_low_id = NEW.id OR ri.participant_high_id = NEW.id)
+                WHERE relationship_instances.ended_at IS NULL
+                  AND (relationship_instances.participant_low_id = NEW.id
+                    OR relationship_instances.participant_high_id = NEW.id)
                   AND NOT ({$storedRelationshipRoleCompatibility});
             END
         SQL);
