@@ -59,6 +59,9 @@ jobs:
           echo "pcntl, pdo_sqlite, zip, and pcntl_fork are available.\n";
           '
 
+      - name: Generate ephemeral Laravel application key
+        run: echo "APP_KEY=base64:$(php -r 'echo base64_encode(random_bytes(32));')" >> "$GITHUB_ENV"
+
       - name: Run identical-key concurrent replay test
         working-directory: backend
         run: >-
