@@ -300,11 +300,20 @@ class CanonicalPrivateMessageAttachmentMigrationTest extends TestCase
 
     private function legacyMessagingSchemaSnapshot(): array
     {
-        return DB::select(
-            "SELECT type, name, tbl_name, sql FROM sqlite_master "
-            ."WHERE tbl_name IN ('conversations', 'conversation_members', 'messages', 'message_attachments') "
-            .'ORDER BY type, tbl_name, name',
-        );
+        return DB::table('sqlite_master')
+            ->select(['type', 'name', 'tbl_name', 'sql'])
+            ->whereIn('tbl_name', ['conversations', 'conversation_members', 'messages', 'message_attachments'])
+            ->orderBy('type')
+            ->orderBy('tbl_name')
+            ->orderBy('name')
+            ->get()
+            ->map(fn (object $row): array => [
+                'type' => (string) $row->type,
+                'name' => (string) $row->name,
+                'tbl_name' => (string) $row->tbl_name,
+                'sql' => $row->sql === null ? null : (string) $row->sql,
+            ])
+            ->all();
     }
 
     private function legacyMessagingRowsSnapshot(): array
