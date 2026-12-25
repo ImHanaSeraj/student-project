@@ -232,6 +232,36 @@ class User extends Authenticatable
         return $this->hasMany(ProposalFile::class, 'uploaded_by');
     }
 
+    /** Conversations this account is a fixed member of, independent of active panel role. */
+    public function conversationMemberships(): HasMany
+    {
+        return $this->hasMany(ConversationMember::class, 'user_id');
+    }
+
+    public function conversations(): BelongsToMany
+    {
+        return $this->belongsToMany(
+            Conversation::class,
+            'conversation_members',
+            'user_id',
+            'conversation_id',
+            'id',
+            'id',
+        )
+            ->withPivot(['slot', 'joined_at'])
+            ->withTimestamps();
+    }
+
+    public function sentMessages(): HasMany
+    {
+        return $this->hasMany(Message::class, 'sender_user_id');
+    }
+
+    public function ownedMessageAttachments(): HasMany
+    {
+        return $this->hasMany(MessageAttachment::class, 'owner_user_id');
+    }
+
     /**
      * Academic groups managed by industry liaison.
      */
