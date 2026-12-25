@@ -12,7 +12,7 @@ jobs:
   proposal-idempotency-concurrency:
     name: Proposal idempotency concurrency (Ubuntu)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     env:
       APP_ENV: testing
       DB_CONNECTION: sqlite
@@ -59,6 +59,28 @@ jobs:
           echo "pcntl, pdo_sqlite, zip, and pcntl_fork are available.\n";
           '
 
-      - name: Run proposal idempotency concurrency tests
+      - name: Run identical-key concurrent replay test
+        working-directory: backend
+        run: >-
+          vendor/bin/phpunit
+          --filter test_two_concurrent_identical_requests_replay_once_without_repeating_side_effects
+          tests/Feature/ProposalIdempotencyConcurrencyTest.php
+
+      - name: Run same-key different-payload concurrent conflict test
+        working-directory: backend
+        run: >-
+          vendor/bin/phpunit
+          --filter test_two_concurrent_requests_with_same_key_and_different_payload_return_one_conflict
+          tests/Feature/ProposalIdempotencyConcurrencyTest.php
+
+      - name: Run both proposal idempotency concurrency tests together
         working-directory: backend
         run: vendor/bin/phpunit tests/Feature/ProposalIdempotencyConcurrencyTest.php
+
+      - name: Run InternalMessagingSchemaTest
+        working-directory: backend
+        run: vendor/bin/phpunit tests/Feature/InternalMessagingSchemaTest.php
+
+      - name: Run full backend test suite
+        working-directory: backend
+        run: php artisan test
