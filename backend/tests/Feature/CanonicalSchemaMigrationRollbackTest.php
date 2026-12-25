@@ -21,8 +21,13 @@ class CanonicalSchemaMigrationRollbackTest extends TestCase
         parent::setUp();
 
         $this->temporaryDirectory = sys_get_temp_dir().'/canonical-schema-ddl-'.bin2hex(random_bytes(8));
-        mkdir($this->temporaryDirectory, 0700, true);
+        if (! mkdir($this->temporaryDirectory, 0700, true)) {
+            throw new \RuntimeException('Unable to create the isolated SQLite test directory.');
+        }
         $this->databasePath = $this->temporaryDirectory.'/migration-failure.sqlite';
+        if (! touch($this->databasePath)) {
+            throw new \RuntimeException('Unable to create the isolated SQLite database file.');
+        }
 
         $this->originalConfig = [
             'database.default' => config('database.default'),
@@ -50,6 +55,7 @@ class CanonicalSchemaMigrationRollbackTest extends TestCase
 
     protected function tearDown(): void
     {
+        DB::disconnect('sqlite');
         DB::purge('sqlite');
         foreach (glob($this->temporaryDirectory.'/*') ?: [] as $path) {
             if (is_dir($path)) {
