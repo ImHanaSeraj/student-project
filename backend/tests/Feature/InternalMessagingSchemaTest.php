@@ -1,0 +1,1000 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AcademicGroup;
+use App\Models\Conversation;
+use App\Models\ConversationMember;
+use App\Models\Message;
+use App\Models\MessageAttachment;
+use App\Models\Proposal;
+use App\Models\RelationshipInstance;
+use App\Models\User;
+use App\Services\Messaging\RelationshipLifecycleService;
+use App\Services\Messaging\RelationshipResolver;
+use Illuminate\Database\QueryException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+class InternalMessagingSchemaTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private array $originalDatabaseEnvironment = [];
+
+    protected function setUp(): void
+    {
+        $this->forceIsolatedSqliteEnvironment();
+        parent::setUp();
+
+        $this->assertSame('sqlite', DB::connection()->getDriverName());
+        $this->assertSame(':memory:', config('database.connections.sqlite.database'));
+        $this->assertTrue(in_array(config('database.connections.sqlite.url'), [null, ''], true));
+    }
+
+    protected function beforeRefreshingDatabase(): void
+    {
+        config([
+            'database.default' => 'sqlite',
+            'database.connections.sqlite.database' => ':memory:',
+            'database.connections.sqlite.url' => null,
+        ]);
+        DB::purge('sqlite');
+    }
+
+    protected function tearDown(): void
+    {
+        try {
+            parent::tearDown();
+        } finally {
+            $this->restoreDatabaseEnvironment();
+        }
+    }
+
+    public function test_schema_foreign_keys_and_sqlite_triggers_are_present_and_restrict_deletes(): void
+    {
+        foreach ([
+            'conversations',
+            'conversation_members',
+            'messages',
+            'message_attachments',
+        ] as $table) {
+            $this->assertTrue(Schema::hasTable($table), "Missing {$table} table.");
+        }
+        $this->assertFalse(Schema::hasTable('conversation_participants'));
+        $this->assertSame(1, (int) DB::selectOne('PRAGMA foreign_keys')->foreign_keys);
+
+        foreach (['conversations', 'conversation_members', 'messages', 'message_attachments'] as $table) {
+            $foreignKeys = DB::select("PRAGMA foreign_key_list('{$table}')");
+            $this->assertNotEmpty($foreignKeys, "{$table} must have foreign keys.");
+            foreach ($foreignKeys as $foreignKey) {
+                $this->assertSame('RESTRICT', strtoupper($foreignKey->on_delete));
+                $this->assertNotSame('CASCADE', strtoupper($foreignKey->on_delete));
+            }
+        }
+
+        $triggers = collect(DB::select("SELECT name FROM sqlite_master WHERE type = 'trigger'"))
+            ->pluck('name')->all();
+        foreach ([
+            'relationship_instances_validate_insert',
+            'relationship_instances_validate_update',
+            'relationship_instances_lock_conversation_identity',
+            'relationship_instances_no_reopen',
+            'relationship_instances_no_delete',
+            'conversations_validate_insert',
+            'conversations_validate_status_transition',
+            'conversation_members_validate_insert',
+            'conversation_members_no_update',
+            'conversation_members_no_delete',
+            'messages_validate_insert',
+            'messages_no_delete',
+            'message_attachments_validate_insert',
+            'message_attachments_no_delete',
+            'relationship_instances_close_conversations',
+            'users_roles_validate_insert',
+            'users_roles_validate_update',
+            'users_roles_reconcile_relationships',
+        ] as $trigger) {
+            $this->assertContains($trigger, $triggers, "Missing SQLite trigger {$trigger}.");
+        }
+
+        $conversationSql = DB::selectOne("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'conversations'")->sql;
+        $memberSql = DB::selectOne("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'conversation_members'")->sql;
+        $this->assertStringContainsString('CHECK', strtoupper($conversationSql));
+        $this->assertStringContainsString('CHECK', strtoupper($memberSql));
+    }
+
+    public function test_valid_relationship_creates_exactly_two_members_in_one_open_conversation(): void
+    {
+        [$relationship, $student, $supervisor] = $this->studentSupervisorRelationship();
+
+        $conversation = Conversation::createForRelationship($relationship);
+
+        $this->assertSame(Conversation::STATUS_OPEN, $conversation->status);
+        $this->assertNotNull($conversation->opened_at);
+        $this->assertSame($relationship->id, $conversation->relationship_instance_id);
+        $this->assertDatabaseCount('conversation_members', 2);
+        $this->assertSame(
+            [$student->id, $supervisor->id],
+            $conversation->members()->orderBy('slot')->pluck('user_id')->all(),
+        );
+        $this->assertSame([1, 2], $conversation->members()->orderBy('slot')->pluck('slot')->all());
+    }
+
+    public function test_slot_check_and_unique_constraints_prevent_a_third_or_duplicate_member(): void
+    {
+        [$relationship, $student] = $this->studentSupervisorRelationship();
+        $conversation = Conversation::createForRelationship($relationship);
+        $outsider = $this->createUser(['admin']);
+
+        try {
+            DB::table('conversation_members')->insert([
+                'conversation_id' => $conversation->id,
+                'slot' => 3,
+                'user_id' => $outsider->id,
+                'joined_at' => now(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            $this->fail('A third slot must violate the SQLite CHECK constraint.');
+        } catch (QueryException) {
+            $this->assertDatabaseCount('conversation_members', 2);
+        }
+
+        try {
+            DB::table('conversation_members')->insert([
+                'conversation_id' => $conversation->id,
+                'slot' => 1,
+                'user_id' => $student->id,
+                'joined_at' => now(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            $this->fail('A duplicate member slot must violate a unique constraint.');
+        } catch (QueryException) {
+            $this->assertDatabaseCount('conversation_members', 2);
+        }
+    }
+
+    public function test_member_must_match_the_relationship_participant_assigned_to_its_slot(): void
+    {
+        [$relationship] = $this->studentSupervisorRelationship();
+        $conversation = Conversation::createForRelationship($relationship);
+        $outsider = $this->createUser(['admin']);
+
+        try {
+            DB::table('conversation_members')->insert([
+                'conversation_id' => $conversation->id,
+                'slot' => 2,
+                'user_id' => $outsider->id,
+                'joined_at' => now(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            $this->fail('A nonparticipant cannot be inserted into a relationship slot.');
+        } catch (QueryException) {
+            $this->assertDatabaseCount('conversation_members', 2);
+        }
+    }
+
+    public function test_liaison_student_relationship_type_is_rejected_by_direct_sql(): void
+    {
+        $group = $this->createGroup();
+        $student = $this->createUser(['student'], $group);
+        $liaison = $this->createUser(['industry_liaison'], $group);
+        $proposal = $this->createProposal($student, null, $group);
+
+        try {
+            DB::table('relationship_instances')->insert(
+                $this->rawRelationshipRow('industry_liaison_student', $student, $liaison, $proposal, $group),
+            );
+            $this->fail('SQLite must reject a forbidden relationship type at insertion.');
+        } catch (QueryException) {
+            $this->assertDatabaseCount('relationship_instances', 0);
+            $this->assertDatabaseCount('conversations', 0);
+        }
+    }
+
+    public function test_sqlite_rejects_invalid_relationship_type_on_direct_insert_and_update(): void
+    {
+        $group = $this->createGroup();
+        $student = $this->createUser(['student'], $group);
+        $supervisor = $this->createUser(['supervisor'], $group);
+        $proposal = $this->createProposal($student, $supervisor, $group);
+
+        try {
+            DB::table('relationship_instances')->insert(
+                $this->rawRelationshipRow('not_a_relationship_type', $student, $supervisor, $proposal, $group),
+            );
+            $this->fail('SQLite must reject an unlisted type on direct insertion.');
+        } catch (QueryException) {
+            $this->assertDatabaseCount('relationship_instances', 0);
+        }
+
+        $relationship = app(RelationshipLifecycleService::class)
+            ->reconcileProposal($proposal)
+            ->firstWhere('relationship_type', 'student_supervisor');
+        $this->assertNotNull($relationship);
+
+        try {
+            DB::table('relationship_instances')
+                ->where('id', $relationship->id)
+                ->update(['relationship_type' => 'not_a_relationship_type']);
+            $this->fail('SQLite must reject an unlisted type on direct update.');
+        } catch (QueryException) {
+            $this->assertDatabaseHas('relationship_instances', [
+                'id' => $relationship->id,
+                'relationship_type' => 'student_supervisor',
+            ]);
+        }
+
+        try {
+            DB::table('relationship_instances')
+                ->where('id', $relationship->id)
+                ->update(['relationship_type' => 'industry_liaison_supervisor']);
+            $this->fail('A listed type with roles incompatible with the participants must be rejected on update.');
+        } catch (QueryException) {
+            $this->assertDatabaseHas('relationship_instances', [
+                'id' => $relationship->id,
+                'relationship_type' => 'student_supervisor',
+            ]);
+        }
+    }
+
+    public function test_sqlite_rejects_allowed_relationship_types_with_incompatible_participant_roles(): void
+    {
+        $group = $this->createGroup();
+        $student = $this->createUser(['student'], $group);
+        $liaison = $this->createUser(['industry_liaison'], $group);
+        $proposal = $this->createProposal($student, null, $group);
+
+        try {
+            DB::table('relationship_instances')->insert(
+                $this->rawRelationshipRow('student_supervisor', $student, $liaison, $proposal, $group),
+            );
+            $this->fail('An allowed type must still match both participant role sets.');
+        } catch (QueryException) {
+            $this->assertDatabaseCount('relationship_instances', 0);
+        }
+    }
+
+    public function test_sqlite_rejects_changing_participants_after_a_conversation_exists(): void
+    {
+        [$relationship] = $this->studentSupervisorRelationship();
+        Conversation::createForRelationship($relationship);
+        $replacementStudent = $this->createUser(['student']);
+        $replacementSupervisor = $this->createUser(['supervisor']);
+
+        try {
+            DB::table('relationship_instances')
+                ->where('id', $relationship->id)
+                ->update([
+                    'participant_low_id' => $replacementStudent->id,
+                    'participant_high_id' => $replacementSupervisor->id,
+                ]);
+            $this->fail('Participants of a relationship linked to a conversation must be immutable.');
+        } catch (QueryException) {
+            $this->assertDatabaseHas('relationship_instances', [
+                'id' => $relationship->id,
+                'participant_low_id' => $relationship->participant_low_id,
+                'participant_high_id' => $relationship->participant_high_id,
+            ]);
+        }
+    }
+
+    public function test_open_trigger_rechecks_both_slots_against_the_relationship_participants(): void
+    {
+        [$relationship, $student] = $this->studentSupervisorRelationship();
+        $outsider = $this->createUser(['admin']);
+        $now = now();
+        $conversationId = DB::table('conversations')->insertGetId([
+            'public_id' => (string) Str::uuid(),
+            'relationship_instance_id' => $relationship->id,
+            'status' => Conversation::STATUS_PROVISIONING,
+            'opened_at' => null,
+            'closed_at' => null,
+            'close_reason' => null,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        $memberInsertTrigger = DB::selectOne(
+            "SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'conversation_members_validate_insert'",
+        )->sql;
+        DB::unprepared('DROP TRIGGER conversation_members_validate_insert');
+        try {
+            DB::table('conversation_members')->insert([
+                [
+                    'conversation_id' => $conversationId,
+                    'slot' => 1,
+                    'user_id' => $student->id,
+                    'joined_at' => $now,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ],
+                [
+                    'conversation_id' => $conversationId,
+                    'slot' => 2,
+                    'user_id' => $outsider->id,
+                    'joined_at' => $now,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ],
+            ]);
+        } finally {
+            DB::unprepared($memberInsertTrigger);
+        }
+
+        try {
+            DB::table('conversations')->where('id', $conversationId)->update([
+                'status' => Conversation::STATUS_OPEN,
+                'opened_at' => now(),
+                'updated_at' => now(),
+            ]);
+            $this->fail('A mismatched member slot must prevent the conversation from opening.');
+        } catch (QueryException) {
+            $this->assertDatabaseHas('conversations', [
+                'id' => $conversationId,
+                'status' => Conversation::STATUS_PROVISIONING,
+            ]);
+        }
+    }
+
+    public function test_relationship_instance_can_have_at_most_one_conversation(): void
+    {
+        [$relationship] = $this->studentSupervisorRelationship();
+        Conversation::createForRelationship($relationship);
+
+        try {
+            Conversation::createForRelationship($relationship);
+            $this->fail('The unique relationship-instance constraint must reject a second conversation.');
+        } catch (QueryException) {
+            $this->assertDatabaseCount('conversations', 1);
+            $this->assertDatabaseCount('conversation_members', 2);
+        }
+    }
+
+    public function test_membership_of_an_open_conversation_cannot_be_changed_or_removed(): void
+    {
+        [$relationship] = $this->studentSupervisorRelationship();
+        $conversation = Conversation::createForRelationship($relationship);
+        $member = $conversation->members()->firstOrFail();
+
+        try {
+            DB::table('conversation_members')->where('id', $member->id)->update(['slot' => 2]);
+            $this->fail('Open conversation membership must be immutable.');
+        } catch (QueryException) {
+            $this->assertDatabaseCount('conversation_members', 2);
+        }
+
+        try {
+            DB::table('conversation_members')->where('id', $member->id)->delete();
+            $this->fail('Open conversation members cannot be removed.');
+        } catch (QueryException) {
+            $this->assertDatabaseCount('conversation_members', 2);
+        }
+    }
+
+    public function test_messages_require_an_authorized_conversation_member(): void
+    {
+        [$relationship] = $this->studentSupervisorRelationship();
+        $conversation = Conversation::createForRelationship($relationship);
+        $outsider = $this->createUser(['admin']);
+
+        try {
+            DB::table('messages')->insert($this->messageRow($conversation, $outsider));
+            $this->fail('A nonmember cannot write a message to the conversation.');
+        } catch (QueryException) {
+            $this->assertDatabaseCount('messages', 0);
+        }
+    }
+
+    public function test_attachment_must_reference_its_valid_message_and_the_message_sender(): void
+    {
+        [$relationship, $student, $supervisor] = $this->studentSupervisorRelationship();
+        $conversation = Conversation::createForRelationship($relationship);
+        $message = Message::query()->create([
+            'conversation_id' => $conversation->id,
+            'sender_user_id' => $student->id,
+            'body' => 'A message with a private attachment.',
+            'idempotency_key' => (string) Str::uuid(),
+        ]);
+        $wrongOwner = $supervisor;
+
+        try {
+            DB::table('message_attachments')->insert($this->attachmentRow($message, $wrongOwner));
+            $this->fail('An attachment cannot be attributed to a different member than the message sender.');
+        } catch (QueryException) {
+            $this->assertDatabaseCount('message_attachments', 0);
+        }
+
+        try {
+            DB::table('message_attachments')->insert($this->attachmentRow($message, $student, $message->id + 999));
+            $this->fail('An attachment cannot reference a nonexistent message.');
+        } catch (QueryException) {
+            $this->assertDatabaseCount('message_attachments', 0);
+        }
+    }
+
+    public function test_closing_the_relationship_closes_writes_but_preserves_conversation_history(): void
+    {
+        [$relationship, $student] = $this->studentSupervisorRelationship();
+        $conversation = Conversation::createForRelationship($relationship);
+        $message = Message::query()->create([
+            'conversation_id' => $conversation->id,
+            'sender_user_id' => $student->id,
+            'body' => 'Historical message retained after relationship closure.',
+            'idempotency_key' => (string) Str::uuid(),
+        ]);
+        $attachment = MessageAttachment::query()->create([
+            'message_id' => $message->id,
+            'conversation_id' => $conversation->id,
+            'owner_user_id' => $student->id,
+            'storage_disk' => 'private',
+            'storage_key' => 'message-attachments/'.Str::uuid().'.pdf',
+            'original_name' => 'report.pdf',
+            'detected_mime_type' => 'application/pdf',
+            'extension' => 'pdf',
+            'byte_size' => 128,
+            'sha256' => hash('sha256', 'private-test-file'),
+        ]);
+
+        $relationship->ended_at = now();
+        $relationship->end_reason = 'test_relationship_closed';
+        $relationship->save();
+
+        $this->assertSame(Conversation::STATUS_CLOSED, $conversation->fresh()->status);
+        $this->assertNotNull($conversation->fresh()->closed_at);
+        $this->assertDatabaseHas('messages', ['id' => $message->id, 'body' => $message->body]);
+        $this->assertDatabaseHas('message_attachments', [
+            'id' => $attachment->id,
+            'message_id' => $message->id,
+            'storage_key' => $attachment->storage_key,
+        ]);
+
+        try {
+            DB::table('conversations')->where('id', $conversation->id)->update([
+                'status' => Conversation::STATUS_OPEN,
+                'closed_at' => null,
+                'close_reason' => null,
+            ]);
+            $this->fail('A closed conversation cannot be reopened.');
+        } catch (QueryException) {
+            $this->assertSame(Conversation::STATUS_CLOSED, $conversation->fresh()->status);
+        }
+
+        try {
+            Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'sender_user_id' => $student->id,
+                'body' => 'This must not be accepted after closure.',
+                'idempotency_key' => (string) Str::uuid(),
+            ]);
+            $this->fail('A closed relationship must block new messages.');
+        } catch (QueryException) {
+            $this->assertDatabaseCount('messages', 1);
+            $this->assertDatabaseCount('message_attachments', 1);
+        }
+    }
+
+    public function test_ending_relationship_closes_provisioning_conversation_without_fake_open_time(): void
+    {
+        [$relationship] = $this->studentSupervisorRelationship();
+        $now = now();
+        $conversationId = DB::table('conversations')->insertGetId([
+            'public_id' => (string) Str::uuid(),
+            'relationship_instance_id' => $relationship->id,
+            'status' => Conversation::STATUS_PROVISIONING,
+            'opened_at' => null,
+            'closed_at' => null,
+            'close_reason' => null,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        DB::table('relationship_instances')->where('id', $relationship->id)->update([
+            'ended_at' => $now,
+            'end_reason' => 'provisioning_relationship_ended',
+            'updated_at' => $now,
+        ]);
+
+        $conversation = DB::table('conversations')->where('id', $conversationId)->first();
+        $this->assertSame(Conversation::STATUS_CLOSED, $conversation->status);
+        $this->assertNull($conversation->opened_at);
+        $this->assertNotNull($conversation->closed_at);
+        $this->assertSame('provisioning_relationship_ended', $conversation->close_reason);
+
+        try {
+            DB::table('conversations')->where('id', $conversationId)->update([
+                'status' => Conversation::STATUS_OPEN,
+                'opened_at' => now(),
+                'closed_at' => null,
+                'close_reason' => null,
+            ]);
+            $this->fail('A conversation closed from provisioning cannot be reopened.');
+        } catch (QueryException) {
+            $this->assertSame(
+                Conversation::STATUS_CLOSED,
+                DB::table('conversations')->where('id', $conversationId)->value('status'),
+            );
+        }
+    }
+
+    public function test_failed_conversation_creation_rolls_back_parent_and_first_member(): void
+    {
+        [$relationship] = $this->studentSupervisorRelationship();
+        DB::unprepared(<<<'SQL'
+            CREATE TEMP TRIGGER fail_second_conversation_member
+            BEFORE INSERT ON conversation_members
+            FOR EACH ROW
+            WHEN NEW.slot = 2
+            BEGIN
+                SELECT RAISE(ABORT, 'injected failure for atomicity test');
+            END
+        SQL);
+
+        try {
+            Conversation::createForRelationship($relationship);
+            $this->fail('The injected second-member failure should abort creation.');
+        } catch (QueryException) {
+            $this->assertDatabaseCount('conversations', 0);
+            $this->assertDatabaseCount('conversation_members', 0);
+        } finally {
+            DB::unprepared('DROP TRIGGER IF EXISTS fail_second_conversation_member');
+        }
+    }
+
+    public function test_models_expose_the_expected_relationships(): void
+    {
+        [$relationship] = $this->studentSupervisorRelationship();
+        $conversation = Conversation::createForRelationship($relationship);
+        $member = $conversation->members()->firstOrFail();
+        $message = Message::query()->create([
+            'conversation_id' => $conversation->id,
+            'sender_user_id' => $member->user_id,
+            'body' => 'Relationship model coverage.',
+            'idempotency_key' => (string) Str::uuid(),
+        ]);
+        $attachment = MessageAttachment::query()->create([
+            'message_id' => $message->id,
+            'conversation_id' => $conversation->id,
+            'owner_user_id' => $member->user_id,
+            'storage_disk' => 'private',
+            'storage_key' => 'message-attachments/'.Str::uuid().'.txt',
+            'original_name' => 'note.txt',
+            'detected_mime_type' => 'text/plain',
+            'extension' => 'txt',
+            'byte_size' => 5,
+        ]);
+
+        $this->assertInstanceOf(RelationshipInstance::class, $conversation->relationshipInstance);
+        $this->assertCount(2, $conversation->members);
+        $this->assertInstanceOf(Conversation::class, $member->conversation);
+        $this->assertInstanceOf(User::class, $member->user);
+        $this->assertInstanceOf(Conversation::class, $message->conversation);
+        $this->assertInstanceOf(User::class, $message->sender);
+        $this->assertInstanceOf(Message::class, $attachment->message);
+        $this->assertInstanceOf(User::class, $attachment->owner);
+        $this->assertInstanceOf(Conversation::class, $relationship->fresh()->conversation);
+        $this->assertTrue($member->user->conversations()->whereKey($conversation->id)->exists());
+        $this->assertTrue($member->user->sentMessages()->whereKey($message->id)->exists());
+    }
+
+    public function test_direct_role_removal_permanently_closes_only_incompatible_relationship_and_preserves_history(): void
+    {
+        [$relationship, $student] = $this->studentSupervisorRelationship();
+        $conversation = Conversation::createForRelationship($relationship);
+        $message = Message::query()->create([
+            'conversation_id' => $conversation->id,
+            'sender_user_id' => $student->id,
+            'body' => 'Retained after a direct role change.',
+            'idempotency_key' => (string) Str::uuid(),
+        ]);
+        $attachment = MessageAttachment::query()->create([
+            'message_id' => $message->id,
+            'conversation_id' => $conversation->id,
+            'owner_user_id' => $student->id,
+            'storage_disk' => 'private',
+            'storage_key' => 'message-attachments/'.Str::uuid().'.pdf',
+            'original_name' => 'role-change.pdf',
+            'detected_mime_type' => 'application/pdf',
+            'extension' => 'pdf',
+            'byte_size' => 128,
+            'sha256' => hash('sha256', 'role-change-attachment'),
+        ]);
+
+        [$unrelatedRelationship] = $this->studentSupervisorRelationship();
+        $unrelatedConversation = Conversation::createForRelationship($unrelatedRelationship);
+
+        // roles is authoritative when nonempty, so removing student from this
+        // array invalidates the episode even though legacy role remains student.
+        DB::table('users')->where('id', $student->id)->update([
+            'role' => 'admin',
+            'roles' => json_encode(['admin'], JSON_THROW_ON_ERROR),
+        ]);
+
+        $endedRelationship = $relationship->fresh();
+        $closedConversation = $conversation->fresh();
+        $this->assertNotNull($endedRelationship->ended_at);
+        $this->assertSame('role_incompatible', $endedRelationship->end_reason);
+        $this->assertSame(Conversation::STATUS_CLOSED, $closedConversation->status);
+        $this->assertSame('role_incompatible', $closedConversation->close_reason);
+        $this->assertSame(Conversation::STATUS_OPEN, $unrelatedConversation->fresh()->status);
+        $this->assertNull($unrelatedRelationship->fresh()->ended_at);
+
+        // Reintroducing the old role cannot revive an ended episode or conversation.
+        DB::table('users')->where('id', $student->id)
+            ->update(['roles' => json_encode(['student'], JSON_THROW_ON_ERROR)]);
+        $this->assertNotNull($relationship->fresh()->ended_at);
+        $this->assertSame(Conversation::STATUS_CLOSED, $conversation->fresh()->status);
+
+        try {
+            DB::table('relationship_instances')->where('id', $relationship->id)->update([
+                'ended_at' => null,
+                'end_reason' => null,
+            ]);
+            $this->fail('A terminal relationship instance cannot be reopened by resetting ended_at.');
+        } catch (QueryException) {
+            $this->assertNotNull($relationship->fresh()->ended_at);
+            $this->assertSame(Conversation::STATUS_CLOSED, $conversation->fresh()->status);
+        }
+
+        try {
+            Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'sender_user_id' => $student->id,
+                'body' => 'A closed role-invalidated conversation must reject writes.',
+                'idempotency_key' => (string) Str::uuid(),
+            ]);
+            $this->fail('Role removal must prevent new messages in the closed conversation.');
+        } catch (QueryException) {
+            $this->assertDatabaseCount('messages', 1);
+        }
+
+        $this->assertDatabaseHas('messages', [
+            'id' => $message->id,
+            'body' => 'Retained after a direct role change.',
+        ]);
+        $this->assertDatabaseHas('message_attachments', [
+            'id' => $attachment->id,
+            'message_id' => $message->id,
+            'conversation_id' => $conversation->id,
+            'owner_user_id' => $student->id,
+            'storage_disk' => 'private',
+            'storage_key' => $attachment->storage_key,
+            'original_name' => 'role-change.pdf',
+            'detected_mime_type' => 'application/pdf',
+            'extension' => 'pdf',
+            'byte_size' => 128,
+            'sha256' => $attachment->sha256,
+        ]);
+    }
+
+    public function test_shared_user_role_change_closes_only_the_relationship_that_loses_compatibility(): void
+    {
+        $group = $this->createGroup();
+        $shared = $this->createUser(['student', 'supervisor'], $group);
+        $otherSupervisor = $this->createUser(['supervisor'], $group);
+        $firstProposal = $this->createProposal($shared, $otherSupervisor, $group);
+        $firstRow = $this->rawRelationshipRow(
+            'student_supervisor',
+            $shared,
+            $otherSupervisor,
+            $firstProposal,
+            $group,
+        );
+        DB::table('relationship_instances')->insert($firstRow);
+        $firstRelationship = RelationshipInstance::query()
+            ->where('source_key', $firstRow['source_key'])->firstOrFail();
+
+        $otherStudent = $this->createUser(['student'], $group);
+        $secondProposal = $this->createProposal($otherStudent, $shared, $group);
+        $secondRow = $this->rawRelationshipRow(
+            'student_supervisor',
+            $otherStudent,
+            $shared,
+            $secondProposal,
+            $group,
+        );
+        DB::table('relationship_instances')->insert($secondRow);
+        $secondRelationship = RelationshipInstance::query()
+            ->where('source_key', $secondRow['source_key'])->firstOrFail();
+
+        $firstConversation = Conversation::createForRelationship($firstRelationship);
+        $secondConversation = Conversation::createForRelationship($secondRelationship);
+
+        DB::table('users')->where('id', $shared->id)
+            ->update(['roles' => json_encode(['supervisor'], JSON_THROW_ON_ERROR)]);
+
+        $this->assertNotNull($firstRelationship->fresh()->ended_at);
+        $this->assertSame(Conversation::STATUS_CLOSED, $firstConversation->fresh()->status);
+        $this->assertNull($secondRelationship->fresh()->ended_at);
+        $this->assertSame(Conversation::STATUS_OPEN, $secondConversation->fresh()->status);
+    }
+
+    public function test_staged_role_swap_preserves_sqlite_pair_predicate_only(): void
+    {
+        [$relationship, $student, $supervisor] = $this->studentSupervisorRelationship();
+        $conversation = Conversation::createForRelationship($relationship);
+        $bridgeRoles = json_encode(['student', 'supervisor'], JSON_THROW_ON_ERROR);
+
+        DB::transaction(function () use ($student, $supervisor, $bridgeRoles): void {
+            // Stage the union of old and intended roles for both rows in one
+            // multi-row statement, then finalize each row while its counterpart
+            // still carries the bridge roles.
+            DB::table('users')->whereIn('id', [$student->id, $supervisor->id])
+                ->update(['roles' => $bridgeRoles]);
+
+            DB::table('users')->where('id', $student->id)->update([
+                'role' => 'supervisor',
+                'roles' => json_encode(['supervisor'], JSON_THROW_ON_ERROR),
+            ]);
+            DB::table('users')->where('id', $supervisor->id)->update([
+                'role' => 'student',
+                'roles' => json_encode(['student'], JSON_THROW_ON_ERROR),
+            ]);
+        });
+
+        $this->assertSame(['supervisor'], $student->fresh()->roleNames());
+        $this->assertSame(['student'], $supervisor->fresh()->roleNames());
+        $this->assertNull($relationship->fresh()->ended_at);
+        $this->assertSame(Conversation::STATUS_OPEN, $conversation->fresh()->status);
+    }
+
+    public function test_role_swap_does_not_make_a_proposal_assignment_valid_in_the_resolver(): void
+    {
+        [$relationship, $student, $supervisor] = $this->studentSupervisorRelationship();
+        $proposal = Proposal::query()->findOrFail($relationship->proposal_id);
+        $resolver = app(RelationshipResolver::class);
+        $this->assertNotEmpty($resolver->resolveForProposal($proposal));
+
+        DB::table('users')->whereIn('id', [$student->id, $supervisor->id])->update([
+            'role' => DB::raw("CASE WHEN id = {$student->id} THEN 'supervisor' ELSE 'student' END"),
+            'roles' => DB::raw(
+                "CASE WHEN id = {$student->id} THEN '[\"supervisor\"]' ELSE '[\"student\"]' END",
+            ),
+        ]);
+
+        $this->assertSame([], $resolver->resolveForProposal($proposal->fresh()));
+    }
+
+    public function test_legacy_role_update_does_not_invalidate_nonempty_canonical_roles(): void
+    {
+        [$relationship, $student] = $this->studentSupervisorRelationship();
+        $conversation = Conversation::createForRelationship($relationship);
+
+        DB::table('users')->where('id', $student->id)->update(['role' => 'admin']);
+
+        $this->assertNull($relationship->fresh()->ended_at);
+        $this->assertSame(Conversation::STATUS_OPEN, $conversation->fresh()->status);
+    }
+
+    public function test_null_and_empty_roles_fall_back_to_the_legacy_role(): void
+    {
+        [$nullRolesRelationship, $nullRolesStudent] = $this->studentSupervisorRelationship();
+        $nullRolesConversation = Conversation::createForRelationship($nullRolesRelationship);
+        DB::table('users')->where('id', $nullRolesStudent->id)->update(['roles' => null]);
+        $this->assertNull($nullRolesRelationship->fresh()->ended_at);
+        $this->assertSame(Conversation::STATUS_OPEN, $nullRolesConversation->fresh()->status);
+
+        [$emptyRolesRelationship, $emptyRolesStudent] = $this->studentSupervisorRelationship();
+        $emptyRolesConversation = Conversation::createForRelationship($emptyRolesRelationship);
+        DB::table('users')->where('id', $emptyRolesStudent->id)
+            ->update(['roles' => json_encode([], JSON_THROW_ON_ERROR)]);
+        $this->assertNull($emptyRolesRelationship->fresh()->ended_at);
+        $this->assertSame(Conversation::STATUS_OPEN, $emptyRolesConversation->fresh()->status);
+    }
+
+    public function test_roles_must_be_null_or_a_valid_json_array(): void
+    {
+        $user = $this->createUser(['student']);
+
+        foreach ([
+            '{"student":true}',
+            '"student"',
+            '7',
+            'true',
+            'not-json',
+        ] as $invalidRoles) {
+            $invalidInsertEmail = 'invalid-roles-'.Str::uuid().'@example.test';
+            try {
+                DB::table('users')->insert([
+                    'name' => 'Invalid roles insert',
+                    'email' => $invalidInsertEmail,
+                    'password' => Hash::make('test-only-password'),
+                    'role' => 'student',
+                    'roles' => $invalidRoles,
+                    'is_active' => true,
+                    'is_anonymized' => false,
+                    'academic_group' => null,
+                    'academic_group_id' => null,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+                $this->fail("SQLite must reject invalid/non-array roles on INSERT: {$invalidRoles}");
+            } catch (QueryException) {
+                $this->assertDatabaseMissing('users', ['email' => $invalidInsertEmail]);
+            }
+
+            try {
+                DB::table('users')->where('id', $user->id)->update(['roles' => $invalidRoles]);
+                $this->fail("SQLite must reject invalid/non-array roles value: {$invalidRoles}");
+            } catch (QueryException) {
+                $this->assertSame(
+                    json_encode(['student'], JSON_THROW_ON_ERROR),
+                    DB::table('users')->where('id', $user->id)->value('roles'),
+                );
+            }
+        }
+
+        DB::table('users')->where('id', $user->id)->update(['roles' => null]);
+        $this->assertNull(DB::table('users')->where('id', $user->id)->value('roles'));
+        DB::table('users')->where('id', $user->id)
+            ->update(['roles' => json_encode([], JSON_THROW_ON_ERROR)]);
+        $this->assertSame('[]', DB::table('users')->where('id', $user->id)->value('roles'));
+    }
+
+    private function studentSupervisorRelationship(): array
+    {
+        $group = $this->createGroup();
+        $student = $this->createUser(['student'], $group);
+        $supervisor = $this->createUser(['supervisor'], $group);
+        $proposal = $this->createProposal($student, $supervisor, $group);
+        $relationship = app(RelationshipLifecycleService::class)
+            ->reconcileProposal($proposal)
+            ->firstWhere('relationship_type', 'student_supervisor');
+
+        $this->assertNotNull($relationship, 'The fixture must resolve a valid student/supervisor relationship.');
+
+        return [$relationship, $student, $supervisor];
+    }
+
+    private function createGroup(): AcademicGroup
+    {
+        return AcademicGroup::query()->create([
+            'name' => 'Messaging schema group '.Str::uuid(),
+            'is_active' => true,
+        ]);
+    }
+
+    private function createUser(array $roles, ?AcademicGroup $group = null): User
+    {
+        return User::query()->create([
+            'name' => 'Messaging test user',
+            'email' => 'messaging-'.Str::uuid().'@example.test',
+            'password' => Hash::make('test-only-password'),
+            'role' => $roles[0],
+            'roles' => $roles,
+            'academic_group' => $group?->name,
+            'academic_group_id' => $group?->id,
+            'is_active' => true,
+        ]);
+    }
+
+    private function createProposal(User $student, ?User $supervisor, AcademicGroup $group): Proposal
+    {
+        return Proposal::query()->create([
+            'student_id' => $student->id,
+            'supervisor_id' => $supervisor?->id,
+            'academic_group_id' => $group->id,
+            'title' => 'Messaging schema fixture',
+            'project_description' => 'Fixture only.',
+            'methodology' => 'Fixture method.',
+            'status' => 'draft',
+        ]);
+    }
+
+    private function rawRelationshipRow(
+        string $type,
+        User $first,
+        User $second,
+        Proposal $proposal,
+        AcademicGroup $group,
+    ): array {
+        $participantIds = [(int) $first->id, (int) $second->id];
+        sort($participantIds);
+        $now = now();
+
+        return [
+            'public_id' => (string) Str::uuid(),
+            'relationship_type' => $type,
+            'participant_low_id' => $participantIds[0],
+            'participant_high_id' => $participantIds[1],
+            'proposal_id' => $proposal->id,
+            'academic_group_id' => $group->id,
+            'referral_event_id' => null,
+            'source_key' => hash('sha256', $type.'|'.$proposal->id.'|'.Str::uuid()),
+            'episode_number' => 1,
+            'started_at' => $now,
+            'ended_at' => null,
+            'end_reason' => null,
+            'source_snapshot' => json_encode(['proposal_id' => $proposal->id]),
+            'created_at' => $now,
+            'updated_at' => $now,
+        ];
+    }
+
+    private function messageRow(Conversation $conversation, User $sender): array
+    {
+        $now = now();
+
+        return [
+            'public_id' => (string) Str::uuid(),
+            'conversation_id' => $conversation->id,
+            'sender_user_id' => $sender->id,
+            'body' => 'Test message.',
+            'idempotency_key' => (string) Str::uuid(),
+            'created_at' => $now,
+            'updated_at' => $now,
+        ];
+    }
+
+    private function attachmentRow(Message $message, User $owner, ?int $messageId = null): array
+    {
+        $now = now();
+
+        return [
+            'public_id' => (string) Str::uuid(),
+            'message_id' => $messageId ?? $message->id,
+            'conversation_id' => $message->conversation_id,
+            'owner_user_id' => $owner->id,
+            'storage_disk' => 'private',
+            'storage_key' => 'message-attachments/'.Str::uuid().'.bin',
+            'original_name' => 'file.bin',
+            'detected_mime_type' => 'application/octet-stream',
+            'extension' => 'bin',
+            'byte_size' => 16,
+            'sha256' => hash('sha256', 'test-attachment'),
+            'scan_status' => 'pending',
+            'created_at' => $now,
+            'updated_at' => $now,
+        ];
+    }
+
+    private function forceIsolatedSqliteEnvironment(): void
+    {
+        foreach ([
+            'DB_CONNECTION' => 'sqlite',
+            'DB_DATABASE' => ':memory:',
+            'DB_URL' => '',
+        ] as $key => $value) {
+            $this->originalDatabaseEnvironment[$key] = [
+                'process' => getenv($key),
+                'env_exists' => array_key_exists($key, $_ENV),
+                'env' => $_ENV[$key] ?? null,
+                'server_exists' => array_key_exists($key, $_SERVER),
+                'server' => $_SERVER[$key] ?? null,
+            ];
+            putenv($key.'='.$value);
+            $_ENV[$key] = $value;
+            $_SERVER[$key] = $value;
+        }
+    }
+
+    private function restoreDatabaseEnvironment(): void
+    {
+        foreach ($this->originalDatabaseEnvironment as $key => $original) {
+            if ($original['process'] === false) {
+                putenv($key);
+            } else {
+                putenv($key.'='.$original['process']);
+            }
+
+            if ($original['env_exists']) {
+                $_ENV[$key] = $original['env'];
+            } else {
+                unset($_ENV[$key]);
+            }
+
+            if ($original['server_exists']) {
+                $_SERVER[$key] = $original['server'];
+            } else {
+                unset($_SERVER[$key]);
+            }
+        }
+    }
+}

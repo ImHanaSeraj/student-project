@@ -390,3 +390,34 @@ Ledger `relationship_instances` در Phase 1 پیاده شده است؛ ستون
 - build output در `frontend/dist` تولید شد (مسیر نادیده‌گرفته‌شده؛ فایل tracked/نامرتبط تغییر نکرد).
 
 **نتیجهٔ Gate:** خط مبنای Frontend ثبت شد؛ خط مبنای Backend ناقص است تا PHP و وابستگی‌های Composer در محیط فراهم شود و تست‌ها با همان پیکربندی ایزوله اجرا شوند. مرحلهٔ صفر از نظر بررسی ایزولاسیون، Git، Frontend و diff انجام شد؛ برای تکمیل Backend باید محیط runtime آماده شود. هیچ پیاده‌سازی یا Migration آغاز نشده است.
+
+## ۱۳. یادداشت محدودیت SQLite برای Phase 17 Stage 2
+
+این بخش فقط محدودیت‌های طراحی/کد را ثبت می‌کند؛ وضعیت rollout یا gateهای §۱۰ را تغییر نمی‌دهد.
+
+### UPDATE چندردیفی نقش‌ها
+
+Triggerهای SQLite ردیفی‌اند و نتیجهٔ نهایی کل یک `UPDATE users ... WHERE ...` چندردیفی را در اختیار Trigger ردیف اول نمی‌گذارند. بنابراین اجرای مستقیمِ یک statement که چند کاربر را به نقش‌های نهایی جابه‌جا می‌کند می‌تواند قبل از اعمال ردیف‌های بعدی، بر اساس حالت موقت، RelationshipInstance را پایان دهد. این مسیر **تضمین‌شده نیست** و هیچ ادعای ایمنی کامل برای SQL مستقیم چندردیفی وجود ندارد.
+
+Batch نقش فقط از یک مسیر Laravel کنترل‌شده و transaction واحد پشتیبانی شود:
+
+1. آغاز transaction و قفل‌کردن/خواندن حساب‌های درگیر؛
+2. نوشتن نقش‌های واسط که اجتماع نقش‌های مؤثر قبلی و نهایی را برای تمام حساب‌های درگیر حفظ کند؛
+3. نهایی‌کردن `role` و `roles` حساب‌ها به‌صورت ردیف‌به‌ردیف؛
+4. اجرای reconciliation کامل برای همهٔ Proposalها/منابع متأثر در همان transaction؛
+5. commit؛ در هر خطا rollback کامل.
+
+بین این مراحل هیچ authorization، تصمیم دسترسی، notification، event خارجی، job یا side effect دیگری اجرا نشود. آرایهٔ واسط موقتاً نقش‌های مؤثر بیشتری در همان transaction ایجاد می‌کند؛ بنابراین این staging نباید به‌عنوان وضعیت مجاز برای عملیات دیگری مصرف شود. Triggerها حذف یا غیرفعال نمی‌شوند. تست `test_staged_role_swap_preserves_sqlite_pair_predicate_only` صرفاً رفتار predicate نقش در DB را می‌سنجد؛ اعتبار Proposal و reconciliation کامل را اثبات نمی‌کند. تست `test_role_swap_does_not_make_a_proposal_assignment_valid_in_the_resolver` با Proposal مشخص بررسی می‌کند که جابه‌جایی نقش دو کاربر، assignment نامعتبر Proposal را معتبر جلوه ندهد؛ این تست جایگزین پوشش کامل تمام قواعد Resolver نیست.
+
+### نسخه و قابلیت‌های SQLite
+
+Migration به `json_valid`, `json_type`, `json_array_length` و `json_each` از JSON1 نیاز دارد. این توابع در SQLite 3.9.0 به‌عنوان JSON1 معرفی شدند؛ از SQLite 3.38.0، JSON به‌طور پیش‌فرض در buildها فعال است مگر build آن را صریحاً حذف کند. SQL Trigger از alias در `UPDATE ... AS ri` هم استفاده می‌کند که از SQLite 3.33.0 پشتیبانی می‌شود. در نتیجه، حداقل syntax موردنیاز 3.33.0 به‌علاوهٔ JSON1 فعال است؛ این بیان حداقل featureهاست، نه ادعای نسخهٔ نصب‌شدهٔ پروژه.
+
+نسخهٔ واقعی runtime در این workspace/CI از روی dependencyها یا وجود `pdo_sqlite` به‌تنهایی تعیین نشده است. آن را روی **همان PDO connectionای که Migration را اجرا می‌کند** با `SELECT sqlite_version();` بررسی کنید و فعال‌بودن JSON1 را با این queryهای فقط‌خواندنی تأیید کنید:
+
+```sql
+SELECT json_valid('[]'), json_type('[]'), json_array_length('[]');
+SELECT value FROM json_each('["probe"]');
+```
+
+نسخهٔ `sqlite3` CLI ممکن است با SQLite لینک‌شده به PDO متفاوت باشد؛ برای تأیید deployment، فقط نتیجهٔ همان connection برنامه معتبر است. تا ثبت این مقادیر، سازگاری runtime با نسخهٔ واقعی تأییدشده محسوب نمی‌شود.
