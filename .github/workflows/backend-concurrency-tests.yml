@@ -64,25 +64,31 @@ jobs:
 
       - name: Run identical-key concurrent replay test
         working-directory: backend
-        run: >-
-          vendor/bin/phpunit
-          --filter test_two_concurrent_identical_requests_replay_once_without_repeating_side_effects
-          tests/Feature/ProposalIdempotencyConcurrencyTest.php
+        shell: bash
+        run: |
+          set -o pipefail
+          vendor/bin/phpunit --fail-on-skipped --fail-on-empty-test-suite --filter test_two_concurrent_identical_requests_replay_once_without_repeating_side_effects tests/Feature/ProposalIdempotencyConcurrencyTest.php 2>&1 | tee "$RUNNER_TEMP/concurrent-identical.log"
 
       - name: Run same-key different-payload concurrent conflict test
         working-directory: backend
-        run: >-
-          vendor/bin/phpunit
-          --filter test_two_concurrent_requests_with_same_key_and_different_payload_return_one_conflict
-          tests/Feature/ProposalIdempotencyConcurrencyTest.php
+        shell: bash
+        run: |
+          set -o pipefail
+          vendor/bin/phpunit --fail-on-skipped --fail-on-empty-test-suite --filter test_two_concurrent_requests_with_same_key_and_different_payload_return_one_conflict tests/Feature/ProposalIdempotencyConcurrencyTest.php 2>&1 | tee "$RUNNER_TEMP/concurrent-conflict.log"
 
       - name: Run both proposal idempotency concurrency tests together
         working-directory: backend
-        run: vendor/bin/phpunit tests/Feature/ProposalIdempotencyConcurrencyTest.php
+        shell: bash
+        run: |
+          set -o pipefail
+          vendor/bin/phpunit --fail-on-skipped --fail-on-empty-test-suite tests/Feature/ProposalIdempotencyConcurrencyTest.php 2>&1 | tee "$RUNNER_TEMP/concurrency-combined.log"
 
       - name: Run InternalMessagingSchemaTest
         working-directory: backend
-        run: vendor/bin/phpunit tests/Feature/InternalMessagingSchemaTest.php
+        shell: bash
+        run: |
+          set -o pipefail
+          vendor/bin/phpunit --fail-on-skipped --fail-on-empty-test-suite tests/Feature/InternalMessagingSchemaTest.php 2>&1 | tee "$RUNNER_TEMP/internal-messaging-schema.log"
 
       - name: Run full backend test suite
         working-directory: backend
@@ -99,7 +105,7 @@ jobs:
 
           log_file, status = sys.argv[1], int(sys.argv[2])
           with open(log_file, encoding='utf-8', errors='replace') as stream:
-              lines = [re.sub(r'\x1b\\[[0-?]*[ -/]*[@-~]', '', line.rstrip()) for line in stream]
+              lines = [re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", line.rstrip()) for line in stream]
 
           summaries = [line for line in lines if re.search(r'Tests?:|Assertions?:|FAILURES|ERRORS|WARNINGS', line, re.I)]
           if summaries:
@@ -114,3 +120,39 @@ jobs:
                       print(f'::error title=Backend PHPUnit failure::{escaped}')
           PY
           exit "$test_status"
+
+      - name: Publish individual PHPUnit results
+        if: always()
+        shell: bash
+        run: |
+          python3 <<'PY'
+          import os
+          import re
+          import sys
+          from pathlib import Path
+
+          reports = {
+              "Concurrent identical-key replay": "concurrent-identical.log",
+              "Concurrent different-payload conflict": "concurrent-conflict.log",
+              "Concurrency test class (together)": "concurrency-combined.log",
+              "InternalMessagingSchemaTest": "internal-messaging-schema.log",
+          }
+          ansi = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+          missing = []
+          for title, filename in reports.items():
+              path = Path(os.environ["RUNNER_TEMP"]) / filename
+              if not path.exists():
+                  print(f"::error title={title}::Test command did not produce a log")
+                  missing.append(filename)
+                  continue
+              lines = [ansi.sub("", line).strip() for line in path.read_text(errors="replace").splitlines()]
+              summaries = [line for line in lines if re.search(r"^(?:OK \(|Tests:|No tests executed|FAILURES|ERRORS)", line)]
+              if not summaries:
+                  print(f"::error title={title}::No PHPUnit test/assertion summary was emitted")
+                  missing.append(filename)
+                  continue
+              message = summaries[-1].replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")[:900]
+              print(f"::notice title={title}::{message}")
+          if missing:
+              sys.exit(1)
+          PY
