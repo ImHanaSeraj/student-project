@@ -13,8 +13,10 @@ use Illuminate\Support\Facades\DB;
 
 class RelationshipLifecycleService
 {
-    public function __construct(private readonly RelationshipResolver $resolver)
-    {
+    public function __construct(
+        private readonly RelationshipResolver $resolver,
+        private readonly ConversationLifecycleService $conversationLifecycle,
+    ) {
     }
 
     /**
@@ -48,9 +50,11 @@ class RelationshipLifecycleService
                     continue;
                 }
 
-                $instance->ended_at = $endedAt;
-                $instance->end_reason = $this->endReasonFor($instance, $lockedProposal);
-                $instance->save();
+                $this->conversationLifecycle->endRelationshipInstance(
+                    $instance,
+                    $endedAt,
+                    $this->endReasonFor($instance, $lockedProposal),
+                );
             }
 
             foreach ($desired as $relationship) {

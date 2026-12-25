@@ -1,0 +1,276 @@
+<?php
+
+namespace App\Services\Messaging;
+
+use App\Models\Conversation;
+use App\Models\ConversationMember;
+use App\Models\Proposal;
+use App\Models\RelationshipInstance;
+use DateTimeInterface;
+use Fiber;
+use Illuminate\Support\Facades\DB;
+use LogicException;
+use PDO;
+use RuntimeException;
+use WeakMap;
+
+/**
+ * The application entry point for Conversation lifecycle writes. SQLite
+ * triggers require a connection-local, fiber-local capability held only for
+ * the protected statements. The capability is always cleared in finally.
+ */
+class ConversationLifecycleService
+{
+    private const SQLITE_AUTH_FUNCTION = 'app_conversation_lifecycle_authorized';
+
+    private static ?WeakMap $sqliteScopes = null;
+
+    public function __construct(private readonly RelationshipResolver $resolver)
+    {
+    }
+
+    /** Create the provisioning row, its two members, and open it atomically. */
+    public function createForRelationship(RelationshipInstance|int $relationship): Conversation
+    {
+        $relationshipId = $relationship instanceof RelationshipInstance
+            ? (int) $relationship->getKey()
+            : $relationship;
+
+        return DB::transaction(function () use ($relationshipId): Conversation {
+            $instance = RelationshipInstance::query()->findOrFail($relationshipId);
+            $proposal = Proposal::query()
+                ->whereKey($instance->proposal_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $instance = RelationshipInstance::query()
+                ->whereKey($relationshipId)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (
+                !$instance->isOpen()
+                || !in_array($instance->relationship_type, RelationshipInstance::RELATIONSHIP_TYPES, true)
+                || (int) $instance->participant_low_id >= (int) $instance->participant_high_id
+            ) {
+                throw new LogicException('A conversation requires an open, allowed relationship instance.');
+            }
+
+            $resolved = $this->resolver->resolveForProposal($proposal);
+            $current = $resolved[$instance->source_key] ?? null;
+            if (
+                !$current
+                || $current['relationship_type'] !== $instance->relationship_type
+                || (int) $current['participant_low_id'] !== (int) $instance->participant_low_id
+                || (int) $current['participant_high_id'] !== (int) $instance->participant_high_id
+            ) {
+                throw new LogicException('The relationship instance is no longer valid for a new conversation.');
+            }
+
+            $now = now();
+            $conversation = Conversation::query()->create([
+                'relationship_instance_id' => $instance->id,
+                'status' => Conversation::STATUS_PROVISIONING,
+            ]);
+
+            ConversationMember::query()->create([
+                'conversation_id' => $conversation->id,
+                'slot' => 1,
+                'user_id' => $instance->participant_low_id,
+                'joined_at' => $now,
+            ]);
+            ConversationMember::query()->create([
+                'conversation_id' => $conversation->id,
+                'slot' => 2,
+                'user_id' => $instance->participant_high_id,
+                'joined_at' => $now,
+            ]);
+
+            return $this->openProvisionedConversation($conversation);
+        }, 3);
+    }
+
+    /** Open an already-provisioned conversation through the authorized service path. */
+    public function openProvisionedConversation(Conversation|int $conversation): Conversation
+    {
+        $conversationId = $conversation instanceof Conversation
+            ? (int) $conversation->getKey()
+            : $conversation;
+
+        return DB::transaction(function () use ($conversationId): Conversation {
+            $locked = Conversation::query()->whereKey($conversationId)->lockForUpdate()->firstOrFail();
+            if ($locked->status !== Conversation::STATUS_PROVISIONING) {
+                throw new LogicException('Only a provisioning conversation can be opened.');
+            }
+
+            $this->withSqliteAuthorization(fn () => $this->openProvisionedRow($conversationId));
+
+            return Conversation::query()->findOrFail($conversationId);
+        }, 3);
+    }
+
+    public function closeConversation(
+        Conversation|int $conversation,
+        DateTimeInterface $closedAt,
+        string $closeReason,
+    ): Conversation {
+        $conversationId = $conversation instanceof Conversation
+            ? (int) $conversation->getKey()
+            : $conversation;
+        $closeReason = trim($closeReason);
+        if ($closeReason === '') {
+            throw new LogicException('Closing a conversation requires a non-empty reason.');
+        }
+
+        return DB::transaction(function () use ($conversationId, $closedAt, $closeReason): Conversation {
+            $locked = Conversation::query()->whereKey($conversationId)->lockForUpdate()->firstOrFail();
+            if (!in_array($locked->status, [Conversation::STATUS_PROVISIONING, Conversation::STATUS_OPEN], true)) {
+                throw new LogicException('Only a provisioning or open conversation can be closed.');
+            }
+
+            $this->closeLockedConversation($locked, $closedAt, $closeReason);
+
+            return Conversation::query()->findOrFail($conversationId);
+        }, 3);
+    }
+
+    /** Close the linked conversation and relationship instance atomically. */
+    public function endRelationshipInstance(
+        RelationshipInstance|int $relationship,
+        DateTimeInterface $endedAt,
+        string $endReason,
+    ): RelationshipInstance {
+        $relationshipId = $relationship instanceof RelationshipInstance
+            ? (int) $relationship->getKey()
+            : $relationship;
+        $endReason = trim($endReason);
+        if ($endReason === '') {
+            throw new LogicException('Ending a relationship instance requires a non-empty reason.');
+        }
+
+        return DB::transaction(function () use ($relationshipId, $endedAt, $endReason): RelationshipInstance {
+            $instance = RelationshipInstance::query()
+                ->whereKey($relationshipId)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($instance->ended_at !== null) {
+                throw new LogicException('A relationship instance can only be ended once.');
+            }
+
+            $conversation = Conversation::query()
+                ->where('relationship_instance_id', $instance->id)
+                ->lockForUpdate()
+                ->first();
+
+            if ($conversation && in_array(
+                $conversation->status,
+                [Conversation::STATUS_PROVISIONING, Conversation::STATUS_OPEN],
+                true,
+            )) {
+                $this->closeLockedConversation($conversation, $endedAt, $endReason);
+            } elseif ($conversation && $conversation->status !== Conversation::STATUS_CLOSED) {
+                throw new LogicException('The linked conversation has an invalid lifecycle state.');
+            }
+
+            $this->withSqliteAuthorization(function () use ($instance, $endedAt, $endReason): void {
+                $instance->ended_at = $endedAt;
+                $instance->end_reason = $endReason;
+                $instance->save();
+            });
+
+            return RelationshipInstance::query()->findOrFail($instance->id);
+        }, 3);
+    }
+
+    private function openProvisionedRow(int $conversationId): void
+    {
+        $updated = DB::table('conversations')
+            ->where('id', $conversationId)
+            ->where('status', Conversation::STATUS_PROVISIONING)
+            ->update([
+                'status' => Conversation::STATUS_OPEN,
+                'opened_at' => DB::raw('CURRENT_TIMESTAMP'),
+                'updated_at' => DB::raw('CURRENT_TIMESTAMP'),
+            ]);
+
+        if ($updated !== 1) {
+            throw new LogicException('The conversation could not be opened from its current state.');
+        }
+    }
+
+    private function closeLockedConversation(
+        Conversation $conversation,
+        DateTimeInterface $closedAt,
+        string $closeReason,
+    ): void {
+        $this->withSqliteAuthorization(function () use ($conversation, $closedAt, $closeReason): void {
+            $updated = DB::table('conversations')
+                ->where('id', $conversation->id)
+                ->whereIn('status', [Conversation::STATUS_PROVISIONING, Conversation::STATUS_OPEN])
+                ->update([
+                    'status' => Conversation::STATUS_CLOSED,
+                    'closed_at' => $closedAt,
+                    'close_reason' => $closeReason,
+                    'updated_at' => now(),
+                ]);
+
+            if ($updated !== 1) {
+                throw new LogicException('The conversation could not be closed from its current state.');
+            }
+        });
+    }
+
+    private function withSqliteAuthorization(callable $operation): mixed
+    {
+        $connection = DB::connection();
+        if ($connection->getDriverName() !== 'sqlite') {
+            throw new RuntimeException('Internal messaging lifecycle writes are supported only on SQLite.');
+        }
+
+        $pdo = $connection->getPdo();
+        $scope = self::scopeFor($pdo);
+        $key = self::executionKey();
+        $scope->depths[$key] = ($scope->depths[$key] ?? 0) + 1;
+
+        try {
+            return $operation();
+        } finally {
+            $remaining = ($scope->depths[$key] ?? 1) - 1;
+            if ($remaining > 0) {
+                $scope->depths[$key] = $remaining;
+            } else {
+                unset($scope->depths[$key]);
+            }
+        }
+    }
+
+    private static function scopeFor(PDO $pdo): object
+    {
+        self::$sqliteScopes ??= new WeakMap();
+        if (isset(self::$sqliteScopes[$pdo])) {
+            return self::$sqliteScopes[$pdo];
+        }
+
+        $scope = (object) ['depths' => []];
+        $registered = $pdo->sqliteCreateFunction(
+            self::SQLITE_AUTH_FUNCTION,
+            static fn (): int => isset($scope->depths[self::executionKey()]) ? 1 : 0,
+            0,
+        );
+
+        if (!$registered) {
+            throw new RuntimeException('Could not register the SQLite lifecycle authorization function.');
+        }
+
+        self::$sqliteScopes[$pdo] = $scope;
+
+        return $scope;
+    }
+
+    private static function executionKey(): string
+    {
+        $fiber = Fiber::getCurrent();
+
+        return $fiber === null ? 'main' : 'fiber:'.spl_object_id($fiber);
+    }
+}

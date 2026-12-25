@@ -10,6 +10,7 @@ use App\Models\MessageAttachment;
 use App\Models\Proposal;
 use App\Models\RelationshipInstance;
 use App\Models\User;
+use App\Services\Messaging\ConversationLifecycleService;
 use App\Services\Messaging\RelationshipLifecycleService;
 use App\Services\Messaging\RelationshipResolver;
 use Illuminate\Database\QueryException;
@@ -80,6 +81,18 @@ class InternalMessagingSchemaTest extends TestCase
         $triggers = collect(DB::select("SELECT name FROM sqlite_master WHERE type = 'trigger'"))
             ->pluck('name')->all();
         foreach ([
+            'conversations_check_constraints_insert',
+            'conversations_check_constraints_update',
+            'conversation_members_slot_check_insert',
+            'conversation_members_slot_check_update',
+            'messages_body_length_check_insert',
+            'messages_body_length_check_update',
+            'message_attachments_check_constraints_insert',
+            'message_attachments_check_constraints_update',
+            'conversations_reject_conflicting_insert',
+            'conversations_identity_immutable',
+            'conversations_lifecycle_authorization',
+            'relationship_instances_lifecycle_authorization',
             'relationship_instances_validate_insert',
             'relationship_instances_validate_update',
             'relationship_instances_lock_conversation_identity',
@@ -94,18 +107,405 @@ class InternalMessagingSchemaTest extends TestCase
             'messages_no_delete',
             'message_attachments_validate_insert',
             'message_attachments_no_delete',
-            'relationship_instances_close_conversations',
             'users_roles_validate_insert',
             'users_roles_validate_update',
-            'users_roles_reconcile_relationships',
         ] as $trigger) {
             $this->assertContains($trigger, $triggers, "Missing SQLite trigger {$trigger}.");
         }
+        $this->assertNotContains('relationship_instances_close_conversations', $triggers);
+        $this->assertNotContains('users_roles_reconcile_relationships', $triggers);
+    }
 
-        $conversationSql = DB::selectOne("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'conversations'")->sql;
-        $memberSql = DB::selectOne("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'conversation_members'")->sql;
-        $this->assertStringContainsString('CHECK', strtoupper($conversationSql));
-        $this->assertStringContainsString('CHECK', strtoupper($memberSql));
+    public function test_sqlite_check_trigger_replacements_reject_invalid_state_and_payloads(): void
+    {
+        [$relationship, $student] = $this->studentSupervisorRelationship();
+        $conversation = Conversation::createForRelationship($relationship);
+
+        try {
+            DB::table('conversations')->where('id', $conversation->id)->update(['opened_at' => null]);
+            $this->fail('An open conversation must retain its opened_at timestamp.');
+        } catch (QueryException) {
+            $this->assertNotNull($conversation->fresh()->opened_at);
+            $this->assertSame(Conversation::STATUS_OPEN, $conversation->fresh()->status);
+        }
+
+        try {
+            DB::table('messages')->insert(array_replace(
+                $this->messageRow($conversation, $student),
+                ['body' => str_repeat('x', 20001)],
+            ));
+            $this->fail('A message body longer than 20000 characters must be rejected.');
+        } catch (QueryException) {
+            $this->assertDatabaseCount('messages', 0);
+        }
+
+        $message = Message::query()->create([
+            'conversation_id' => $conversation->id,
+            'sender_user_id' => $student->id,
+            'body' => 'Valid body for attachment check coverage.',
+            'idempotency_key' => (string) Str::uuid(),
+        ]);
+
+        foreach ([
+            ['byte_size' => 0],
+            ['scan_status' => 'unknown'],
+        ] as $invalidAttachmentValues) {
+            try {
+                DB::table('message_attachments')->insert(
+                    array_replace($this->attachmentRow($message, $student), $invalidAttachmentValues),
+                );
+                $this->fail('Invalid attachment byte_size or scan_status must be rejected.');
+            } catch (QueryException) {
+                $this->assertDatabaseCount('message_attachments', 0);
+            }
+        }
+    }
+
+    public function test_open_conversation_cannot_close_with_missing_or_changed_opened_at(): void
+    {
+        [$relationship] = $this->studentSupervisorRelationship();
+        $conversation = Conversation::createForRelationship($relationship);
+        $originalOpenedAt = $conversation->opened_at;
+
+        foreach ([
+            ['opened_at' => null],
+            ['opened_at' => now()->addSecond()],
+        ] as $openedAtChange) {
+            try {
+                DB::table('conversations')->where('id', $conversation->id)->update(array_merge(
+                    [
+                        'status' => Conversation::STATUS_CLOSED,
+                        'closed_at' => now(),
+                        'close_reason' => 'manual_close',
+                    ],
+                    $openedAtChange,
+                ));
+                $this->fail('Closing an open conversation cannot clear or change its original opened_at.');
+            } catch (QueryException) {
+                $this->assertSame(Conversation::STATUS_OPEN, $conversation->fresh()->status);
+                $this->assertEquals($originalOpenedAt, $conversation->fresh()->opened_at);
+            }
+        }
+    }
+
+    public function test_open_conversation_can_close_when_original_opened_at_is_preserved(): void
+    {
+        [$relationship] = $this->studentSupervisorRelationship();
+        $conversation = Conversation::createForRelationship($relationship);
+        $originalOpenedAt = $conversation->opened_at;
+
+        $closedAt = now();
+        $closedConversation = app(ConversationLifecycleService::class)->closeConversation(
+            $conversation,
+            $closedAt,
+            'manual_close',
+        );
+        $this->assertSame(Conversation::STATUS_CLOSED, $closedConversation->status);
+        $this->assertEquals($originalOpenedAt, $closedConversation->opened_at);
+        $this->assertNotNull($closedConversation->closed_at);
+
+        try {
+            DB::table('conversations')->where('id', $conversation->id)->update(['opened_at' => null]);
+            $this->fail('A closed conversation cannot clear its original opened_at.');
+        } catch (QueryException) {
+            $this->assertEquals($originalOpenedAt, $conversation->fresh()->opened_at);
+        }
+    }
+
+    public function test_provisioning_conversation_can_close_with_null_opened_at_and_cannot_forge_one(): void
+    {
+        [$relationship] = $this->studentSupervisorRelationship();
+        $now = now();
+        $conversationId = DB::table('conversations')->insertGetId([
+            'public_id' => (string) Str::uuid(),
+            'relationship_instance_id' => $relationship->id,
+            'status' => Conversation::STATUS_PROVISIONING,
+            'opened_at' => null,
+            'closed_at' => null,
+            'close_reason' => null,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        $closedConversation = app(ConversationLifecycleService::class)->closeConversation(
+            $conversationId,
+            $now,
+            'provisioning_cancelled',
+        );
+        $this->assertSame(Conversation::STATUS_CLOSED, $closedConversation->status);
+        $this->assertNull($closedConversation->opened_at);
+        $this->assertNotNull($closedConversation->closed_at);
+
+        try {
+            DB::table('conversations')->where('id', $conversationId)->update(['opened_at' => now()]);
+            $this->fail('A provisioning-closed conversation cannot acquire a fabricated opened_at.');
+        } catch (QueryException) {
+            $this->assertNull(DB::table('conversations')->where('id', $conversationId)->value('opened_at'));
+        }
+    }
+
+    public function test_closed_conversation_rejects_replacing_opened_at_with_another_non_null_timestamp(): void
+    {
+        [$relationship] = $this->studentSupervisorRelationship();
+        $conversation = Conversation::createForRelationship($relationship);
+        $originalOpenedAt = $conversation->opened_at;
+        $closed = app(ConversationLifecycleService::class)->closeConversation(
+            $conversation,
+            now(),
+            'manual_close',
+        );
+
+        $this->assertSame(Conversation::STATUS_CLOSED, $closed->status);
+        $this->assertNotNull($originalOpenedAt);
+
+        try {
+            DB::table('conversations')->where('id', $conversation->id)->update([
+                'opened_at' => now()->addDay(),
+            ]);
+            $this->fail('A closed conversation cannot replace opened_at with another non-null timestamp.');
+        } catch (QueryException) {
+            $this->assertEquals($originalOpenedAt, $conversation->fresh()->opened_at);
+        }
+    }
+
+    public function test_sql_direct_cannot_open_or_close_even_with_current_timestamp(): void
+    {
+        [$seedRelationship] = $this->studentSupervisorRelationship();
+        $seedConversation = Conversation::createForRelationship($seedRelationship);
+
+        [$relationship, $student, $supervisor] = $this->studentSupervisorRelationship();
+        $provisioningId = $this->insertProvisioningConversation($relationship, [$student, $supervisor]);
+
+        foreach ([DB::raw('CURRENT_TIMESTAMP'), now()->subYears(5)] as $candidateOpenedAt) {
+            try {
+                DB::table('conversations')->where('id', $provisioningId)->update([
+                    'status' => Conversation::STATUS_OPEN,
+                    'opened_at' => $candidateOpenedAt,
+                ]);
+                $this->fail('Raw SQL cannot open a conversation with an arbitrary timestamp.');
+            } catch (QueryException $exception) {
+                $this->assertStringContainsString('authorized application service', $exception->getMessage());
+                $this->assertDatabaseHas('conversations', [
+                    'id' => $provisioningId,
+                    'status' => Conversation::STATUS_PROVISIONING,
+                    'opened_at' => null,
+                ]);
+            }
+        }
+
+        try {
+            DB::table('conversations')->where('id', $provisioningId)->update([
+                'status' => Conversation::STATUS_CLOSED,
+                'closed_at' => DB::raw('CURRENT_TIMESTAMP'),
+                'close_reason' => 'raw_sql_provisioning_close',
+            ]);
+            $this->fail('Raw SQL cannot close a provisioning conversation.');
+        } catch (QueryException $exception) {
+            $this->assertStringContainsString('authorized application service', $exception->getMessage());
+            $this->assertSame(
+                Conversation::STATUS_PROVISIONING,
+                DB::table('conversations')->where('id', $provisioningId)->value('status'),
+            );
+        }
+
+        try {
+            DB::table('conversations')->where('id', $seedConversation->id)->update([
+                'status' => Conversation::STATUS_CLOSED,
+                'closed_at' => DB::raw('CURRENT_TIMESTAMP'),
+                'close_reason' => 'raw_sql_close',
+            ]);
+            $this->fail('Raw SQL cannot close a conversation, even with CURRENT_TIMESTAMP.');
+        } catch (QueryException $exception) {
+            $this->assertStringContainsString('authorized application service', $exception->getMessage());
+            $this->assertSame(Conversation::STATUS_OPEN, $seedConversation->fresh()->status);
+        }
+
+        try {
+            DB::table('relationship_instances')->where('id', $relationship->id)->update([
+                'ended_at' => DB::raw('CURRENT_TIMESTAMP'),
+                'end_reason' => 'raw_sql_end',
+            ]);
+            $this->fail('Raw SQL cannot end a relationship outside the lifecycle service.');
+        } catch (QueryException $exception) {
+            $this->assertStringContainsString('authorized application service', $exception->getMessage());
+            $this->assertNull($relationship->fresh()->ended_at);
+        }
+    }
+
+    public function test_replace_upsert_and_identity_updates_cannot_rewrite_conversation_history(): void
+    {
+        [$firstRelationship] = $this->studentSupervisorRelationship();
+        [$secondRelationship] = $this->studentSupervisorRelationship();
+        $firstId = $this->insertProvisioningConversation($firstRelationship);
+        $secondId = $this->insertProvisioningConversation($secondRelationship);
+        app(ConversationLifecycleService::class)->closeConversation($secondId, now(), 'register_sqlite_capability');
+        $first = DB::table('conversations')->where('id', $firstId)->first();
+        $second = DB::table('conversations')->where('id', $secondId)->first();
+        $originalRecursiveTriggers = (int) DB::selectOne('PRAGMA recursive_triggers')->recursive_triggers;
+
+        try {
+            foreach ([0, 1] as $recursiveTriggers) {
+                DB::statement('PRAGMA recursive_triggers = '.($recursiveTriggers === 1 ? 'ON' : 'OFF'));
+
+                foreach ([
+                    [
+                        'INSERT OR REPLACE INTO conversations (id, public_id, relationship_instance_id, status, opened_at, closed_at, close_reason, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                        [$first->id, $first->public_id, $first->relationship_instance_id, 'provisioning', null, null, null, $first->created_at, $first->updated_at],
+                    ],
+                    [
+                        'REPLACE INTO conversations (id, public_id, relationship_instance_id, status, opened_at, closed_at, close_reason, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                        [$first->id + 100, $first->public_id, $second->relationship_instance_id, 'provisioning', null, null, null, $second->created_at, $second->updated_at],
+                    ],
+                    [
+                        'INSERT OR REPLACE INTO conversations (id, public_id, relationship_instance_id, status, opened_at, closed_at, close_reason, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                        [$first->id + 200, (string) Str::uuid(), $first->relationship_instance_id, 'provisioning', null, null, null, $first->created_at, $first->updated_at],
+                    ],
+                ] as [$sql, $bindings]) {
+                    try {
+                        DB::insert($sql, $bindings);
+                        $this->fail('A replacement insert must be rejected before it can delete an existing row.');
+                    } catch (QueryException) {
+                        $this->assertSame($first->public_id, DB::table('conversations')->where('id', $firstId)->value('public_id'));
+                        $this->assertSame($second->public_id, DB::table('conversations')->where('id', $secondId)->value('public_id'));
+                        $this->assertDatabaseCount('conversations', 2);
+                    }
+                }
+
+                try {
+                    DB::statement(
+                        'UPDATE OR REPLACE conversations SET public_id = ? WHERE id = ?',
+                        [$second->public_id, $firstId],
+                    );
+                    $this->fail('UPDATE OR REPLACE cannot change a conversation identity.');
+                } catch (QueryException) {
+                    $this->assertSame($first->public_id, DB::table('conversations')->where('id', $firstId)->value('public_id'));
+                    $this->assertSame($second->public_id, DB::table('conversations')->where('id', $secondId)->value('public_id'));
+                }
+
+                try {
+                    DB::statement(
+                        "INSERT INTO conversations (id, public_id, relationship_instance_id, status, opened_at, closed_at, close_reason, created_at, updated_at) VALUES (?, ?, ?, 'provisioning', NULL, NULL, NULL, ?, ?) ON CONFLICT(relationship_instance_id) DO UPDATE SET status = 'closed', closed_at = CURRENT_TIMESTAMP, close_reason = 'upsert_rewrite'",
+                        [$first->id + 300, (string) Str::uuid(), $first->relationship_instance_id, $first->created_at, $first->updated_at],
+                    );
+                    $this->fail('ON CONFLICT DO UPDATE cannot replace a conversation or its lifecycle state.');
+                } catch (QueryException) {
+                    $this->assertSame('provisioning', DB::table('conversations')->where('id', $firstId)->value('status'));
+                    $this->assertDatabaseCount('conversations', 2);
+                }
+            }
+        } finally {
+            DB::statement('PRAGMA recursive_triggers = '.($originalRecursiveTriggers === 1 ? 'ON' : 'OFF'));
+        }
+
+        try {
+            DB::table('conversations')->where('id', $firstId)->delete();
+            $this->fail('Conversation history cannot be deleted directly.');
+        } catch (QueryException) {
+            $this->assertDatabaseCount('conversations', 2);
+        }
+    }
+
+    public function test_incremental_lifecycle_migration_preserves_existing_rows(): void
+    {
+        [$relationship, $student] = $this->studentSupervisorRelationship();
+        $conversation = Conversation::createForRelationship($relationship);
+        $message = Message::query()->create([
+            'conversation_id' => $conversation->id,
+            'sender_user_id' => $student->id,
+            'body' => 'Preserve across the additive lifecycle migration.',
+            'idempotency_key' => (string) Str::uuid(),
+        ]);
+        $attachment = MessageAttachment::query()->create([
+            'message_id' => $message->id,
+            'conversation_id' => $conversation->id,
+            'owner_user_id' => $student->id,
+            'storage_disk' => 'private',
+            'storage_key' => 'migration-preserve/'.Str::uuid().'.bin',
+            'original_name' => 'preserve.bin',
+            'detected_mime_type' => 'application/octet-stream',
+            'extension' => 'bin',
+            'byte_size' => 32,
+            'sha256' => hash('sha256', 'preserved-bytes'),
+        ]);
+
+        $before = [
+            'conversations' => DB::table('conversations')->where('id', $conversation->id)->get()->map(fn ($row) => (array) $row)->all(),
+            'members' => DB::table('conversation_members')->where('conversation_id', $conversation->id)->orderBy('id')->get()->map(fn ($row) => (array) $row)->all(),
+            'messages' => DB::table('messages')->where('id', $message->id)->get()->map(fn ($row) => (array) $row)->all(),
+            'attachments' => DB::table('message_attachments')->where('id', $attachment->id)->get()->map(fn ($row) => (array) $row)->all(),
+        ];
+
+        $migration = require database_path('migrations/2026_12_28_000000_install_sqlite_conversation_lifecycle_guards.php');
+        $migration->up();
+
+        $after = [
+            'conversations' => DB::table('conversations')->where('id', $conversation->id)->get()->map(fn ($row) => (array) $row)->all(),
+            'members' => DB::table('conversation_members')->where('conversation_id', $conversation->id)->orderBy('id')->get()->map(fn ($row) => (array) $row)->all(),
+            'messages' => DB::table('messages')->where('id', $message->id)->get()->map(fn ($row) => (array) $row)->all(),
+            'attachments' => DB::table('message_attachments')->where('id', $attachment->id)->get()->map(fn ($row) => (array) $row)->all(),
+        ];
+
+        $this->assertSame($before, $after);
+    }
+
+    public function test_relationship_and_conversation_closure_roll_back_together_on_failure(): void
+    {
+        [$relationship] = $this->studentSupervisorRelationship();
+        $conversation = Conversation::createForRelationship($relationship);
+        $openedAt = $conversation->opened_at;
+
+        DB::unprepared(<<<'SQL'
+            CREATE TEMP TRIGGER fail_relationship_lifecycle_update
+            BEFORE UPDATE OF ended_at ON relationship_instances
+            FOR EACH ROW
+            WHEN OLD.ended_at IS NULL AND NEW.ended_at IS NOT NULL
+            BEGIN
+                SELECT RAISE(ABORT, 'injected relationship lifecycle failure');
+            END
+        SQL);
+
+        try {
+            try {
+                app(ConversationLifecycleService::class)->endRelationshipInstance(
+                    $relationship,
+                    now(),
+                    'rollback_test',
+                );
+                $this->fail('The injected relationship update failure should abort the lifecycle transaction.');
+            } catch (QueryException) {
+                $this->assertNull($relationship->fresh()->ended_at);
+                $this->assertSame(Conversation::STATUS_OPEN, $conversation->fresh()->status);
+                $this->assertEquals($openedAt, $conversation->fresh()->opened_at);
+            }
+        } finally {
+            DB::unprepared('DROP TRIGGER IF EXISTS fail_relationship_lifecycle_update');
+        }
+    }
+
+    public function test_incremental_lifecycle_migration_fails_before_ddl_on_inconsistent_data(): void
+    {
+        [$relationship] = $this->studentSupervisorRelationship();
+        $conversation = Conversation::createForRelationship($relationship);
+        DB::unprepared('DROP TRIGGER conversations_check_constraints_update');
+        DB::unprepared('DROP TRIGGER conversations_lifecycle_authorization');
+        DB::table('conversations')->where('id', $conversation->id)->update(['opened_at' => null]);
+
+        $triggersBefore = collect(DB::select("SELECT name FROM sqlite_master WHERE type = 'trigger'"))
+            ->pluck('name')->sort()->values()->all();
+
+        try {
+            $migration = require database_path('migrations/2026_12_28_000000_install_sqlite_conversation_lifecycle_guards.php');
+            $migration->up();
+            $this->fail('The additive migration must reject inconsistent existing conversation state.');
+        } catch (\RuntimeException $exception) {
+            $this->assertStringContainsString('has an invalid state', $exception->getMessage());
+        }
+
+        $this->assertSame(Conversation::STATUS_OPEN, DB::table('conversations')->where('id', $conversation->id)->value('status'));
+        $this->assertNull(DB::table('conversations')->where('id', $conversation->id)->value('opened_at'));
+        $triggersAfter = collect(DB::select("SELECT name FROM sqlite_master WHERE type = 'trigger'"))
+            ->pluck('name')->sort()->values()->all();
+        $this->assertSame($triggersBefore, $triggersAfter);
     }
 
     public function test_valid_relationship_creates_exactly_two_members_in_one_open_conversation(): void
@@ -116,6 +516,10 @@ class InternalMessagingSchemaTest extends TestCase
 
         $this->assertSame(Conversation::STATUS_OPEN, $conversation->status);
         $this->assertNotNull($conversation->opened_at);
+        $this->assertSame(
+            DB::table('conversations')->where('id', $conversation->id)->value('opened_at'),
+            $conversation->getRawOriginal('opened_at'),
+        );
         $this->assertSame($relationship->id, $conversation->relationship_instance_id);
         $this->assertDatabaseCount('conversation_members', 2);
         $this->assertSame(
@@ -330,17 +734,23 @@ class InternalMessagingSchemaTest extends TestCase
         }
 
         try {
-            DB::table('conversations')->where('id', $conversationId)->update([
-                'status' => Conversation::STATUS_OPEN,
-                'opened_at' => now(),
-                'updated_at' => now(),
-            ]);
+            app(ConversationLifecycleService::class)->openProvisionedConversation($conversationId);
             $this->fail('A mismatched member slot must prevent the conversation from opening.');
         } catch (QueryException) {
             $this->assertDatabaseHas('conversations', [
                 'id' => $conversationId,
                 'status' => Conversation::STATUS_PROVISIONING,
             ]);
+        }
+
+        try {
+            DB::table('conversations')->where('id', $conversationId)->update([
+                'status' => Conversation::STATUS_OPEN,
+                'opened_at' => DB::raw('CURRENT_TIMESTAMP'),
+            ]);
+            $this->fail('A failed service call must not leave the SQLite authorization scope active.');
+        } catch (QueryException $exception) {
+            $this->assertStringContainsString('authorized application service', $exception->getMessage());
         }
     }
 
@@ -443,12 +853,16 @@ class InternalMessagingSchemaTest extends TestCase
             'sha256' => hash('sha256', 'private-test-file'),
         ]);
 
-        $relationship->ended_at = now();
-        $relationship->end_reason = 'test_relationship_closed';
-        $relationship->save();
+        $openedAt = $conversation->opened_at;
+        app(ConversationLifecycleService::class)->endRelationshipInstance(
+            $relationship,
+            now(),
+            'test_relationship_closed',
+        );
 
         $this->assertSame(Conversation::STATUS_CLOSED, $conversation->fresh()->status);
         $this->assertNotNull($conversation->fresh()->closed_at);
+        $this->assertEquals($openedAt, $conversation->fresh()->opened_at);
         $this->assertDatabaseHas('messages', ['id' => $message->id, 'body' => $message->body]);
         $this->assertDatabaseHas('message_attachments', [
             'id' => $attachment->id,
@@ -496,11 +910,11 @@ class InternalMessagingSchemaTest extends TestCase
             'updated_at' => $now,
         ]);
 
-        DB::table('relationship_instances')->where('id', $relationship->id)->update([
-            'ended_at' => $now,
-            'end_reason' => 'provisioning_relationship_ended',
-            'updated_at' => $now,
-        ]);
+        app(ConversationLifecycleService::class)->endRelationshipInstance(
+            $relationship,
+            $now,
+            'provisioning_relationship_ended',
+        );
 
         $conversation = DB::table('conversations')->where('id', $conversationId)->first();
         $this->assertSame(Conversation::STATUS_CLOSED, $conversation->status);
@@ -548,6 +962,32 @@ class InternalMessagingSchemaTest extends TestCase
         }
     }
 
+    public function test_failed_open_after_member_creation_rolls_back_the_entire_conversation(): void
+    {
+        [$relationship] = $this->studentSupervisorRelationship();
+        DB::unprepared(<<<'SQL'
+            CREATE TEMP TRIGGER fail_conversation_open
+            BEFORE UPDATE OF status ON conversations
+            FOR EACH ROW
+            WHEN OLD.status = 'provisioning' AND NEW.status = 'open'
+            BEGIN
+                SELECT RAISE(ABORT, 'injected open failure');
+            END
+        SQL);
+
+        try {
+            try {
+                Conversation::createForRelationship($relationship);
+                $this->fail('The injected open failure must roll back conversation and member creation.');
+            } catch (QueryException) {
+                $this->assertDatabaseCount('conversations', 0);
+                $this->assertDatabaseCount('conversation_members', 0);
+            }
+        } finally {
+            DB::unprepared('DROP TRIGGER IF EXISTS fail_conversation_open');
+        }
+    }
+
     public function test_models_expose_the_expected_relationships(): void
     {
         [$relationship] = $this->studentSupervisorRelationship();
@@ -584,7 +1024,7 @@ class InternalMessagingSchemaTest extends TestCase
         $this->assertTrue($member->user->sentMessages()->whereKey($message->id)->exists());
     }
 
-    public function test_direct_role_removal_permanently_closes_only_incompatible_relationship_and_preserves_history(): void
+    public function test_role_removal_reconciled_by_service_closes_only_incompatible_relationship_and_preserves_history(): void
     {
         [$relationship, $student] = $this->studentSupervisorRelationship();
         $conversation = Conversation::createForRelationship($relationship);
@@ -616,13 +1056,14 @@ class InternalMessagingSchemaTest extends TestCase
             'role' => 'admin',
             'roles' => json_encode(['admin'], JSON_THROW_ON_ERROR),
         ]);
+        app(RelationshipLifecycleService::class)->reconcileForUser($student);
 
         $endedRelationship = $relationship->fresh();
         $closedConversation = $conversation->fresh();
         $this->assertNotNull($endedRelationship->ended_at);
-        $this->assertSame('role_incompatible', $endedRelationship->end_reason);
+        $this->assertSame('relationship_no_longer_valid', $endedRelationship->end_reason);
         $this->assertSame(Conversation::STATUS_CLOSED, $closedConversation->status);
-        $this->assertSame('role_incompatible', $closedConversation->close_reason);
+        $this->assertSame('relationship_no_longer_valid', $closedConversation->close_reason);
         $this->assertSame(Conversation::STATUS_OPEN, $unrelatedConversation->fresh()->status);
         $this->assertNull($unrelatedRelationship->fresh()->ended_at);
 
@@ -709,6 +1150,7 @@ class InternalMessagingSchemaTest extends TestCase
 
         DB::table('users')->where('id', $shared->id)
             ->update(['roles' => json_encode(['supervisor'], JSON_THROW_ON_ERROR)]);
+        app(RelationshipLifecycleService::class)->reconcileForUser($shared);
 
         $this->assertNotNull($firstRelationship->fresh()->ended_at);
         $this->assertSame(Conversation::STATUS_CLOSED, $firstConversation->fresh()->status);
@@ -716,7 +1158,7 @@ class InternalMessagingSchemaTest extends TestCase
         $this->assertSame(Conversation::STATUS_OPEN, $secondConversation->fresh()->status);
     }
 
-    public function test_staged_role_swap_preserves_sqlite_pair_predicate_only(): void
+    public function test_staged_role_swap_is_reconciled_by_service_and_closes_history(): void
     {
         [$relationship, $student, $supervisor] = $this->studentSupervisorRelationship();
         $conversation = Conversation::createForRelationship($relationship);
@@ -739,10 +1181,12 @@ class InternalMessagingSchemaTest extends TestCase
             ]);
         });
 
+        app(RelationshipLifecycleService::class)->reconcileForUser($student);
+
         $this->assertSame(['supervisor'], $student->fresh()->roleNames());
         $this->assertSame(['student'], $supervisor->fresh()->roleNames());
-        $this->assertNull($relationship->fresh()->ended_at);
-        $this->assertSame(Conversation::STATUS_OPEN, $conversation->fresh()->status);
+        $this->assertNotNull($relationship->fresh()->ended_at);
+        $this->assertSame(Conversation::STATUS_CLOSED, $conversation->fresh()->status);
     }
 
     public function test_role_swap_does_not_make_a_proposal_assignment_valid_in_the_resolver(): void
@@ -768,6 +1212,7 @@ class InternalMessagingSchemaTest extends TestCase
         $conversation = Conversation::createForRelationship($relationship);
 
         DB::table('users')->where('id', $student->id)->update(['role' => 'admin']);
+        app(RelationshipLifecycleService::class)->reconcileForUser($student);
 
         $this->assertNull($relationship->fresh()->ended_at);
         $this->assertSame(Conversation::STATUS_OPEN, $conversation->fresh()->status);
@@ -778,6 +1223,7 @@ class InternalMessagingSchemaTest extends TestCase
         [$nullRolesRelationship, $nullRolesStudent] = $this->studentSupervisorRelationship();
         $nullRolesConversation = Conversation::createForRelationship($nullRolesRelationship);
         DB::table('users')->where('id', $nullRolesStudent->id)->update(['roles' => null]);
+        app(RelationshipLifecycleService::class)->reconcileForUser($nullRolesStudent);
         $this->assertNull($nullRolesRelationship->fresh()->ended_at);
         $this->assertSame(Conversation::STATUS_OPEN, $nullRolesConversation->fresh()->status);
 
@@ -785,6 +1231,7 @@ class InternalMessagingSchemaTest extends TestCase
         $emptyRolesConversation = Conversation::createForRelationship($emptyRolesRelationship);
         DB::table('users')->where('id', $emptyRolesStudent->id)
             ->update(['roles' => json_encode([], JSON_THROW_ON_ERROR)]);
+        app(RelationshipLifecycleService::class)->reconcileForUser($emptyRolesStudent);
         $this->assertNull($emptyRolesRelationship->fresh()->ended_at);
         $this->assertSame(Conversation::STATUS_OPEN, $emptyRolesConversation->fresh()->status);
     }
@@ -836,6 +1283,36 @@ class InternalMessagingSchemaTest extends TestCase
         DB::table('users')->where('id', $user->id)
             ->update(['roles' => json_encode([], JSON_THROW_ON_ERROR)]);
         $this->assertSame('[]', DB::table('users')->where('id', $user->id)->value('roles'));
+    }
+
+    private function insertProvisioningConversation(
+        RelationshipInstance $relationship,
+        ?array $members = null,
+    ): int {
+        $now = now();
+        $conversationId = DB::table('conversations')->insertGetId([
+            'public_id' => (string) Str::uuid(),
+            'relationship_instance_id' => $relationship->id,
+            'status' => Conversation::STATUS_PROVISIONING,
+            'opened_at' => null,
+            'closed_at' => null,
+            'close_reason' => null,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        foreach ($members ?? [] as $slot => $member) {
+            DB::table('conversation_members')->insert([
+                'conversation_id' => $conversationId,
+                'slot' => $slot + 1,
+                'user_id' => $member->id,
+                'joined_at' => $now,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+        }
+
+        return (int) $conversationId;
     }
 
     private function studentSupervisorRelationship(): array

@@ -11,6 +11,12 @@ return new class extends Migration
 
     public function up(): void
     {
+        if (DB::connection()->getDriverName() !== 'sqlite') {
+            throw new \RuntimeException(
+                'Internal messaging lifecycle schema is supported only on SQLite in this phase.',
+            );
+        }
+
         Schema::create('conversations', function (Blueprint $table): void {
             $table->id();
             $table->uuid('public_id')->unique('conversations_public_id_unique');
@@ -24,16 +30,6 @@ return new class extends Migration
             $table->unique('relationship_instance_id', 'conversations_relationship_instance_unique');
             $table->foreign('relationship_instance_id', 'conversations_relationship_instance_fk')
                 ->references('id')->on('relationship_instances')->restrictOnDelete();
-            $table->check(
-                "status IN ('provisioning', 'open', 'closed')",
-                'conversations_status_check',
-            );
-            $table->check(
-                "(status = 'provisioning' AND opened_at IS NULL AND closed_at IS NULL) OR " .
-                "(status = 'open' AND opened_at IS NOT NULL AND closed_at IS NULL) OR " .
-                "(status = 'closed' AND closed_at IS NOT NULL AND close_reason IS NOT NULL)",
-                'conversations_status_timestamps_check',
-            );
         });
 
         Schema::create('conversation_members', function (Blueprint $table): void {
@@ -51,7 +47,6 @@ return new class extends Migration
                 ->references('id')->on('conversations')->restrictOnDelete();
             $table->foreign('user_id', 'conversation_members_user_fk')
                 ->references('id')->on('users')->restrictOnDelete();
-            $table->check('slot IN (1, 2)', 'conversation_members_slot_check');
         });
 
         Schema::create('messages', function (Blueprint $table): void {
@@ -81,7 +76,6 @@ return new class extends Migration
                 'messages_sender_member_fk',
             )->references(['conversation_id', 'user_id'])
                 ->on('conversation_members')->restrictOnDelete();
-            $table->check('body IS NULL OR length(body) <= 20000', 'messages_body_length_check');
         });
 
         Schema::create('message_attachments', function (Blueprint $table): void {
@@ -118,16 +112,113 @@ return new class extends Migration
                 'message_attachments_member_owner_fk',
             )->references(['conversation_id', 'user_id'])
                 ->on('conversation_members')->restrictOnDelete();
-            $table->check('byte_size > 0', 'message_attachments_byte_size_check');
-            $table->check(
-                "scan_status IN ('pending', 'clean', 'rejected')",
-                'message_attachments_scan_status_check',
-            );
         });
 
-        if (DB::connection()->getDriverName() === 'sqlite') {
-            $this->createSqliteTriggers();
-        }
+        $this->createSqliteCheckTriggers();
+        $this->createSqliteTriggers();
+    }
+
+    /**
+     * Laravel 13's Blueprint has no CHECK clause API. SQLite cannot add a CHECK
+     * constraint to an existing table, so install equivalent write guards after
+     * table creation. Keep the predicates identical to the former CHECK clauses.
+     */
+    private function createSqliteCheckTriggers(): void
+    {
+        $conversationState = <<<SQL
+            (NEW.status = 'provisioning' AND NEW.opened_at IS NULL AND NEW.closed_at IS NULL)
+            OR (NEW.status = 'open' AND NEW.opened_at IS NOT NULL AND NEW.closed_at IS NULL)
+            OR (NEW.status = 'closed' AND NEW.closed_at IS NOT NULL AND NEW.close_reason IS NOT NULL)
+        SQL;
+        // Set opened_at only when provisioning becomes open; preserve it through
+        // open -> closed, keep it NULL for provisioning -> closed, and freeze it
+        // once open/closed so later direct updates cannot rewrite the history.
+        $openedAtTransitionInvariant = <<<SQL
+            (OLD.status IN ('open', 'closed') AND NEW.opened_at IS NOT OLD.opened_at)
+            OR (OLD.status = 'provisioning' AND NEW.status = 'closed' AND NEW.opened_at IS NOT NULL)
+        SQL;
+
+        DB::unprepared(<<<SQL
+            CREATE TRIGGER conversations_check_constraints_insert
+            BEFORE INSERT ON conversations
+            FOR EACH ROW
+            WHEN NOT ({$conversationState})
+            BEGIN
+                SELECT RAISE(ABORT, 'conversations status/timestamps check failed');
+            END
+        SQL);
+
+        DB::unprepared(<<<SQL
+            CREATE TRIGGER conversations_check_constraints_update
+            BEFORE UPDATE OF status, opened_at, closed_at, close_reason ON conversations
+            FOR EACH ROW
+            WHEN NOT ({$conversationState})
+              OR ({$openedAtTransitionInvariant})
+            BEGIN
+                SELECT RAISE(ABORT, 'conversations status/timestamps check failed');
+            END
+        SQL);
+
+        DB::unprepared(<<<'SQL'
+            CREATE TRIGGER conversation_members_slot_check_insert
+            BEFORE INSERT ON conversation_members
+            FOR EACH ROW
+            WHEN NEW.slot NOT IN (1, 2)
+            BEGIN
+                SELECT RAISE(ABORT, 'conversation_members slot check failed');
+            END
+        SQL);
+
+        DB::unprepared(<<<'SQL'
+            CREATE TRIGGER conversation_members_slot_check_update
+            BEFORE UPDATE OF slot ON conversation_members
+            FOR EACH ROW
+            WHEN NEW.slot NOT IN (1, 2)
+            BEGIN
+                SELECT RAISE(ABORT, 'conversation_members slot check failed');
+            END
+        SQL);
+
+        DB::unprepared(<<<'SQL'
+            CREATE TRIGGER messages_body_length_check_insert
+            BEFORE INSERT ON messages
+            FOR EACH ROW
+            WHEN NEW.body IS NOT NULL AND length(NEW.body) > 20000
+            BEGIN
+                SELECT RAISE(ABORT, 'messages body length check failed');
+            END
+        SQL);
+
+        DB::unprepared(<<<'SQL'
+            CREATE TRIGGER messages_body_length_check_update
+            BEFORE UPDATE OF body ON messages
+            FOR EACH ROW
+            WHEN NEW.body IS NOT NULL AND length(NEW.body) > 20000
+            BEGIN
+                SELECT RAISE(ABORT, 'messages body length check failed');
+            END
+        SQL);
+
+        $attachmentChecks = "NEW.byte_size <= 0 OR NEW.scan_status NOT IN ('pending', 'clean', 'rejected')";
+        DB::unprepared(<<<SQL
+            CREATE TRIGGER message_attachments_check_constraints_insert
+            BEFORE INSERT ON message_attachments
+            FOR EACH ROW
+            WHEN {$attachmentChecks}
+            BEGIN
+                SELECT RAISE(ABORT, 'message_attachments checks failed');
+            END
+        SQL);
+
+        DB::unprepared(<<<SQL
+            CREATE TRIGGER message_attachments_check_constraints_update
+            BEFORE UPDATE OF byte_size, scan_status ON message_attachments
+            FOR EACH ROW
+            WHEN {$attachmentChecks}
+            BEGIN
+                SELECT RAISE(ABORT, 'message_attachments checks failed');
+            END
+        SQL);
     }
 
     private function createSqliteTriggers(): void
