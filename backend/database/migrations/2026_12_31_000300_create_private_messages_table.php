@@ -2,8 +2,6 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
-use LogicException;
-use RuntimeException;
 
 return new class extends Migration
 {

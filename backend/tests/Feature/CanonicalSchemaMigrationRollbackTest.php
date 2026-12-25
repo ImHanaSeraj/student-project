@@ -18,6 +18,8 @@ class CanonicalSchemaMigrationRollbackTest extends TestCase
 
     protected function setUp(): void
     {
+        parent::setUp();
+
         $this->temporaryDirectory = sys_get_temp_dir().'/canonical-schema-ddl-'.bin2hex(random_bytes(8));
         mkdir($this->temporaryDirectory, 0700, true);
         $this->databasePath = $this->temporaryDirectory.'/migration-failure.sqlite';
@@ -31,8 +33,6 @@ class CanonicalSchemaMigrationRollbackTest extends TestCase
         $this->setEnvironment('DB_CONNECTION', 'sqlite');
         $this->setEnvironment('DB_DATABASE', $this->databasePath);
         $this->setEnvironment('DB_URL', '');
-
-        parent::setUp();
 
         config([
             'database.default' => 'sqlite',
