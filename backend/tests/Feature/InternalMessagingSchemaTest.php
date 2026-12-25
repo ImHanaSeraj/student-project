@@ -1121,29 +1121,17 @@ class InternalMessagingSchemaTest extends TestCase
         $shared = $this->createUser(['student', 'supervisor'], $group);
         $otherSupervisor = $this->createUser(['supervisor'], $group);
         $firstProposal = $this->createProposal($shared, $otherSupervisor, $group);
-        $firstRow = $this->rawRelationshipRow(
-            'student_supervisor',
-            $shared,
-            $otherSupervisor,
-            $firstProposal,
-            $group,
-        );
-        DB::table('relationship_instances')->insert($firstRow);
-        $firstRelationship = RelationshipInstance::query()
-            ->where('source_key', $firstRow['source_key'])->firstOrFail();
+        $firstRelationship = app(RelationshipLifecycleService::class)
+            ->reconcileProposal($firstProposal)
+            ->firstWhere('relationship_type', 'student_supervisor');
+        $this->assertNotNull($firstRelationship);
 
         $otherStudent = $this->createUser(['student'], $group);
         $secondProposal = $this->createProposal($otherStudent, $shared, $group);
-        $secondRow = $this->rawRelationshipRow(
-            'student_supervisor',
-            $otherStudent,
-            $shared,
-            $secondProposal,
-            $group,
-        );
-        DB::table('relationship_instances')->insert($secondRow);
-        $secondRelationship = RelationshipInstance::query()
-            ->where('source_key', $secondRow['source_key'])->firstOrFail();
+        $secondRelationship = app(RelationshipLifecycleService::class)
+            ->reconcileProposal($secondProposal)
+            ->firstWhere('relationship_type', 'student_supervisor');
+        $this->assertNotNull($secondRelationship);
 
         $firstConversation = Conversation::createForRelationship($firstRelationship);
         $secondConversation = Conversation::createForRelationship($secondRelationship);
