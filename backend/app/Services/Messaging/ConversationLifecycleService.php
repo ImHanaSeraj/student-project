@@ -47,45 +47,32 @@ class ConversationLifecycleService
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            if (
-                !$instance->isOpen()
-                || !in_array($instance->relationship_type, RelationshipInstance::RELATIONSHIP_TYPES, true)
-                || (int) $instance->participant_low_id >= (int) $instance->participant_high_id
-            ) {
-                throw new LogicException('A conversation requires an open, allowed relationship instance.');
-            }
+            $this->assertRelationshipCurrentlyValid($instance, $proposal);
 
-            $resolved = $this->resolver->resolveForProposal($proposal);
-            $current = $resolved[$instance->source_key] ?? null;
-            if (
-                !$current
-                || $current['relationship_type'] !== $instance->relationship_type
-                || (int) $current['participant_low_id'] !== (int) $instance->participant_low_id
-                || (int) $current['participant_high_id'] !== (int) $instance->participant_high_id
-            ) {
-                throw new LogicException('The relationship instance is no longer valid for a new conversation.');
-            }
+            return $this->withSqliteAuthorization(function () use ($instance): Conversation {
+                $now = now();
+                $conversation = Conversation::query()->create([
+                    'relationship_instance_id' => $instance->id,
+                    'status' => Conversation::STATUS_PROVISIONING,
+                ]);
 
-            $now = now();
-            $conversation = Conversation::query()->create([
-                'relationship_instance_id' => $instance->id,
-                'status' => Conversation::STATUS_PROVISIONING,
-            ]);
+                ConversationMember::query()->create([
+                    'conversation_id' => $conversation->id,
+                    'slot' => 1,
+                    'user_id' => $instance->participant_low_id,
+                    'joined_at' => $now,
+                ]);
+                ConversationMember::query()->create([
+                    'conversation_id' => $conversation->id,
+                    'slot' => 2,
+                    'user_id' => $instance->participant_high_id,
+                    'joined_at' => $now,
+                ]);
 
-            ConversationMember::query()->create([
-                'conversation_id' => $conversation->id,
-                'slot' => 1,
-                'user_id' => $instance->participant_low_id,
-                'joined_at' => $now,
-            ]);
-            ConversationMember::query()->create([
-                'conversation_id' => $conversation->id,
-                'slot' => 2,
-                'user_id' => $instance->participant_high_id,
-                'joined_at' => $now,
-            ]);
+                $this->openProvisionedRow((int) $conversation->id);
 
-            return $this->openProvisionedConversation($conversation);
+                return Conversation::query()->findOrFail($conversation->id);
+            });
         }, 3);
     }
 
@@ -97,11 +84,30 @@ class ConversationLifecycleService
             : $conversation;
 
         return DB::transaction(function () use ($conversationId): Conversation {
+            // Read only to establish the lock order used by lifecycle creation: Proposal,
+            // RelationshipInstance, then Conversation. The identity is immutable once linked.
+            $conversationReference = Conversation::query()->whereKey($conversationId)->firstOrFail();
+            $relationshipReference = RelationshipInstance::query()
+                ->whereKey($conversationReference->relationship_instance_id)
+                ->firstOrFail();
+            $proposal = Proposal::query()
+                ->whereKey($relationshipReference->proposal_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $instance = RelationshipInstance::query()
+                ->whereKey($relationshipReference->id)
+                ->lockForUpdate()
+                ->firstOrFail();
             $locked = Conversation::query()->whereKey($conversationId)->lockForUpdate()->firstOrFail();
+
+            if ((int) $locked->relationship_instance_id !== (int) $instance->id) {
+                throw new LogicException('The conversation relationship changed while opening.');
+            }
             if ($locked->status !== Conversation::STATUS_PROVISIONING) {
                 throw new LogicException('Only a provisioning conversation can be opened.');
             }
 
+            $this->assertRelationshipCurrentlyValid($instance, $proposal);
             $this->withSqliteAuthorization(fn () => $this->openProvisionedRow($conversationId));
 
             return Conversation::query()->findOrFail($conversationId);
@@ -180,6 +186,30 @@ class ConversationLifecycleService
 
             return RelationshipInstance::query()->findOrFail($instance->id);
         }, 3);
+    }
+
+    private function assertRelationshipCurrentlyValid(
+        RelationshipInstance $instance,
+        Proposal $proposal,
+    ): void {
+        if (
+            (int) $instance->proposal_id !== (int) $proposal->getKey()
+            || !$instance->isOpen()
+            || !in_array($instance->relationship_type, RelationshipInstance::RELATIONSHIP_TYPES, true)
+            || (int) $instance->participant_low_id >= (int) $instance->participant_high_id
+        ) {
+            throw new LogicException('A conversation requires a current, open, allowed relationship instance.');
+        }
+
+        $current = $this->resolver->resolveForProposal($proposal)[$instance->source_key] ?? null;
+        if (
+            !$current
+            || $current['relationship_type'] !== $instance->relationship_type
+            || (int) $current['participant_low_id'] !== (int) $instance->participant_low_id
+            || (int) $current['participant_high_id'] !== (int) $instance->participant_high_id
+        ) {
+            throw new LogicException('The relationship instance is no longer valid for a new conversation.');
+        }
     }
 
     private function openProvisionedRow(int $conversationId): void

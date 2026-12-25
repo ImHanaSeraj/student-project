@@ -11,6 +11,8 @@ use App\Models\Proposal;
 use App\Models\RelationshipInstance;
 use App\Models\User;
 use App\Services\Messaging\ConversationLifecycleService;
+use App\Services\Messaging\MessageAttachmentScanResult;
+use App\Services\Messaging\MessageAttachmentScanService;
 use App\Services\Messaging\RelationshipLifecycleService;
 use App\Services\Messaging\RelationshipResolver;
 use Illuminate\Database\QueryException;
@@ -19,6 +21,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use LogicException;
 use Tests\TestCase;
 
 class InternalMessagingSchemaTest extends TestCase
@@ -92,6 +95,8 @@ class InternalMessagingSchemaTest extends TestCase
             'conversations_reject_conflicting_insert',
             'conversations_identity_immutable',
             'conversations_lifecycle_authorization',
+            'conversations_lifecycle_insert_authorization',
+            'conversation_members_lifecycle_insert_authorization',
             'relationship_instances_lifecycle_authorization',
             'relationship_instances_validate_insert',
             'relationship_instances_validate_update',
@@ -109,6 +114,9 @@ class InternalMessagingSchemaTest extends TestCase
             'message_attachments_validate_insert',
             'message_attachments_no_delete',
             'message_attachments_conflict_insert_guard',
+            'message_attachments_pending_insert_guard',
+            'message_attachments_scan_result_authorization',
+            'message_attachments_metadata_insert_guard',
             'users_roles_validate_insert',
             'users_roles_validate_update',
         ] as $trigger) {
@@ -218,16 +226,7 @@ class InternalMessagingSchemaTest extends TestCase
     {
         [$relationship] = $this->studentSupervisorRelationship();
         $now = now();
-        $conversationId = DB::table('conversations')->insertGetId([
-            'public_id' => (string) Str::uuid(),
-            'relationship_instance_id' => $relationship->id,
-            'status' => Conversation::STATUS_PROVISIONING,
-            'opened_at' => null,
-            'closed_at' => null,
-            'close_reason' => null,
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
+        $conversationId = $this->insertProvisioningConversation($relationship);
 
         $closedConversation = app(ConversationLifecycleService::class)->closeConversation(
             $conversationId,
@@ -445,6 +444,49 @@ class InternalMessagingSchemaTest extends TestCase
             'members' => DB::table('conversation_members')->where('conversation_id', $conversation->id)->orderBy('id')->get()->map(fn ($row) => (array) $row)->all(),
             'messages' => DB::table('messages')->where('id', $message->id)->get()->map(fn ($row) => (array) $row)->all(),
             'attachments' => DB::table('message_attachments')->where('id', $attachment->id)->get()->map(fn ($row) => (array) $row)->all(),
+        ];
+
+        $this->assertSame($before, $after);
+    }
+
+    public function test_incremental_hardening_migration_preserves_existing_messaging_history(): void
+    {
+        [$relationship, $student] = $this->studentSupervisorRelationship();
+        $conversation = Conversation::createForRelationship($relationship);
+        $message = Message::query()->create([
+            'conversation_id' => $conversation->id,
+            'sender_user_id' => $student->id,
+            'body' => 'Preserve history while adding hardening guards.',
+            'idempotency_key' => (string) Str::uuid(),
+        ]);
+        $historicalAttachmentRow = array_replace(
+            $this->attachmentRow($message, $student),
+            ['scan_status' => 'clean'],
+        );
+        $this->withoutSqliteTriggersForFixture(
+            ['message_attachments_pending_insert_guard'],
+            fn () => DB::table('message_attachments')->insert($historicalAttachmentRow),
+        );
+
+        $before = [
+            'conversation' => (array) DB::table('conversations')->where('id', $conversation->id)->first(),
+            'members' => DB::table('conversation_members')->where('conversation_id', $conversation->id)
+                ->orderBy('id')->get()->map(fn ($row) => (array) $row)->all(),
+            'message' => (array) DB::table('messages')->where('id', $message->id)->first(),
+            'attachment' => (array) DB::table('message_attachments')
+                ->where('public_id', $historicalAttachmentRow['public_id'])->first(),
+        ];
+
+        $migration = require database_path('migrations/2026_12_30_000000_harden_internal_messaging_guards.php');
+        $migration->up();
+
+        $after = [
+            'conversation' => (array) DB::table('conversations')->where('id', $conversation->id)->first(),
+            'members' => DB::table('conversation_members')->where('conversation_id', $conversation->id)
+                ->orderBy('id')->get()->map(fn ($row) => (array) $row)->all(),
+            'message' => (array) DB::table('messages')->where('id', $message->id)->first(),
+            'attachment' => (array) DB::table('message_attachments')
+                ->where('public_id', $historicalAttachmentRow['public_id'])->first(),
         ];
 
         $this->assertSame($before, $after);
@@ -697,22 +739,24 @@ class InternalMessagingSchemaTest extends TestCase
         [$relationship, $student] = $this->studentSupervisorRelationship();
         $outsider = $this->createUser(['admin']);
         $now = now();
-        $conversationId = DB::table('conversations')->insertGetId([
-            'public_id' => (string) Str::uuid(),
-            'relationship_instance_id' => $relationship->id,
-            'status' => Conversation::STATUS_PROVISIONING,
-            'opened_at' => null,
-            'closed_at' => null,
-            'close_reason' => null,
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
+        // Seed a legacy/provisioning row with deliberately invalid members so this test can
+        // exercise the open-transition guard independently of the new lifecycle insert guards.
+        $conversationId = $this->withoutSqliteTriggersForFixture([
+            'conversations_lifecycle_insert_authorization',
+            'conversation_members_lifecycle_insert_authorization',
+            'conversation_members_validate_insert',
+        ], function () use ($relationship, $student, $outsider, $now): int {
+            $conversationId = DB::table('conversations')->insertGetId([
+                'public_id' => (string) Str::uuid(),
+                'relationship_instance_id' => $relationship->id,
+                'status' => Conversation::STATUS_PROVISIONING,
+                'opened_at' => null,
+                'closed_at' => null,
+                'close_reason' => null,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
 
-        $memberInsertTrigger = DB::selectOne(
-            "SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'conversation_members_validate_insert'",
-        )->sql;
-        DB::unprepared('DROP TRIGGER conversation_members_validate_insert');
-        try {
             DB::table('conversation_members')->insert([
                 [
                     'conversation_id' => $conversationId,
@@ -731,9 +775,9 @@ class InternalMessagingSchemaTest extends TestCase
                     'updated_at' => $now,
                 ],
             ]);
-        } finally {
-            DB::unprepared($memberInsertTrigger);
-        }
+
+            return (int) $conversationId;
+        });
 
         try {
             app(ConversationLifecycleService::class)->openProvisionedConversation($conversationId);
@@ -753,6 +797,37 @@ class InternalMessagingSchemaTest extends TestCase
             $this->fail('A failed service call must not leave the SQLite authorization scope active.');
         } catch (QueryException $exception) {
             $this->assertStringContainsString('authorized application service', $exception->getMessage());
+        }
+    }
+
+    public function test_open_provisioned_conversation_rechecks_the_current_resolved_relationship(): void
+    {
+        [$relationship, $student, $supervisor] = $this->studentSupervisorRelationship();
+        $conversationId = $this->insertProvisioningConversation($relationship, [$student, $supervisor]);
+
+        $opened = app(ConversationLifecycleService::class)->openProvisionedConversation($conversationId);
+
+        $this->assertSame(Conversation::STATUS_OPEN, $opened->status);
+        $this->assertNotNull($opened->opened_at);
+        $this->assertDatabaseCount('conversation_members', 2);
+    }
+
+    public function test_open_provisioned_conversation_rejects_a_stale_resolver_relationship(): void
+    {
+        [$relationship, $student, $supervisor] = $this->studentSupervisorRelationship();
+        $conversationId = $this->insertProvisioningConversation($relationship, [$student, $supervisor]);
+        DB::table('proposals')->where('id', $relationship->proposal_id)->update(['supervisor_id' => null]);
+
+        try {
+            app(ConversationLifecycleService::class)->openProvisionedConversation($conversationId);
+            $this->fail('A provisioning conversation cannot open after its relationship stops resolving.');
+        } catch (LogicException $exception) {
+            $this->assertStringContainsString('no longer valid', $exception->getMessage());
+            $this->assertDatabaseHas('conversations', [
+                'id' => $conversationId,
+                'status' => Conversation::STATUS_PROVISIONING,
+                'opened_at' => null,
+            ]);
         }
     }
 
@@ -812,6 +887,17 @@ class InternalMessagingSchemaTest extends TestCase
             $this->assertDatabaseCount('conversations', 0);
             $this->assertDatabaseCount('conversation_members', 0);
         }
+
+        try {
+            Conversation::query()->create([
+                'relationship_instance_id' => $relationship->id,
+                'status' => Conversation::STATUS_PROVISIONING,
+            ]);
+            $this->fail('Eloquent cannot create a conversation outside the lifecycle service.');
+        } catch (QueryException) {
+            $this->assertDatabaseCount('conversations', 0);
+            $this->assertDatabaseCount('conversation_members', 0);
+        }
     }
 
     public function test_direct_member_insert_cannot_change_an_open_conversation_membership(): void
@@ -834,6 +920,50 @@ class InternalMessagingSchemaTest extends TestCase
         } catch (QueryException) {
             $this->assertDatabaseCount('conversation_members', 2);
             $this->assertSame(Conversation::STATUS_OPEN, $conversation->fresh()->status);
+        }
+
+        try {
+            ConversationMember::query()->create([
+                'conversation_id' => $conversation->id,
+                'slot' => 1,
+                'user_id' => $outsider->id,
+                'joined_at' => $now,
+            ]);
+            $this->fail('Eloquent cannot add a member outside lifecycle provisioning.');
+        } catch (QueryException) {
+            $this->assertDatabaseCount('conversation_members', 2);
+            $this->assertSame(Conversation::STATUS_OPEN, $conversation->fresh()->status);
+        }
+    }
+
+    public function test_direct_member_insert_into_provisioning_requires_lifecycle_authorization(): void
+    {
+        [$relationship, $student] = $this->studentSupervisorRelationship();
+        $conversationId = $this->insertProvisioningConversation($relationship);
+        $now = now();
+
+        foreach ([
+            fn () => DB::table('conversation_members')->insert([
+                'conversation_id' => $conversationId,
+                'slot' => 1,
+                'user_id' => $student->id,
+                'joined_at' => $now,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]),
+            fn () => ConversationMember::query()->create([
+                'conversation_id' => $conversationId,
+                'slot' => 1,
+                'user_id' => $student->id,
+                'joined_at' => $now,
+            ]),
+        ] as $insert) {
+            try {
+                $insert();
+                $this->fail('Conversation members can only be inserted within lifecycle provisioning.');
+            } catch (QueryException) {
+                $this->assertDatabaseCount('conversation_members', 0);
+            }
         }
     }
 
@@ -863,6 +993,15 @@ class InternalMessagingSchemaTest extends TestCase
         ]);
         $original = (array) DB::table('messages')->where('id', $existing->id)->first();
         $originalRecursiveTriggers = (int) DB::selectOne('PRAGMA recursive_triggers')->recursive_triggers;
+        $messageIdColumn = collect(DB::select("PRAGMA table_info('messages')"))->firstWhere('name', 'id');
+        $messageUniqueIndexes = $this->sqliteUniqueIndexColumns('messages');
+        $this->assertSame(1, (int) $messageIdColumn->pk);
+        $this->assertContains(['public_id'], $messageUniqueIndexes);
+        $this->assertContains(
+            ['conversation_id', 'sender_user_id', 'idempotency_key'],
+            $messageUniqueIndexes,
+        );
+        $this->assertContains(['id', 'conversation_id', 'sender_user_id'], $messageUniqueIndexes);
 
         $conflicts = [
             ['primary id', ['id' => $existing->id], ['id']],
@@ -873,7 +1012,7 @@ class InternalMessagingSchemaTest extends TestCase
                 ['conversation_id', 'sender_user_id', 'idempotency_key'],
             ],
             [
-                'attachment-owner composite unique key',
+                'id/conversation/sender attachment-owner composite unique key',
                 [
                     'id' => $existing->id,
                     'conversation_id' => $existing->conversation_id,
@@ -904,6 +1043,9 @@ class InternalMessagingSchemaTest extends TestCase
                     $bindings = array_values($candidate);
 
                     foreach (['OR REPLACE', 'UPSERT'] as $writeMode) {
+                        // Each UPSERT target below is the exact PRIMARY KEY or UNIQUE key
+                        // declared for this case; avoid unrelated/invalid conflict targets so
+                        // the messages conflict trigger is what rejects the attempted write.
                         if ($writeMode === 'OR REPLACE') {
                             $sql = "INSERT OR REPLACE INTO messages ({$quotedColumns}) VALUES ({$placeholders})";
                         } else {
@@ -1094,6 +1236,80 @@ class InternalMessagingSchemaTest extends TestCase
         }
     }
 
+    public function test_trusted_scanner_applies_clean_or_rejected_once_and_mass_assignment_cannot_set_status(): void
+    {
+        [$relationship, $student] = $this->studentSupervisorRelationship();
+        $conversation = Conversation::createForRelationship($relationship);
+        $message = Message::query()->create([
+            'conversation_id' => $conversation->id,
+            'sender_user_id' => $student->id,
+            'body' => 'Trusted scan result service coverage.',
+            'idempotency_key' => (string) Str::uuid(),
+        ]);
+        $scanService = app(MessageAttachmentScanService::class);
+        $cleanAttachment = MessageAttachment::query()->create(array_replace(
+            $this->attachmentRow($message, $student),
+            ['scan_status' => 'clean'],
+        ));
+        $this->assertSame('pending', $cleanAttachment->fresh()->scan_status);
+
+        $clean = $scanService->applyResult($cleanAttachment, MessageAttachmentScanResult::CLEAN);
+        $this->assertSame('clean', $clean->scan_status);
+
+        try {
+            $scanService->applyResult($clean, MessageAttachmentScanResult::REJECTED);
+            $this->fail('A final scan result cannot be applied a second time.');
+        } catch (LogicException $exception) {
+            $this->assertStringContainsString('only be applied once', $exception->getMessage());
+        }
+
+        try {
+            DB::table('message_attachments')->where('id', $clean->id)->update(['scan_status' => 'rejected']);
+            $this->fail('Direct SQL cannot reclassify a final scan result.');
+        } catch (QueryException) {
+            $this->assertSame('clean', DB::table('message_attachments')->where('id', $clean->id)->value('scan_status'));
+        }
+
+        $rejectedAttachment = MessageAttachment::query()->create($this->attachmentRow($message, $student));
+        $rejected = $scanService->applyResult($rejectedAttachment, MessageAttachmentScanResult::REJECTED);
+        $this->assertSame('rejected', $rejected->scan_status);
+
+        $pendingAfterFailure = MessageAttachment::query()->create($this->attachmentRow($message, $student));
+        DB::unprepared(<<<'SQL'
+            CREATE TEMP TRIGGER fail_attachment_scan_update
+            BEFORE UPDATE OF scan_status ON message_attachments
+            FOR EACH ROW
+            BEGIN
+                SELECT RAISE(ABORT, 'injected scan service failure');
+            END
+        SQL);
+        try {
+            try {
+                $scanService->applyResult($pendingAfterFailure, MessageAttachmentScanResult::CLEAN);
+                $this->fail('The injected scan failure must abort the result transaction.');
+            } catch (QueryException) {
+                $this->assertSame(
+                    'pending',
+                    DB::table('message_attachments')->where('id', $pendingAfterFailure->id)->value('scan_status'),
+                );
+            }
+        } finally {
+            DB::unprepared('DROP TRIGGER IF EXISTS fail_attachment_scan_update');
+        }
+
+        try {
+            DB::table('message_attachments')->where('id', $pendingAfterFailure->id)->update([
+                'scan_status' => 'clean',
+            ]);
+            $this->fail('A failed scan operation must not leave scanner authorization active.');
+        } catch (QueryException) {
+            $this->assertSame(
+                'pending',
+                DB::table('message_attachments')->where('id', $pendingAfterFailure->id)->value('scan_status'),
+            );
+        }
+    }
+
     public function test_message_attachment_metadata_limits_use_unicode_codepoints_and_reject_nul(): void
     {
         [$relationship, $student] = $this->studentSupervisorRelationship();
@@ -1175,6 +1391,11 @@ class InternalMessagingSchemaTest extends TestCase
         ]);
         $original = (array) DB::table('message_attachments')->where('id', $existing->id)->first();
         $originalRecursiveTriggers = (int) DB::selectOne('PRAGMA recursive_triggers')->recursive_triggers;
+        $attachmentIdColumn = collect(DB::select("PRAGMA table_info('message_attachments')"))->firstWhere('name', 'id');
+        $attachmentUniqueIndexes = $this->sqliteUniqueIndexColumns('message_attachments');
+        $this->assertSame(1, (int) $attachmentIdColumn->pk);
+        $this->assertContains(['public_id'], $attachmentUniqueIndexes);
+        $this->assertContains(['storage_disk', 'storage_key'], $attachmentUniqueIndexes);
         $conflicts = [
             ['primary id', ['id' => $existing->id], ['id']],
             ['public_id', ['public_id' => $existing->public_id], ['public_id']],
@@ -1335,16 +1556,7 @@ class InternalMessagingSchemaTest extends TestCase
     {
         [$relationship] = $this->studentSupervisorRelationship();
         $now = now();
-        $conversationId = DB::table('conversations')->insertGetId([
-            'public_id' => (string) Str::uuid(),
-            'relationship_instance_id' => $relationship->id,
-            'status' => Conversation::STATUS_PROVISIONING,
-            'opened_at' => null,
-            'closed_at' => null,
-            'close_reason' => null,
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
+        $conversationId = $this->insertProvisioningConversation($relationship);
 
         app(ConversationLifecycleService::class)->endRelationshipInstance(
             $relationship,
@@ -1396,6 +1608,8 @@ class InternalMessagingSchemaTest extends TestCase
         } finally {
             DB::unprepared('DROP TRIGGER IF EXISTS fail_second_conversation_member');
         }
+
+        $this->assertDirectConversationInsertIsRejected($relationship);
     }
 
     public function test_failed_open_after_member_creation_rolls_back_the_entire_conversation(): void
@@ -1422,6 +1636,8 @@ class InternalMessagingSchemaTest extends TestCase
         } finally {
             DB::unprepared('DROP TRIGGER IF EXISTS fail_conversation_open');
         }
+
+        $this->assertDirectConversationInsertIsRejected($relationship);
     }
 
     public function test_models_expose_the_expected_relationships(): void
@@ -1709,34 +1925,122 @@ class InternalMessagingSchemaTest extends TestCase
         $this->assertSame('[]', DB::table('users')->where('id', $user->id)->value('roles'));
     }
 
+    private function assertDirectConversationInsertIsRejected(RelationshipInstance $relationship): void
+    {
+        $now = now();
+        try {
+            DB::table('conversations')->insert([
+                'public_id' => (string) Str::uuid(),
+                'relationship_instance_id' => $relationship->id,
+                'status' => Conversation::STATUS_PROVISIONING,
+                'opened_at' => null,
+                'closed_at' => null,
+                'close_reason' => null,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+            $this->fail('A failed lifecycle operation must not leave authorization active.');
+        } catch (QueryException) {
+            $this->assertDatabaseCount('conversations', 0);
+            $this->assertDatabaseCount('conversation_members', 0);
+        }
+    }
+
     private function insertProvisioningConversation(
         RelationshipInstance $relationship,
         ?array $members = null,
     ): int {
-        $now = now();
-        $conversationId = DB::table('conversations')->insertGetId([
-            'public_id' => (string) Str::uuid(),
-            'relationship_instance_id' => $relationship->id,
-            'status' => Conversation::STATUS_PROVISIONING,
-            'opened_at' => null,
-            'closed_at' => null,
-            'close_reason' => null,
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
-
-        foreach ($members ?? [] as $slot => $member) {
-            DB::table('conversation_members')->insert([
-                'conversation_id' => $conversationId,
-                'slot' => $slot + 1,
-                'user_id' => $member->id,
-                'joined_at' => $now,
+        // Legacy-state fixture only: production writes cannot persist provisioning rows outside
+        // the lifecycle transaction. Temporarily remove only the authorization gates for setup.
+        return $this->withoutSqliteTriggersForFixture([
+            'conversations_lifecycle_insert_authorization',
+            'conversation_members_lifecycle_insert_authorization',
+        ], function () use ($relationship, $members): int {
+            $now = now();
+            $conversationId = DB::table('conversations')->insertGetId([
+                'public_id' => (string) Str::uuid(),
+                'relationship_instance_id' => $relationship->id,
+                'status' => Conversation::STATUS_PROVISIONING,
+                'opened_at' => null,
+                'closed_at' => null,
+                'close_reason' => null,
                 'created_at' => $now,
                 'updated_at' => $now,
             ]);
+
+            foreach ($members ?? [] as $slot => $member) {
+                DB::table('conversation_members')->insert([
+                    'conversation_id' => $conversationId,
+                    'slot' => $slot + 1,
+                    'user_id' => $member->id,
+                    'joined_at' => $now,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+            }
+
+            return (int) $conversationId;
+        });
+    }
+
+    private function sqliteUniqueIndexColumns(string $table): array
+    {
+        $uniqueIndexes = [];
+        foreach (DB::select("PRAGMA index_list('{$table}')") as $index) {
+            if ((int) $index->unique !== 1) {
+                continue;
+            }
+
+            $indexName = str_replace('"', '""', (string) $index->name);
+            $columns = DB::select('PRAGMA index_info("'.$indexName.'")');
+            $uniqueIndexes[] = array_map(
+                static fn (object $column): string => (string) $column->name,
+                $columns,
+            );
         }
 
-        return (int) $conversationId;
+        return $uniqueIndexes;
+    }
+
+    private function withoutSqliteTriggersForFixture(array $triggerNames, callable $operation): mixed
+    {
+        $definitions = [];
+        foreach ($triggerNames as $triggerName) {
+            $trigger = DB::selectOne(
+                "SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = ?",
+                [$triggerName],
+            );
+            if ($trigger !== null) {
+                $definitions[$triggerName] = $trigger->sql;
+            }
+        }
+
+        try {
+            foreach (array_keys($definitions) as $triggerName) {
+                DB::unprepared('DROP TRIGGER "'.str_replace('"', '""', $triggerName).'"');
+            }
+
+            return $operation();
+        } finally {
+            $restorationFailure = null;
+            foreach ($definitions as $triggerName => $definition) {
+                try {
+                    DB::unprepared('DROP TRIGGER IF EXISTS "'.str_replace('"', '""', $triggerName).'"');
+                } catch (\Throwable $exception) {
+                    $restorationFailure ??= $exception;
+                }
+
+                try {
+                    DB::unprepared($definition);
+                } catch (\Throwable $exception) {
+                    $restorationFailure ??= $exception;
+                }
+            }
+
+            if ($restorationFailure !== null) {
+                throw $restorationFailure;
+            }
+        }
     }
 
     private function studentSupervisorRelationship(): array

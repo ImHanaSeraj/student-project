@@ -21,7 +21,6 @@ class MessageAttachment extends Model
         'extension',
         'byte_size',
         'sha256',
-        'scan_status',
     ];
 
     protected function casts(): array
