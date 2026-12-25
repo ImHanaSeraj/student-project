@@ -105,8 +105,10 @@ class InternalMessagingSchemaTest extends TestCase
             'conversation_members_no_delete',
             'messages_validate_insert',
             'messages_no_delete',
+            'messages_conflict_insert_guard',
             'message_attachments_validate_insert',
             'message_attachments_no_delete',
+            'message_attachments_conflict_insert_guard',
             'users_roles_validate_insert',
             'users_roles_validate_update',
         ] as $trigger) {
@@ -789,6 +791,52 @@ class InternalMessagingSchemaTest extends TestCase
         }
     }
 
+    public function test_conversation_cannot_be_inserted_directly_outside_lifecycle_authorization(): void
+    {
+        [$relationship] = $this->studentSupervisorRelationship();
+        $now = now();
+
+        try {
+            DB::table('conversations')->insert([
+                'public_id' => (string) Str::uuid(),
+                'relationship_instance_id' => $relationship->id,
+                'status' => Conversation::STATUS_PROVISIONING,
+                'opened_at' => null,
+                'closed_at' => null,
+                'close_reason' => null,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+            $this->fail('Only ConversationLifecycleService may create a conversation.');
+        } catch (QueryException) {
+            $this->assertDatabaseCount('conversations', 0);
+            $this->assertDatabaseCount('conversation_members', 0);
+        }
+    }
+
+    public function test_direct_member_insert_cannot_change_an_open_conversation_membership(): void
+    {
+        [$relationship] = $this->studentSupervisorRelationship();
+        $conversation = Conversation::createForRelationship($relationship);
+        $outsider = $this->createUser(['admin']);
+        $now = now();
+
+        try {
+            DB::table('conversation_members')->insert([
+                'conversation_id' => $conversation->id,
+                'slot' => 1,
+                'user_id' => $outsider->id,
+                'joined_at' => $now,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+            $this->fail('A direct SQL insert cannot add a member outside lifecycle provisioning.');
+        } catch (QueryException) {
+            $this->assertDatabaseCount('conversation_members', 2);
+            $this->assertSame(Conversation::STATUS_OPEN, $conversation->fresh()->status);
+        }
+    }
+
     public function test_messages_require_an_authorized_conversation_member(): void
     {
         [$relationship] = $this->studentSupervisorRelationship();
@@ -800,6 +848,157 @@ class InternalMessagingSchemaTest extends TestCase
             $this->fail('A nonmember cannot write a message to the conversation.');
         } catch (QueryException) {
             $this->assertDatabaseCount('messages', 0);
+        }
+    }
+
+    public function test_messages_reject_replace_and_upsert_for_every_unique_key_with_recursive_triggers_off_and_on(): void
+    {
+        [$relationship, $sender] = $this->studentSupervisorRelationship();
+        $conversation = Conversation::createForRelationship($relationship);
+        $existing = Message::query()->create([
+            'conversation_id' => $conversation->id,
+            'sender_user_id' => $sender->id,
+            'body' => 'Original message history.',
+            'idempotency_key' => 'original-key-'.Str::uuid(),
+        ]);
+        $original = (array) DB::table('messages')->where('id', $existing->id)->first();
+        $originalRecursiveTriggers = (int) DB::selectOne('PRAGMA recursive_triggers')->recursive_triggers;
+
+        $conflicts = [
+            ['primary id', ['id' => $existing->id], ['id']],
+            ['public_id', ['public_id' => $existing->public_id], ['public_id']],
+            [
+                'conversation/sender/idempotency key',
+                ['idempotency_key' => $existing->idempotency_key],
+                ['conversation_id', 'sender_user_id', 'idempotency_key'],
+            ],
+            [
+                'attachment-owner composite unique key',
+                [
+                    'id' => $existing->id,
+                    'conversation_id' => $existing->conversation_id,
+                    'sender_user_id' => $existing->sender_user_id,
+                ],
+                ['id', 'conversation_id', 'sender_user_id'],
+            ],
+        ];
+
+        // The Conversation and member are created through the valid lifecycle fixture, and every
+        // candidate reuses their valid IDs. The guard's explicit RAISE message distinguishes its
+        // rejection from FK or other SQL constraint failures. The composite owner key includes the
+        // primary id, so that duplicate necessarily also conflicts with the primary key and cannot
+        // be isolated here without changing the schema.
+        try {
+            foreach ([0, 1] as $recursiveTriggers) {
+                DB::statement('PRAGMA recursive_triggers = '.($recursiveTriggers === 1 ? 'ON' : 'OFF'));
+
+                foreach ($conflicts as [$constraint, $overrides, $conflictColumns]) {
+                    $candidate = array_replace(
+                        $this->messageRow($conversation, $sender),
+                        $overrides,
+                        ['body' => 'Attempted replacement.'],
+                    );
+                    $columns = array_keys($candidate);
+                    $quotedColumns = implode(', ', array_map(fn (string $column): string => "`{$column}`", $columns));
+                    $placeholders = implode(', ', array_fill(0, count($columns), '?'));
+                    $bindings = array_values($candidate);
+
+                    foreach (['OR REPLACE', 'UPSERT'] as $writeMode) {
+                        if ($writeMode === 'OR REPLACE') {
+                            $sql = "INSERT OR REPLACE INTO messages ({$quotedColumns}) VALUES ({$placeholders})";
+                        } else {
+                            $target = implode(', ', array_map(
+                                fn (string $column): string => "`{$column}`",
+                                $conflictColumns,
+                            ));
+                            $sql = "INSERT INTO messages ({$quotedColumns}) VALUES ({$placeholders}) "
+                                ."ON CONFLICT ({$target}) DO UPDATE SET body = excluded.body";
+                        }
+
+                        try {
+                            DB::statement($sql, $bindings);
+                            $this->fail("{$writeMode} must not replace messages conflicting on {$constraint}.");
+                        } catch (QueryException $exception) {
+                            $this->assertStringContainsString('messages conflict writes are forbidden', $exception->getMessage());
+                            $this->assertSame(
+                                $original,
+                                (array) DB::table('messages')->where('id', $existing->id)->first(),
+                                "A conflict on {$constraint} must leave the original message unchanged.",
+                            );
+                            $this->assertDatabaseCount('messages', 1);
+                        }
+                    }
+                }
+            }
+        } finally {
+            DB::statement('PRAGMA recursive_triggers = '.($originalRecursiveTriggers === 1 ? 'ON' : 'OFF'));
+        }
+    }
+
+    public function test_message_idempotency_unique_key_is_scoped_to_conversation_and_sender(): void
+    {
+        $group = $this->createGroup();
+        $student = $this->createUser(['student'], $group);
+        $supervisor = $this->createUser(['supervisor'], $group);
+        $firstProposal = $this->createProposal($student, $supervisor, $group);
+        $secondProposal = $this->createProposal($student, $supervisor, $group);
+        $relationships = app(RelationshipLifecycleService::class)
+            ->reconcileProposals([$firstProposal->id, $secondProposal->id])
+            ->where('relationship_type', 'student_supervisor')
+            ->values();
+        $this->assertCount(2, $relationships);
+        $firstConversation = Conversation::createForRelationship($relationships[0]);
+        $secondConversation = Conversation::createForRelationship($relationships[1]);
+        $key = 'scope-key-'.Str::uuid();
+
+        Message::query()->create([
+            'conversation_id' => $firstConversation->id,
+            'sender_user_id' => $student->id,
+            'body' => 'First message for this idempotency key.',
+            'idempotency_key' => $key,
+        ]);
+
+        try {
+            DB::table('messages')->insert(array_replace(
+                $this->messageRow($firstConversation, $student),
+                ['idempotency_key' => $key],
+            ));
+            $this->fail('A non-null key must be unique within one conversation and sender pair.');
+        } catch (QueryException) {
+            $this->assertDatabaseCount('messages', 1);
+        }
+
+        DB::table('messages')->insert(array_replace(
+            $this->messageRow($firstConversation, $supervisor),
+            ['idempotency_key' => $key],
+        ));
+        DB::table('messages')->insert(array_replace(
+            $this->messageRow($secondConversation, $student),
+            ['idempotency_key' => $key],
+        ));
+
+        $this->assertDatabaseCount('messages', 3);
+    }
+
+    public function test_message_body_accepts_exactly_20000_unicode_codepoints_and_rejects_20001(): void
+    {
+        [$relationship, $sender] = $this->studentSupervisorRelationship();
+        $conversation = Conversation::createForRelationship($relationship);
+
+        DB::table('messages')->insert(array_replace(
+            $this->messageRow($conversation, $sender),
+            ['body' => str_repeat('é', 20000)],
+        ));
+        $this->assertDatabaseCount('messages', 1);
+
+        try {
+            DB::table('messages')->insert(array_replace(
+                $this->messageRow($conversation, $sender),
+                ['body' => str_repeat('é', 20001)],
+            ));
+            $this->fail('A message body over 20000 Unicode codepoints must be rejected.');
+        } catch (QueryException) {
+            $this->assertDatabaseCount('messages', 1);
         }
     }
 
@@ -827,6 +1026,243 @@ class InternalMessagingSchemaTest extends TestCase
             $this->fail('An attachment cannot reference a nonexistent message.');
         } catch (QueryException) {
             $this->assertDatabaseCount('message_attachments', 0);
+        }
+    }
+
+    public function test_message_attachments_must_start_pending_and_reject_direct_clean_or_rejected_inserts(): void
+    {
+        [$relationship, $student] = $this->studentSupervisorRelationship();
+        $conversation = Conversation::createForRelationship($relationship);
+        $message = Message::query()->create([
+            'conversation_id' => $conversation->id,
+            'sender_user_id' => $student->id,
+            'body' => 'Attachment scan state coverage.',
+            'idempotency_key' => (string) Str::uuid(),
+        ]);
+
+        DB::table('message_attachments')->insert($this->attachmentRow($message, $student));
+        $this->assertSame('pending', DB::table('message_attachments')->value('scan_status'));
+
+        foreach (['clean', 'rejected'] as $initialStatus) {
+            try {
+                DB::table('message_attachments')->insert(array_replace(
+                    $this->attachmentRow($message, $student),
+                    ['scan_status' => $initialStatus],
+                ));
+                $this->fail("A new attachment cannot claim {$initialStatus} before trusted scanning.");
+            } catch (QueryException) {
+                $this->assertDatabaseCount('message_attachments', 1);
+            }
+        }
+    }
+
+    public function test_direct_updates_cannot_finalize_or_reclassify_attachment_scan_status(): void
+    {
+        [$relationship, $student] = $this->studentSupervisorRelationship();
+        $conversation = Conversation::createForRelationship($relationship);
+        $message = Message::query()->create([
+            'conversation_id' => $conversation->id,
+            'sender_user_id' => $student->id,
+            'body' => 'Trusted scanner authorization coverage.',
+            'idempotency_key' => (string) Str::uuid(),
+        ]);
+        $attachment = MessageAttachment::query()->create([
+            'message_id' => $message->id,
+            'conversation_id' => $conversation->id,
+            'owner_user_id' => $student->id,
+            'storage_disk' => 'private',
+            'storage_key' => 'scan-authorization/'.Str::uuid().'.bin',
+            'original_name' => 'scan.bin',
+            'detected_mime_type' => 'application/octet-stream',
+            'extension' => 'bin',
+            'byte_size' => 10,
+        ]);
+
+        foreach (['clean', 'rejected'] as $attemptedStatus) {
+            try {
+                DB::table('message_attachments')->where('id', $attachment->id)->update([
+                    'scan_status' => $attemptedStatus,
+                    'updated_at' => now(),
+                ]);
+                $this->fail("Direct SQL cannot set scan_status to {$attemptedStatus}.");
+            } catch (QueryException) {
+                $this->assertSame(
+                    'pending',
+                    DB::table('message_attachments')->where('id', $attachment->id)->value('scan_status'),
+                );
+            }
+        }
+    }
+
+    public function test_message_attachment_metadata_limits_use_unicode_codepoints_and_reject_nul(): void
+    {
+        [$relationship, $student] = $this->studentSupervisorRelationship();
+        $conversation = Conversation::createForRelationship($relationship);
+        $message = Message::query()->create([
+            'conversation_id' => $conversation->id,
+            'sender_user_id' => $student->id,
+            'body' => 'Attachment metadata length coverage.',
+            'idempotency_key' => (string) Str::uuid(),
+        ]);
+        $limits = [
+            'storage_disk' => 40,
+            'storage_key' => 512,
+            'original_name' => 255,
+            'detected_mime_type' => 127,
+            'extension' => 16,
+        ];
+
+        $expectedRows = 0;
+        foreach ($limits as $field => $maximum) {
+            $atLimit = str_repeat('é', $maximum);
+            DB::table('message_attachments')->insert(array_replace(
+                $this->attachmentRow($message, $student),
+                [$field => $atLimit],
+            ));
+            $expectedRows++;
+            $this->assertDatabaseCount('message_attachments', $expectedRows);
+
+            try {
+                DB::table('message_attachments')->insert(array_replace(
+                    $this->attachmentRow($message, $student),
+                    [$field => str_repeat('é', $maximum + 1)],
+                ));
+                $this->fail("{$field} must reject {$maximum}+1 Unicode codepoints.");
+            } catch (QueryException) {
+                $this->assertDatabaseCount('message_attachments', $expectedRows);
+            }
+        }
+
+        foreach ($limits as $field => $maximum) {
+            $nulPosition = intdiv($maximum, 2);
+            $nulValue = str_repeat('x', $nulPosition)
+                ."\0"
+                .str_repeat('y', $maximum - $nulPosition - 1);
+            $this->assertSame($maximum, strlen($nulValue));
+
+            try {
+                DB::table('message_attachments')->insert(array_replace(
+                    $this->attachmentRow($message, $student),
+                    [$field => $nulValue],
+                ));
+                $this->fail("{$field} must reject an embedded NUL character within its length limit.");
+            } catch (QueryException) {
+                $this->assertDatabaseCount('message_attachments', count($limits));
+            }
+        }
+    }
+
+    public function test_message_attachments_reject_replace_and_upsert_for_every_unique_key_with_recursive_triggers_off_and_on(): void
+    {
+        [$relationship, $student] = $this->studentSupervisorRelationship();
+        $conversation = Conversation::createForRelationship($relationship);
+        $message = Message::query()->create([
+            'conversation_id' => $conversation->id,
+            'sender_user_id' => $student->id,
+            'body' => 'Attachment conflict guard coverage.',
+            'idempotency_key' => (string) Str::uuid(),
+        ]);
+        $existing = MessageAttachment::query()->create([
+            'message_id' => $message->id,
+            'conversation_id' => $conversation->id,
+            'owner_user_id' => $student->id,
+            'storage_disk' => 'private',
+            'storage_key' => 'replace-guard/'.Str::uuid().'.bin',
+            'original_name' => 'original.bin',
+            'detected_mime_type' => 'application/octet-stream',
+            'extension' => 'bin',
+            'byte_size' => 18,
+        ]);
+        $original = (array) DB::table('message_attachments')->where('id', $existing->id)->first();
+        $originalRecursiveTriggers = (int) DB::selectOne('PRAGMA recursive_triggers')->recursive_triggers;
+        $conflicts = [
+            ['primary id', ['id' => $existing->id], ['id']],
+            ['public_id', ['public_id' => $existing->public_id], ['public_id']],
+            [
+                'storage disk/key',
+                [
+                    'storage_disk' => $existing->storage_disk,
+                    'storage_key' => $existing->storage_key,
+                ],
+                ['storage_disk', 'storage_key'],
+            ],
+        ];
+
+        // The message, Conversation, and owner come from valid persisted fixtures; candidate rows
+        // retain those valid foreign-key values and vary only the selected unique-key collision.
+        // The guard's explicit RAISE message distinguishes its rejection from FK or other SQL
+        // constraint failures; state/count checks below still verify history was not rewritten.
+        try {
+            foreach ([0, 1] as $recursiveTriggers) {
+                DB::statement('PRAGMA recursive_triggers = '.($recursiveTriggers === 1 ? 'ON' : 'OFF'));
+
+                foreach ($conflicts as [$constraint, $overrides, $conflictColumns]) {
+                    $candidate = array_replace(
+                        $this->attachmentRow($message, $student),
+                        $overrides,
+                        ['original_name' => 'Attempted replacement.bin'],
+                    );
+                    $columns = array_keys($candidate);
+                    $quotedColumns = implode(', ', array_map(fn (string $column): string => "`{$column}`", $columns));
+                    $placeholders = implode(', ', array_fill(0, count($columns), '?'));
+                    $bindings = array_values($candidate);
+
+                    foreach (['OR REPLACE', 'UPSERT'] as $writeMode) {
+                        if ($writeMode === 'OR REPLACE') {
+                            $sql = "INSERT OR REPLACE INTO message_attachments ({$quotedColumns}) VALUES ({$placeholders})";
+                        } else {
+                            $target = implode(', ', array_map(
+                                fn (string $column): string => "`{$column}`",
+                                $conflictColumns,
+                            ));
+                            $sql = "INSERT INTO message_attachments ({$quotedColumns}) VALUES ({$placeholders}) "
+                                ."ON CONFLICT ({$target}) DO UPDATE SET original_name = excluded.original_name";
+                        }
+
+                        try {
+                            DB::statement($sql, $bindings);
+                            $this->fail("{$writeMode} must not replace message attachments conflicting on {$constraint}.");
+                        } catch (QueryException $exception) {
+                            $this->assertStringContainsString(
+                                'message attachments conflict writes are forbidden',
+                                $exception->getMessage(),
+                            );
+                            $this->assertSame(
+                                $original,
+                                (array) DB::table('message_attachments')->where('id', $existing->id)->first(),
+                                "A conflict on {$constraint} must leave the original attachment unchanged.",
+                            );
+                            $this->assertDatabaseCount('message_attachments', 1);
+                        }
+                    }
+                }
+            }
+        } finally {
+            DB::statement('PRAGMA recursive_triggers = '.($originalRecursiveTriggers === 1 ? 'ON' : 'OFF'));
+        }
+    }
+
+    public function test_normal_message_and_attachment_inserts_work_with_recursive_triggers_off_and_on(): void
+    {
+        [$relationship, $student] = $this->studentSupervisorRelationship();
+        $conversation = Conversation::createForRelationship($relationship);
+        $originalRecursiveTriggers = (int) DB::selectOne('PRAGMA recursive_triggers')->recursive_triggers;
+
+        try {
+            foreach ([0, 1] as $recursiveTriggers) {
+                DB::statement('PRAGMA recursive_triggers = '.($recursiveTriggers === 1 ? 'ON' : 'OFF'));
+
+                $messageRow = $this->messageRow($conversation, $student);
+                DB::table('messages')->insert($messageRow);
+                $message = Message::query()->where('public_id', $messageRow['public_id'])->firstOrFail();
+                DB::table('message_attachments')->insert($this->attachmentRow($message, $student));
+
+                $expectedCount = $recursiveTriggers + 1;
+                $this->assertDatabaseCount('messages', $expectedCount);
+                $this->assertDatabaseCount('message_attachments', $expectedCount);
+            }
+        } finally {
+            DB::statement('PRAGMA recursive_triggers = '.($originalRecursiveTriggers === 1 ? 'ON' : 'OFF'));
         }
     }
 
