@@ -140,7 +140,7 @@ jobs:
           )
           event_lines = [ansi.sub("", line.rstrip()) for line in event_file.read_text(encoding="utf-8", errors="replace").splitlines()]
           console_lines = [ansi.sub("", line.rstrip()) for line in (out_dir / "phpunit-full.log").read_text(encoding="utf-8", errors="replace").splitlines()]
-          footer_counts = [int(value.replace(",", "")) for line in console_lines for value in re.findall(r"^\s*Tests:\s*([0-9,]+)\s+warnings?\b", line, re.I)]
+          footer_counts = [int(value.replace(",", "")) for line in console_lines for value in re.findall(r"^\s*Tests:.*?([0-9][0-9,]*)\s+warnings?\b", line, re.I)]
           footer_warning_count = footer_counts[-1] if footer_counts else None
           records = []
           for index, line in enumerate(event_lines):
@@ -227,6 +227,10 @@ jobs:
               print(stream.read())
 
           print(f"::notice title=PHPUnit warning diagnostics::Warning-trigger events: {total}; unique causes: {unique}; PHPUnit footer warning count: {footer_warning_count if footer_warning_count is not None else 'not parsed'}; detailed report is in the workflow artifact.")
+          for cause in cause_rows[:20]:
+              detail = f"{cause['type']} at {cause['file']}:{cause['line']} — {cause['occurrences']} occurrence(s): {cause['message']}"
+              detail = detail.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")[:900]
+              print(f"::notice title=PHPUnit warning cause ({cause['occurrences']} repeats)::{detail}")
           if test_status:
               print(f"::error title=Full backend PHPUnit suite::Exited with status {test_status}; see diagnostic artifact for complete output.")
           PY
