@@ -10,6 +10,7 @@ use DateTimeInterface;
 use Fiber;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use LogicException;
 use PDO;
 use RuntimeException;
@@ -37,8 +38,10 @@ class ConversationLifecycleService
             ? (int) $relationship->getKey()
             : $relationship;
 
+        $publicId = (string) Str::uuid();
+
         try {
-            return DB::transaction(function () use ($relationshipId): Conversation {
+            return DB::transaction(function () use ($relationshipId, $publicId): Conversation {
                 $instance = RelationshipInstance::query()->findOrFail($relationshipId);
                 $proposal = Proposal::query()
                     ->whereKey($instance->proposal_id)
@@ -59,9 +62,10 @@ class ConversationLifecycleService
                     return $existing;
                 }
 
-                return $this->withSqliteAuthorization(function () use ($instance): Conversation {
+                return $this->withSqliteAuthorization(function () use ($instance, $publicId): Conversation {
                     $now = now();
                     $conversation = Conversation::query()->create([
+                        'public_id' => $publicId,
                         'relationship_instance_id' => $instance->id,
                         'status' => Conversation::STATUS_PROVISIONING,
                     ]);
@@ -85,7 +89,7 @@ class ConversationLifecycleService
                 });
             }, 3);
         } catch (QueryException $exception) {
-            if (!$this->isRelationshipConversationUniqueConflict($exception)) {
+            if (!$this->isRelationshipConversationUniqueConflict($exception, $relationshipId, $publicId)) {
                 throw $exception;
             }
 
@@ -102,13 +106,31 @@ class ConversationLifecycleService
         }
     }
 
-    private function isRelationshipConversationUniqueConflict(QueryException $exception): bool
-    {
+    private function isRelationshipConversationUniqueConflict(
+        QueryException $exception,
+        int $relationshipId,
+        string $attemptedPublicId,
+    ): bool {
         $message = strtolower($exception->getMessage());
-
-        return str_contains($message, 'conversations.relationship_instance_id')
+        if (
+            str_contains($message, 'conversations.relationship_instance_id')
             || str_contains($message, 'conversations_relationship_instance_unique')
-            || str_contains($message, 'conversation identity/history cannot be replaced');
+        ) {
+            return true;
+        }
+
+        // SQLite's BEFORE INSERT guard uses one generic message for a duplicate
+        // relationship id, a public id, or an explicit primary key. Only classify
+        // that guard as an idempotency race when a committed row for this episode
+        // exists and the attempted public id itself was not the conflicting value.
+        if (!str_contains($message, 'conversation identity/history cannot be replaced')) {
+            return false;
+        }
+
+        return Conversation::query()
+                ->where('relationship_instance_id', $relationshipId)
+                ->exists()
+            && !Conversation::query()->where('public_id', $attemptedPublicId)->exists();
     }
 
     /** Open an already-provisioned conversation through the authorized service path. */

@@ -737,7 +737,7 @@ class InternalMessagingSchemaTest extends TestCase
 
     public function test_open_trigger_rechecks_both_slots_against_the_relationship_participants(): void
     {
-        [$relationship, $student] = $this->studentSupervisorRelationship();
+        [$relationship, $student] = $this->studentSupervisorRelationshipWithoutConversation();
         $outsider = $this->createUser(['admin']);
         $now = now();
         // Seed a legacy/provisioning row with deliberately invalid members so this test can
@@ -1644,6 +1644,35 @@ class InternalMessagingSchemaTest extends TestCase
                 Conversation::STATUS_CLOSED,
                 DB::table('conversations')->where('id', $conversationId)->value('status'),
             );
+        }
+    }
+
+    public function test_generic_identity_trigger_error_without_a_winning_episode_is_not_swallowed(): void
+    {
+        [$relationship] = $this->studentSupervisorRelationshipWithoutConversation();
+        DB::unprepared(<<<'SQL'
+            CREATE TEMP TRIGGER reject_conversation_identity_test
+            BEFORE INSERT ON conversations
+            FOR EACH ROW
+            BEGIN
+                SELECT RAISE(ABORT, 'conversation identity/history cannot be replaced');
+            END
+        SQL);
+
+        try {
+            try {
+                Conversation::createForRelationship($relationship);
+                $this->fail('A trigger identity error without an existing episode conversation must propagate.');
+            } catch (QueryException $exception) {
+                $this->assertStringContainsString(
+                    'conversation identity/history cannot be replaced',
+                    $exception->getMessage(),
+                );
+                $this->assertDatabaseCount('conversations', 0);
+                $this->assertDatabaseCount('conversation_members', 0);
+            }
+        } finally {
+            DB::unprepared('DROP TRIGGER IF EXISTS reject_conversation_identity_test');
         }
     }
 
