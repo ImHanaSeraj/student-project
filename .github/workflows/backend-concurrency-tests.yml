@@ -83,4 +83,31 @@ jobs:
 
       - name: Run full backend test suite
         working-directory: backend
-        run: php artisan test
+        shell: bash
+        run: |
+          log_file="$RUNNER_TEMP/full-backend-tests.log"
+          set +e
+          php artisan test >"$log_file" 2>&1
+          test_status=$?
+          cat "$log_file"
+          python3 - "$log_file" "$test_status" <<'PY'
+          import re
+          import sys
+
+          log_file, status = sys.argv[1], int(sys.argv[2])
+          with open(log_file, encoding='utf-8', errors='replace') as stream:
+              lines = [re.sub(r'\x1b\\[[0-?]*[ -/]*[@-~]', '', line.rstrip()) for line in stream]
+
+          summaries = [line for line in lines if re.search(r'Tests?:|Assertions?:|FAILURES|ERRORS|WARNINGS', line, re.I)]
+          if summaries:
+              for line in summaries[-10:]:
+                  escaped = line.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')[:900]
+                  print(f'::notice title=Backend PHPUnit summary::{escaped}')
+
+          if status:
+              for line in lines[-25:]:
+                  if line.strip():
+                      escaped = line.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')[:900]
+                      print(f'::error title=Backend PHPUnit failure::{escaped}')
+          PY
+          exit "$test_status"
