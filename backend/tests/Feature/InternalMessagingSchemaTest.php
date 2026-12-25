@@ -981,7 +981,7 @@ class InternalMessagingSchemaTest extends TestCase
         }
     }
 
-    public function test_messages_reject_replace_and_upsert_for_every_unique_key_with_recursive_triggers_off_and_on(): void
+    public function test_messages_reject_replace_for_every_unique_key_and_upsert_for_supported_keys_with_recursive_triggers_off_and_on(): void
     {
         [$relationship, $sender] = $this->studentSupervisorRelationship();
         $conversation = Conversation::createForRelationship($relationship);
@@ -1018,7 +1018,10 @@ class InternalMessagingSchemaTest extends TestCase
                     'conversation_id' => $existing->conversation_id,
                     'sender_user_id' => $existing->sender_user_id,
                 ],
-                ['id', 'conversation_id', 'sender_user_id'],
+                // SQLite lists this UNIQUE index with these exact columns, but its ON CONFLICT
+                // matcher rejects indexes containing id because id is INTEGER PRIMARY KEY/rowid.
+                // Keep this case for OR REPLACE; do not count it as UPSERT coverage.
+                null,
             ],
         ];
 
@@ -1043,9 +1046,12 @@ class InternalMessagingSchemaTest extends TestCase
                     $bindings = array_values($candidate);
 
                     foreach (['OR REPLACE', 'UPSERT'] as $writeMode) {
-                        // Each UPSERT target below is the exact PRIMARY KEY or UNIQUE key
-                        // declared for this case; avoid unrelated/invalid conflict targets so
-                        // the messages conflict trigger is what rejects the attempted write.
+                        // The SQLite-only composite UNIQUE key containing the INTEGER PRIMARY KEY
+                        // above has no usable ON CONFLICT target; it is intentionally OR REPLACE-only.
+                        if ($writeMode === 'UPSERT' && $conflictColumns === null) {
+                            continue;
+                        }
+
                         if ($writeMode === 'OR REPLACE') {
                             $sql = "INSERT OR REPLACE INTO messages ({$quotedColumns}) VALUES ({$placeholders})";
                         } else {
