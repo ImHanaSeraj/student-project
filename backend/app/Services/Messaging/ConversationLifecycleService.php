@@ -8,6 +8,7 @@ use App\Models\Proposal;
 use App\Models\RelationshipInstance;
 use DateTimeInterface;
 use Fiber;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 use PDO;
@@ -29,51 +30,85 @@ class ConversationLifecycleService
     {
     }
 
-    /** Create the provisioning row, its two members, and open it atomically. */
+    /** Ensure one conversation exists for this current relationship episode. */
     public function createForRelationship(RelationshipInstance|int $relationship): Conversation
     {
         $relationshipId = $relationship instanceof RelationshipInstance
             ? (int) $relationship->getKey()
             : $relationship;
 
-        return DB::transaction(function () use ($relationshipId): Conversation {
-            $instance = RelationshipInstance::query()->findOrFail($relationshipId);
-            $proposal = Proposal::query()
-                ->whereKey($instance->proposal_id)
-                ->lockForUpdate()
-                ->firstOrFail();
-            $instance = RelationshipInstance::query()
-                ->whereKey($relationshipId)
-                ->lockForUpdate()
-                ->firstOrFail();
+        try {
+            return DB::transaction(function () use ($relationshipId): Conversation {
+                $instance = RelationshipInstance::query()->findOrFail($relationshipId);
+                $proposal = Proposal::query()
+                    ->whereKey($instance->proposal_id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+                $instance = RelationshipInstance::query()
+                    ->whereKey($relationshipId)
+                    ->lockForUpdate()
+                    ->firstOrFail();
 
-            $this->assertRelationshipCurrentlyValid($instance, $proposal);
+                $this->assertRelationshipCurrentlyValid($instance, $proposal);
 
-            return $this->withSqliteAuthorization(function () use ($instance): Conversation {
-                $now = now();
-                $conversation = Conversation::query()->create([
-                    'relationship_instance_id' => $instance->id,
-                    'status' => Conversation::STATUS_PROVISIONING,
-                ]);
+                $existing = Conversation::query()
+                    ->where('relationship_instance_id', $relationshipId)
+                    ->lockForUpdate()
+                    ->first();
+                if ($existing) {
+                    return $existing;
+                }
 
-                ConversationMember::query()->create([
-                    'conversation_id' => $conversation->id,
-                    'slot' => 1,
-                    'user_id' => $instance->participant_low_id,
-                    'joined_at' => $now,
-                ]);
-                ConversationMember::query()->create([
-                    'conversation_id' => $conversation->id,
-                    'slot' => 2,
-                    'user_id' => $instance->participant_high_id,
-                    'joined_at' => $now,
-                ]);
+                return $this->withSqliteAuthorization(function () use ($instance): Conversation {
+                    $now = now();
+                    $conversation = Conversation::query()->create([
+                        'relationship_instance_id' => $instance->id,
+                        'status' => Conversation::STATUS_PROVISIONING,
+                    ]);
 
-                $this->openProvisionedRow((int) $conversation->id);
+                    ConversationMember::query()->create([
+                        'conversation_id' => $conversation->id,
+                        'slot' => 1,
+                        'user_id' => $instance->participant_low_id,
+                        'joined_at' => $now,
+                    ]);
+                    ConversationMember::query()->create([
+                        'conversation_id' => $conversation->id,
+                        'slot' => 2,
+                        'user_id' => $instance->participant_high_id,
+                        'joined_at' => $now,
+                    ]);
 
-                return Conversation::query()->findOrFail($conversation->id);
-            });
-        }, 3);
+                    $this->openProvisionedRow((int) $conversation->id);
+
+                    return Conversation::query()->findOrFail($conversation->id);
+                });
+            }, 3);
+        } catch (QueryException $exception) {
+            if (!$this->isRelationshipConversationUniqueConflict($exception)) {
+                throw $exception;
+            }
+
+            // The unique relationship-instance index is the final race guard. If a
+            // concurrent lifecycle request committed first, return that winner.
+            $existing = Conversation::query()
+                ->where('relationship_instance_id', $relationshipId)
+                ->first();
+            if ($existing) {
+                return $existing;
+            }
+
+            throw $exception;
+        }
+    }
+
+    private function isRelationshipConversationUniqueConflict(QueryException $exception): bool
+    {
+        $message = strtolower($exception->getMessage());
+
+        return str_contains($message, 'conversations.relationship_instance_id')
+            || str_contains($message, 'conversations_relationship_instance_unique')
+            || str_contains($message, 'conversation identity/history cannot be replaced');
     }
 
     /** Open an already-provisioned conversation through the authorized service path. */

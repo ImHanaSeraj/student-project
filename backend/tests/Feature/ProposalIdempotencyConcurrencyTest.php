@@ -4,9 +4,12 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\Api\ProposalController;
 use App\Models\AcademicGroup;
+use App\Models\Conversation;
 use App\Models\Proposal;
+use App\Models\RelationshipInstance;
 use App\Models\StudentProfile;
 use App\Models\User;
+use App\Services\Messaging\RelationshipResolver;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -105,6 +108,8 @@ class ProposalIdempotencyConcurrencyTest extends TestCase
         $this->assertDatabaseCount('proposal_keywords', 3);
         $this->assertDatabaseCount('internal_notifications', 2);
         $this->assertDatabaseCount('activity_logs', 1);
+        $this->assertDatabaseCount('conversations', 1);
+        $this->assertDatabaseCount('conversation_members', 2);
     }
 
     public function test_two_concurrent_requests_with_same_key_and_different_payload_return_one_conflict(): void
@@ -120,6 +125,81 @@ class ProposalIdempotencyConcurrencyTest extends TestCase
         $this->assertDatabaseCount('proposal_keywords', 3);
         $this->assertDatabaseCount('internal_notifications', 2);
         $this->assertDatabaseCount('activity_logs', 1);
+        $this->assertDatabaseCount('conversations', 1);
+        $this->assertDatabaseCount('conversation_members', 2);
+    }
+
+    public function test_two_concurrent_provisioning_calls_for_one_episode_return_the_same_conversation(): void
+    {
+        $proposal = Proposal::query()->create([
+            'student_id' => (int) $this->studentId,
+            'supervisor_id' => $this->supervisor->id,
+            'academic_group_id' => $this->group->id,
+            'title' => 'Conversation provisioning race',
+            'academic_semester' => 1,
+            'academic_year' => 1405,
+            'short_description' => 'Race fixture',
+            'objectives' => 'Test idempotent conversation provisioning.',
+            'project_description' => str_repeat('Concurrency fixture. ', 15),
+            'methodology' => 'Parallel service calls',
+            'start_date' => '2027-01-10',
+            'expected_end_date' => '2027-06-10',
+            'status' => 'draft',
+        ]);
+        $resolved = app(RelationshipResolver::class)->resolveForProposal($proposal);
+        $attributes = $resolved[array_key_first($resolved)];
+        $attributes['episode_number'] = 1;
+        $attributes['started_at'] = now();
+        $attributes['ended_at'] = null;
+        $attributes['end_reason'] = null;
+        $relationship = RelationshipInstance::query()->create($attributes);
+
+        $barrier = $this->temporaryDirectory.'/conversation-create-race';
+        mkdir($barrier, 0700, true);
+        $resultPaths = [$barrier.'/result-0.json', $barrier.'/result-1.json'];
+        $children = [];
+
+        foreach ($resultPaths as $index => $resultPath) {
+            $pid = pcntl_fork();
+            if ($pid === -1) {
+                $this->fail('Could not fork a concurrent conversation worker.');
+            }
+            if ($pid === 0) {
+                try {
+                    DB::purge('sqlite');
+                    file_put_contents($barrier.'/ready-'.$index, 'ready', LOCK_EX);
+                    $deadline = microtime(true) + 10;
+                    do {
+                        if (count(glob($barrier.'/ready-*') ?: []) >= 2) break;
+                        usleep(1000);
+                    } while (microtime(true) < $deadline);
+                    $conversation = Conversation::createForRelationship((int) $relationship->id);
+                    $result = ['public_id' => $conversation->public_id, 'status' => $conversation->status];
+                } catch (\Throwable $exception) {
+                    $result = ['error' => $exception::class, 'message' => $exception->getMessage()];
+                }
+                file_put_contents($resultPath, json_encode($result, JSON_THROW_ON_ERROR), LOCK_EX);
+                exit(0);
+            }
+            $children[] = $pid;
+        }
+
+        foreach ($children as $pid) {
+            pcntl_waitpid($pid, $status);
+            $this->assertTrue(pcntl_wifexited($status), 'Concurrent conversation worker did not exit normally.');
+        }
+
+        DB::purge('sqlite');
+        $results = array_map(
+            fn (string $path): array => json_decode(file_get_contents($path), true, flags: JSON_THROW_ON_ERROR),
+            $resultPaths,
+        );
+        $this->assertArrayNotHasKey('error', $results[0], json_encode($results[0]));
+        $this->assertArrayNotHasKey('error', $results[1], json_encode($results[1]));
+        $this->assertSame($results[0]['public_id'], $results[1]['public_id']);
+        $this->assertSame(Conversation::STATUS_OPEN, $results[0]['status']);
+        $this->assertDatabaseCount('conversations', 1);
+        $this->assertDatabaseCount('conversation_members', 2);
     }
 
     /** Start two independent PHP processes and hold both at model creation until both have entered the race. */

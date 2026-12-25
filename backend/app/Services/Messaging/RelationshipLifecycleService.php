@@ -46,6 +46,10 @@ class RelationshipLifecycleService
 
             foreach ($openInstances as $instance) {
                 if (isset($desired[$instance->source_key])) {
+                    // Repair an open episode created before conversation provisioning was
+                    // connected to this lifecycle. The lifecycle service is idempotent and
+                    // enforces the unique relationship-instance boundary.
+                    $this->conversationLifecycle->createForRelationship($instance);
                     unset($desired[$instance->source_key]);
                     continue;
                 }
@@ -67,7 +71,8 @@ class RelationshipLifecycleService
                 $relationship['ended_at'] = null;
                 $relationship['end_reason'] = null;
 
-                RelationshipInstance::query()->create($relationship);
+                $instance = RelationshipInstance::query()->create($relationship);
+                $this->conversationLifecycle->createForRelationship($instance);
             }
 
             return RelationshipInstance::query()

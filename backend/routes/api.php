@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\AcademicGroupController;
 use App\Http\Controllers\Api\AdminDashboardController;
 use App\Http\Controllers\Api\IndustryLiaisonWorkspaceController;
 use App\Http\Controllers\Api\InternalNotificationController;
+use App\Http\Controllers\Api\ConversationController;
 
 /*
 |--------------------------------------------------------------------------
@@ -50,6 +51,8 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     // Authentication
     Route::get('/user', [AuthController::class, 'user']);
     Route::get('/notifications', [InternalNotificationController::class, 'index']);
+    Route::get('/conversations', [ConversationController::class, 'index']);
+    Route::get('/conversations/{conversation}', [ConversationController::class, 'show']);
     Route::post('/notifications/{id}/read', [InternalNotificationController::class, 'markRead']);
     Route::put('/change-password', [AuthController::class, 'changePassword']);
 

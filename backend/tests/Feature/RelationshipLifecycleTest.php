@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\AcademicGroup;
+use App\Models\Conversation;
 use App\Models\Proposal;
 use App\Models\RelationshipInstance;
 use App\Models\User;
@@ -411,6 +412,8 @@ class RelationshipLifecycleTest extends TestCase
             ->where('proposal_id', $proposalId)
             ->where('relationship_type', 'student_supervisor')
             ->count());
+        $this->assertDatabaseCount('conversations', 1);
+        $this->assertDatabaseCount('conversation_members', 2);
     }
 
     public function test_terminal_industry_event_closes_episode_in_request_and_later_open_status_starts_a_new_one(): void
@@ -426,6 +429,7 @@ class RelationshipLifecycleTest extends TestCase
         $first = app(RelationshipLifecycleService::class)->reconcileProposal($proposal)
             ->firstWhere('relationship_type', 'industry_liaison_supervisor');
         $this->assertNotNull($first);
+        $firstConversation = $first->conversation()->firstOrFail();
 
         Sanctum::actingAs($liaison);
         $this->postJson("/api/industry-liaison/proposals/{$proposal->id}/tracking-events", [
@@ -452,6 +456,9 @@ class RelationshipLifecycleTest extends TestCase
         $this->assertNotNull($second);
         $this->assertSame(2, (int) $second->episode_number);
         $this->assertNotSame($closed->id, $second->id);
+        $secondConversation = $second->conversation()->firstOrFail();
+        $this->assertNotSame($firstConversation->id, $secondConversation->id);
+        $this->assertSame(2, Conversation::query()->whereIn('relationship_instance_id', [$closed->id, $second->id])->count());
         $this->assertNotNull($closed->fresh()->ended_at);
         $this->assertSame(3, $proposal->industryEvents()->count());
 

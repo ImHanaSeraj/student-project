@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Laravel\Sanctum\Sanctum;
 use LogicException;
 use Tests\TestCase;
 
@@ -224,7 +225,7 @@ class InternalMessagingSchemaTest extends TestCase
 
     public function test_provisioning_conversation_can_close_with_null_opened_at_and_cannot_forge_one(): void
     {
-        [$relationship] = $this->studentSupervisorRelationship();
+        [$relationship] = $this->studentSupervisorRelationshipWithoutConversation();
         $now = now();
         $conversationId = $this->insertProvisioningConversation($relationship);
 
@@ -274,7 +275,7 @@ class InternalMessagingSchemaTest extends TestCase
         [$seedRelationship] = $this->studentSupervisorRelationship();
         $seedConversation = Conversation::createForRelationship($seedRelationship);
 
-        [$relationship, $student, $supervisor] = $this->studentSupervisorRelationship();
+        [$relationship, $student, $supervisor] = $this->studentSupervisorRelationshipWithoutConversation();
         $provisioningId = $this->insertProvisioningConversation($relationship, [$student, $supervisor]);
 
         foreach ([DB::raw('CURRENT_TIMESTAMP'), now()->subYears(5)] as $candidateOpenedAt) {
@@ -335,8 +336,8 @@ class InternalMessagingSchemaTest extends TestCase
 
     public function test_replace_upsert_and_identity_updates_cannot_rewrite_conversation_history(): void
     {
-        [$firstRelationship] = $this->studentSupervisorRelationship();
-        [$secondRelationship] = $this->studentSupervisorRelationship();
+        [$firstRelationship] = $this->studentSupervisorRelationshipWithoutConversation();
+        [$secondRelationship] = $this->studentSupervisorRelationshipWithoutConversation();
         $firstId = $this->insertProvisioningConversation($firstRelationship);
         $secondId = $this->insertProvisioningConversation($secondRelationship);
         app(ConversationLifecycleService::class)->closeConversation($secondId, now(), 'register_sqlite_capability');
@@ -802,7 +803,7 @@ class InternalMessagingSchemaTest extends TestCase
 
     public function test_open_provisioned_conversation_rechecks_the_current_resolved_relationship(): void
     {
-        [$relationship, $student, $supervisor] = $this->studentSupervisorRelationship();
+        [$relationship, $student, $supervisor] = $this->studentSupervisorRelationshipWithoutConversation();
         $conversationId = $this->insertProvisioningConversation($relationship, [$student, $supervisor]);
 
         $opened = app(ConversationLifecycleService::class)->openProvisionedConversation($conversationId);
@@ -814,7 +815,7 @@ class InternalMessagingSchemaTest extends TestCase
 
     public function test_open_provisioned_conversation_rejects_a_stale_resolver_relationship(): void
     {
-        [$relationship, $student, $supervisor] = $this->studentSupervisorRelationship();
+        [$relationship, $student, $supervisor] = $this->studentSupervisorRelationshipWithoutConversation();
         $conversationId = $this->insertProvisioningConversation($relationship, [$student, $supervisor]);
         DB::table('proposals')->where('id', $relationship->proposal_id)->update(['supervisor_id' => null]);
 
@@ -831,18 +832,72 @@ class InternalMessagingSchemaTest extends TestCase
         }
     }
 
-    public function test_relationship_instance_can_have_at_most_one_conversation(): void
+    public function test_authenticated_conversation_api_requires_membership_and_exposes_only_public_fields(): void
+    {
+        [$relationship, $student, $supervisor] = $this->studentSupervisorRelationship();
+        $conversation = $relationship->conversation()->firstOrFail();
+        $admin = $this->createUser(['admin']);
+        $outsider = $this->createUser(['student']);
+
+        Sanctum::actingAs($student);
+        $this->getJson('/api/conversations')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $conversation->public_id)
+            ->assertJsonPath('data.0.status', Conversation::STATUS_OPEN)
+            ->assertJsonMissingPath('data.0.relationship_instance_id')
+            ->assertJsonMissingPath('data.0.members');
+        $detail = $this->getJson('/api/conversations/'.$conversation->public_id)
+            ->assertOk()
+            ->assertJsonPath('data.id', $conversation->public_id);
+        $this->assertSame(['id', 'status', 'opened_at', 'closed_at'], array_keys($detail->json('data')));
+
+        Sanctum::actingAs($supervisor);
+        $this->getJson('/api/conversations/'.$conversation->public_id)->assertOk();
+
+        foreach ([$outsider, $admin] as $nonMember) {
+            Sanctum::actingAs($nonMember);
+            $this->getJson('/api/conversations')->assertOk()->assertJsonCount(0, 'data');
+            $this->getJson('/api/conversations/'.$conversation->public_id)->assertNotFound();
+        }
+    }
+
+    public function test_reconciliation_repairs_a_legacy_open_episode_without_a_conversation(): void
+    {
+        [$proposal] = $this->unreconciledStudentSupervisorProposal();
+        $resolved = app(RelationshipResolver::class)->resolveForProposal($proposal);
+        $attributes = $resolved[array_key_first($resolved)];
+        $attributes['episode_number'] = 1;
+        $attributes['started_at'] = now();
+        $attributes['ended_at'] = null;
+        $attributes['end_reason'] = null;
+        $legacyEpisode = RelationshipInstance::query()->create($attributes);
+        $this->assertDatabaseCount('conversations', 0);
+
+        app(RelationshipLifecycleService::class)->reconcileProposal($proposal);
+        app(RelationshipLifecycleService::class)->reconcileProposal($proposal);
+
+        $conversation = $legacyEpisode->fresh()->conversation;
+        $this->assertNotNull($conversation);
+        $this->assertSame(Conversation::STATUS_OPEN, $conversation->status);
+        $this->assertDatabaseCount('conversations', 1);
+        $this->assertDatabaseCount('conversation_members', 2);
+    }
+
+    public function test_relationship_instance_has_one_conversation_and_reconciliation_is_idempotent(): void
     {
         [$relationship] = $this->studentSupervisorRelationship();
-        Conversation::createForRelationship($relationship);
+        $first = Conversation::createForRelationship($relationship);
+        $second = Conversation::createForRelationship($relationship->fresh());
 
-        try {
-            Conversation::createForRelationship($relationship);
-            $this->fail('The unique relationship-instance constraint must reject a second conversation.');
-        } catch (QueryException) {
-            $this->assertDatabaseCount('conversations', 1);
-            $this->assertDatabaseCount('conversation_members', 2);
-        }
+        $this->assertSame($first->id, $second->id);
+        $this->assertContains(
+            ['relationship_instance_id'],
+            $this->sqliteUniqueIndexColumns('conversations'),
+            'The database must retain its unique relationship-instance constraint.',
+        );
+        $this->assertDatabaseCount('conversations', 1);
+        $this->assertDatabaseCount('conversation_members', 2);
     }
 
     public function test_membership_of_an_open_conversation_cannot_be_changed_or_removed(): void
@@ -884,8 +939,8 @@ class InternalMessagingSchemaTest extends TestCase
             ]);
             $this->fail('Only ConversationLifecycleService may create a conversation.');
         } catch (QueryException) {
-            $this->assertDatabaseCount('conversations', 0);
-            $this->assertDatabaseCount('conversation_members', 0);
+            $this->assertDatabaseCount('conversations', 1);
+            $this->assertDatabaseCount('conversation_members', 2);
         }
 
         try {
@@ -895,8 +950,8 @@ class InternalMessagingSchemaTest extends TestCase
             ]);
             $this->fail('Eloquent cannot create a conversation outside the lifecycle service.');
         } catch (QueryException) {
-            $this->assertDatabaseCount('conversations', 0);
-            $this->assertDatabaseCount('conversation_members', 0);
+            $this->assertDatabaseCount('conversations', 1);
+            $this->assertDatabaseCount('conversation_members', 2);
         }
     }
 
@@ -938,7 +993,7 @@ class InternalMessagingSchemaTest extends TestCase
 
     public function test_direct_member_insert_into_provisioning_requires_lifecycle_authorization(): void
     {
-        [$relationship, $student] = $this->studentSupervisorRelationship();
+        [$relationship, $student] = $this->studentSupervisorRelationshipWithoutConversation();
         $conversationId = $this->insertProvisioningConversation($relationship);
         $now = now();
 
@@ -1560,7 +1615,7 @@ class InternalMessagingSchemaTest extends TestCase
 
     public function test_ending_relationship_closes_provisioning_conversation_without_fake_open_time(): void
     {
-        [$relationship] = $this->studentSupervisorRelationship();
+        [$relationship] = $this->studentSupervisorRelationshipWithoutConversation();
         $now = now();
         $conversationId = $this->insertProvisioningConversation($relationship);
 
@@ -1592,9 +1647,9 @@ class InternalMessagingSchemaTest extends TestCase
         }
     }
 
-    public function test_failed_conversation_creation_rolls_back_parent_and_first_member(): void
+    public function test_failed_conversation_creation_rolls_back_relationship_episode_and_members(): void
     {
-        [$relationship] = $this->studentSupervisorRelationship();
+        [$proposal] = $this->unreconciledStudentSupervisorProposal();
         DB::unprepared(<<<'SQL'
             CREATE TEMP TRIGGER fail_second_conversation_member
             BEFORE INSERT ON conversation_members
@@ -1606,21 +1661,22 @@ class InternalMessagingSchemaTest extends TestCase
         SQL);
 
         try {
-            Conversation::createForRelationship($relationship);
-            $this->fail('The injected second-member failure should abort creation.');
-        } catch (QueryException) {
-            $this->assertDatabaseCount('conversations', 0);
-            $this->assertDatabaseCount('conversation_members', 0);
+            try {
+                app(RelationshipLifecycleService::class)->reconcileProposal($proposal);
+                $this->fail('The injected second-member failure should abort relationship and conversation creation.');
+            } catch (QueryException) {
+                $this->assertDatabaseCount('relationship_instances', 0);
+                $this->assertDatabaseCount('conversations', 0);
+                $this->assertDatabaseCount('conversation_members', 0);
+            }
         } finally {
             DB::unprepared('DROP TRIGGER IF EXISTS fail_second_conversation_member');
         }
-
-        $this->assertDirectConversationInsertIsRejected($relationship);
     }
 
-    public function test_failed_open_after_member_creation_rolls_back_the_entire_conversation(): void
+    public function test_failed_open_rolls_back_relationship_episode_conversation_and_members(): void
     {
-        [$relationship] = $this->studentSupervisorRelationship();
+        [$proposal] = $this->unreconciledStudentSupervisorProposal();
         DB::unprepared(<<<'SQL'
             CREATE TEMP TRIGGER fail_conversation_open
             BEFORE UPDATE OF status ON conversations
@@ -1633,17 +1689,16 @@ class InternalMessagingSchemaTest extends TestCase
 
         try {
             try {
-                Conversation::createForRelationship($relationship);
-                $this->fail('The injected open failure must roll back conversation and member creation.');
+                app(RelationshipLifecycleService::class)->reconcileProposal($proposal);
+                $this->fail('The injected open failure must roll back all lifecycle changes.');
             } catch (QueryException) {
+                $this->assertDatabaseCount('relationship_instances', 0);
                 $this->assertDatabaseCount('conversations', 0);
                 $this->assertDatabaseCount('conversation_members', 0);
             }
         } finally {
             DB::unprepared('DROP TRIGGER IF EXISTS fail_conversation_open');
         }
-
-        $this->assertDirectConversationInsertIsRejected($relationship);
     }
 
     public function test_models_expose_the_expected_relationships(): void
@@ -2047,6 +2102,30 @@ class InternalMessagingSchemaTest extends TestCase
                 throw $restorationFailure;
             }
         }
+    }
+
+    private function studentSupervisorRelationshipWithoutConversation(): array
+    {
+        [$proposal, $student, $supervisor] = $this->unreconciledStudentSupervisorProposal();
+        $resolved = app(RelationshipResolver::class)->resolveForProposal($proposal);
+        $attributes = $resolved[array_key_first($resolved)];
+        $attributes['episode_number'] = 1;
+        $attributes['started_at'] = now();
+        $attributes['ended_at'] = null;
+        $attributes['end_reason'] = null;
+        $relationship = RelationshipInstance::query()->create($attributes);
+
+        return [$relationship, $student, $supervisor];
+    }
+
+    private function unreconciledStudentSupervisorProposal(): array
+    {
+        $group = $this->createGroup();
+        $student = $this->createUser(['student'], $group);
+        $supervisor = $this->createUser(['supervisor'], $group);
+        $proposal = $this->createProposal($student, $supervisor, $group);
+
+        return [$proposal, $student, $supervisor];
     }
 
     private function studentSupervisorRelationship(): array
