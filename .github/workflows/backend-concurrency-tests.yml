@@ -90,34 +90,130 @@ jobs:
           set -o pipefail
           vendor/bin/phpunit --fail-on-skipped --fail-on-empty-test-suite tests/Feature/InternalMessagingSchemaTest.php 2>&1 | tee "$RUNNER_TEMP/internal-messaging-schema.log"
 
-      - name: Run full backend test suite
+      - name: Run full backend suite with PHPUnit issue details
+        id: phpunit_diagnostics
         working-directory: backend
         shell: bash
         run: |
-          log_file="$RUNNER_TEMP/full-backend-tests.log"
+          diagnostics_dir="$RUNNER_TEMP/phpunit-warning-diagnostics"
+          mkdir -p "$diagnostics_dir"
+          log_file="$diagnostics_dir/phpunit-full.log"
+          junit_file="$diagnostics_dir/phpunit-junit.xml"
+
           set +e
-          php artisan test >"$log_file" 2>&1
-          test_status=$?
-          cat "$log_file"
-          python3 - "$log_file" "$test_status" <<'PY'
+          vendor/bin/phpunit --display-all-issues --display-phpunit-deprecations --no-progress --colors=never --log-junit "$junit_file" 2>&1 | tee "$log_file"
+          test_status=${PIPESTATUS[0]}
+          set -e
+
+          python3 - "$diagnostics_dir" "$test_status" <<'PY'
+          import collections
+          import csv
+          import json
           import re
           import sys
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
 
-          log_file, status = sys.argv[1], int(sys.argv[2])
-          with open(log_file, encoding='utf-8', errors='replace') as stream:
-              lines = [re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", line.rstrip()) for line in stream]
+          out_dir = Path(sys.argv[1])
+          test_status = int(sys.argv[2])
+          junit_path = out_dir / "phpunit-junit.xml"
+          if not junit_path.exists():
+              (out_dir / "summary.md").write_text(
+                  "# PHPUnit warning diagnostics\n\nJUnit XML was not produced; inspect phpunit-full.log.\n",
+                  encoding="utf-8",
+              )
+              print("::error title=PHPUnit diagnostics::JUnit XML was not produced")
+              sys.exit(1 if test_status == 0 else 0)
 
-          summaries = [line for line in lines if re.search(r'Tests?:|Assertions?:|FAILURES|ERRORS|WARNINGS', line, re.I)]
-          if summaries:
-              for line in summaries[-10:]:
-                  escaped = line.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')[:900]
-                  print(f'::notice title=Backend PHPUnit summary::{escaped}')
+          root = ET.parse(junit_path).getroot()
+          ansi = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+          php_location = re.compile(r"""((?:[A-Za-z]:)?[^\s<>"']+\.php):(\d+)""")
+          records = []
+          for case in root.iter("testcase"):
+              test_name = "::".join(part for part in (case.get("classname", ""), case.get("name", "")) if part)
+              for issue in case.findall("warning"):
+                  message = issue.get("message", "").strip()
+                  trace = ansi.sub("", "".join(issue.itertext())).strip()
+                  candidates = []
+                  for path, line in php_location.findall(message + "\n" + trace):
+                      normalized_path = path.replace("\\", "/")
+                      marker = "/backend/"
+                      if marker in normalized_path:
+                          normalized_path = "backend/" + normalized_path.split(marker, 1)[1]
+                      candidates.append((normalized_path, int(line)))
+                  source = next((item for item in candidates if item[0].startswith("backend/app/")), None)
+                  if source is None:
+                      source = next((item for item in candidates if item[0].startswith("backend/tests/")), None)
+                  if source is None:
+                      source = next(iter(candidates), None)
+                  file_name, line_number = source if source else ("(source location not present in JUnit trace)", "")
+                  kind = issue.get("type", "PHPUnit warning")
+                  normalized_message = " ".join(message.split())
+                  fingerprint = (kind, normalized_message, file_name, line_number)
+                  if file_name.startswith("backend/app/"):
+                      category = "project application code"
+                  elif file_name.startswith("backend/tests/"):
+                      category = "test code"
+                  elif file_name.startswith("backend/vendor/") or "/vendor/" in file_name:
+                      category = "dependency"
+                  elif file_name.startswith("backend/"):
+                      category = "project configuration or other backend source"
+                  else:
+                      category = "unresolved from available trace"
+                  records.append({
+                      "test": test_name or "(test name unavailable)",
+                      "type": kind,
+                      "message": message,
+                      "file": file_name,
+                      "line": line_number,
+                      "category": category,
+                      "trace": trace,
+                      "fingerprint": fingerprint,
+                  })
 
-          if status:
-              for line in lines[-25:]:
-                  if line.strip():
-                      escaped = line.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')[:900]
-                      print(f'::error title=Backend PHPUnit failure::{escaped}')
+          causes = collections.Counter(record["fingerprint"] for record in records)
+          by_test_type = collections.Counter((record["test"], record["type"]) for record in records)
+          by_type_file = collections.Counter((record["type"], record["file"]) for record in records)
+          by_category = collections.Counter(record["category"] for record in records)
+          total = len(records)
+          unique = len(causes)
+
+          with (out_dir / "warnings.csv").open("w", newline="", encoding="utf-8") as stream:
+              writer = csv.DictWriter(stream, fieldnames=("test", "type", "message", "file", "line", "category", "trace"))
+              writer.writeheader()
+              for record in records:
+                  writer.writerow({key: record[key] for key in writer.fieldnames})
+
+          cause_rows = []
+          for (kind, message, file_name, line_number), count in sorted(causes.items(), key=lambda item: (-item[1], item[0])):
+              cause_rows.append({"type": kind, "message": message, "file": file_name, "line": line_number, "occurrences": count})
+          (out_dir / "warnings.json").write_text(json.dumps({
+              "total_warning_occurrences": total,
+              "unique_causes": unique,
+              "phpunit_exit_code": test_status,
+              "counts_by_category": dict(by_category),
+              "causes": cause_rows,
+              "occurrences": [{key: value for key, value in record.items() if key != "fingerprint"} for record in records],
+          }, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+          lines = ["# Backend PHPUnit warning diagnostics", "", f"- Warning occurrences: **{total}**", f"- Unique causes (type + message + source file/line): **{unique}**", f"- PHPUnit exit code: **{test_status}**", "", "## By source category", "", "| Category | Occurrences |", "|---|---:|"]
+          lines.extend(f"| {category} | {count} |" for category, count in sorted(by_category.items()))
+          lines.extend(["", "## By warning type and source file", "", "| Type | File | Occurrences |", "|---|---|---:|"])
+          lines.extend(f"| {kind} | `{file_name}` | {count} |" for (kind, file_name), count in sorted(by_type_file.items()))
+          lines.extend(["", "## By test and warning type", "", "| Test | Type | Occurrences |", "|---|---|---:|"])
+          lines.extend(f"| `{test}` | {kind} | {count} |" for (test, kind), count in sorted(by_test_type.items()))
+          lines.extend(["", "## Unique causes and repetition counts", "", "| Repeats | Type | Source | Message |", "|---:|---|---|---|"])
+          for (kind, message, file_name, line_number), count in sorted(causes.items(), key=lambda item: (-item[1], item[0])):
+              safe_message = message.replace("|", "\\|").replace("\n", " ")
+              lines.append(f"| {count} | {kind} | `{file_name}:{line_number}` | {safe_message} |")
+          lines.extend(["", "Full console output, JUnit XML (including issue traces), CSV, and JSON are included in this artifact."])
+          (out_dir / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+          with open(out_dir / "summary.md", encoding="utf-8") as stream:
+              print(stream.read())
+
+          print(f"::notice title=PHPUnit warning diagnostics::Occurrences: {total}; unique causes: {unique}; full report is in the workflow artifact.")
+          if test_status:
+              print(f"::error title=Full backend PHPUnit suite::Exited with status {test_status}; see diagnostic artifact for complete output.")
           PY
           exit "$test_status"
 
@@ -156,3 +252,12 @@ jobs:
           if missing:
               sys.exit(1)
           PY
+
+      - name: Upload complete PHPUnit warning diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-phpunit-warning-diagnostics-${{ github.run_id }}
+          path: ${{ runner.temp }}/phpunit-warning-diagnostics/
+          if-no-files-found: error
+          retention-days: 14
