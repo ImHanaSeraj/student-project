@@ -37,11 +37,36 @@ jobs:
         working-directory: backend
         run: composer install --no-interaction --prefer-dist --no-progress --no-scripts
 
+      - name: Create temporary Laravel environment for CI
+        working-directory: backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          app_key="base64:$(php -r 'echo base64_encode(random_bytes(32));')"
+          {
+            printf '%s\n' 'APP_NAME=Laravel' 'APP_ENV=testing'
+            printf 'APP_KEY=%s\n' "$app_key"
+            printf '%s\n' 'DB_CONNECTION=sqlite' 'DB_DATABASE=:memory:' 'DB_URL='
+            printf '%s\n' 'CACHE_STORE=array' 'SESSION_DRIVER=array' 'QUEUE_CONNECTION=sync'
+            printf '%s\n' 'MAIL_MAILER=array' 'BROADCAST_CONNECTION=null'
+          } > .env
+          printf 'APP_KEY=%s\n' "$app_key" >> "$GITHUB_ENV"
+          unset app_key
+          git check-ignore --quiet .env
+          echo "Temporary CI environment file created and confirmed ignored; values are not printed."
+
       # Composer scripts are disabled above to ensure setup/migration scripts
       # cannot run. Package discovery is safe here and does not migrate a DB.
       - name: Discover Laravel packages
         working-directory: backend
-        run: php artisan package:discover --ansi
+        shell: bash
+        run: |
+          set -o pipefail
+          php artisan package:discover --ansi 2>&1 | tee "$RUNNER_TEMP/package-discover.log"
+          if grep -F 'Failed to open stream: No such file or directory' "$RUNNER_TEMP/package-discover.log" | grep -F '/backend/.env'; then
+            echo "Laravel package discovery still reports a missing backend/.env."
+            exit 1
+          fi
 
       - name: Verify concurrency test extensions
         run: |
@@ -58,9 +83,6 @@ jobs:
           }
           echo "pcntl, pdo_sqlite, zip, and pcntl_fork are available.\n";
           '
-
-      - name: Generate ephemeral Laravel application key
-        run: echo "APP_KEY=base64:$(php -r 'echo base64_encode(random_bytes(32));')" >> "$GITHUB_ENV"
 
       - name: Run identical-key concurrent replay test
         working-directory: backend
@@ -191,6 +213,10 @@ jobs:
           by_category = collections.Counter(record["category"] for record in records)
           total = len(records)
           unique = len(causes)
+          missing_backend_env_warnings = sum(
+              "/backend/.env" in record["message"] and "Failed to open stream" in record["message"]
+              for record in records
+          )
 
           with (out_dir / "warnings.csv").open("w", newline="", encoding="utf-8") as stream:
               writer = csv.DictWriter(stream, fieldnames=("test", "type", "message", "file", "line", "category", "context", "suppressed"))
@@ -206,12 +232,13 @@ jobs:
               "unique_causes": unique,
               "phpunit_exit_code": test_status,
               "phpunit_footer_warning_count": footer_warning_count,
+              "missing_backend_env_warning_occurrences": missing_backend_env_warnings,
               "counts_by_category": dict(by_category),
               "causes": cause_rows,
               "occurrences": [{key: value for key, value in record.items() if key != "fingerprint"} for record in records],
           }, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
-          lines = ["# Backend PHPUnit warning diagnostics", "", f"- Warning-trigger events (occurrences): **{total}**", f"- Unique causes (type + message + source file/line): **{unique}**", f"- PHPUnit footer warning count: **{footer_warning_count if footer_warning_count is not None else 'not parsed'}**", f"- PHPUnit exit code: **{test_status}**", "", "## By source category", "", "| Category | Occurrences |", "|---|---:|"]
+          lines = ["# Backend PHPUnit warning diagnostics", "", f"- Warning-trigger events (occurrences): **{total}**", f"- Unique causes (type + message + source file/line): **{unique}**", f"- Missing-backend/.env Warning occurrences: **{missing_backend_env_warnings}**", f"- PHPUnit footer warning count: **{footer_warning_count if footer_warning_count is not None else 'not parsed'}**", f"- PHPUnit exit code: **{test_status}**", "", "## By source category", "", "| Category | Occurrences |", "|---|---:|"]
           lines.extend(f"| {category} | {count} |" for category, count in sorted(by_category.items()))
           lines.extend(["", "## By warning type and source file", "", "| Type | File | Occurrences |", "|---|---|---:|"])
           lines.extend(f"| {kind} | `{file_name}` | {count} |" for (kind, file_name), count in sorted(by_type_file.items()))
@@ -226,11 +253,14 @@ jobs:
           with open(out_dir / "summary.md", encoding="utf-8") as stream:
               print(stream.read())
 
-          print(f"::notice title=PHPUnit warning diagnostics::Warning-trigger events: {total}; unique causes: {unique}; PHPUnit footer warning count: {footer_warning_count if footer_warning_count is not None else 'not parsed'}; detailed report is in the workflow artifact.")
+          print(f"::notice title=PHPUnit warning diagnostics::Warning-trigger events: {total}; unique causes: {unique}; missing backend/.env warnings: {missing_backend_env_warnings}; PHPUnit footer warning count: {footer_warning_count if footer_warning_count is not None else 'not parsed'}; detailed report is in the workflow artifact.")
           for cause in cause_rows[:20]:
               detail = f"{cause['type']} at {cause['file']}:{cause['line']} — {cause['occurrences']} occurrence(s): {cause['message']}"
               detail = detail.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")[:900]
               print(f"::notice title=PHPUnit warning cause ({cause['occurrences']} repeats)::{detail}")
+          if missing_backend_env_warnings:
+              print(f"::error title=Missing CI .env Warning::{missing_backend_env_warnings} occurrence(s) remain; inspect the diagnostic artifact.")
+              sys.exit(1)
           if test_status:
               print(f"::error title=Full backend PHPUnit suite::Exited with status {test_status}; see diagnostic artifact for complete output.")
           PY
@@ -271,6 +301,14 @@ jobs:
           if missing:
               sys.exit(1)
           PY
+
+      - name: Remove temporary Laravel environment
+        if: always()
+        working-directory: backend
+        shell: bash
+        run: |
+          rm -f .env
+          test ! -e .env
 
       - name: Upload complete PHPUnit warning diagnostics
         if: always()
