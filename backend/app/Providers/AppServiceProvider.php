@@ -3,6 +3,10 @@
 namespace App\Providers;
 
 use App\Models\User;
+use App\Services\Messaging\AttachmentScanner;
+use App\Services\Messaging\ClamAvAttachmentScanner;
+use App\Services\Messaging\ClamdProtocol;
+use App\Services\Messaging\TcpClamdProtocol;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Support\ServiceProvider;
 
@@ -13,7 +17,23 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->singleton(ClamdProtocol::class, function (): ClamdProtocol {
+            $config = config('attachment_scanning.clamd');
+
+            return new TcpClamdProtocol(
+                host: (string) $config['host'],
+                port: (int) $config['port'],
+                connectTimeoutSeconds: (float) $config['connect_timeout_seconds'],
+                readTimeoutSeconds: (float) $config['read_timeout_seconds'],
+                maxStreamBytes: (int) config('attachment_scanning.max_bytes'),
+                chunkBytes: (int) $config['chunk_bytes'],
+            );
+        });
+
+        $this->app->singleton(
+            AttachmentScanner::class,
+            fn ($app): AttachmentScanner => new ClamAvAttachmentScanner($app->make(ClamdProtocol::class)),
+        );
     }
 
     /**

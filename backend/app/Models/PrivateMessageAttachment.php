@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 use LogicException;
 
@@ -54,5 +55,11 @@ class PrivateMessageAttachment extends Model
     public function privateMessage(): BelongsTo
     {
         return $this->belongsTo(PrivateMessage::class, 'private_message_id');
+    }
+
+    public function scanAttempts(): HasMany
+    {
+        return $this->hasMany(PrivateMessageAttachmentScanAttempt::class, 'private_message_attachment_id')
+            ->orderBy('scanned_at')->orderBy('id');
     }
 }

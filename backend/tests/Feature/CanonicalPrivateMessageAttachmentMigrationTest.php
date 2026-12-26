@@ -127,6 +127,32 @@ class CanonicalPrivateMessageAttachmentMigrationTest extends TestCase
         $this->assertDatabaseHas('message_attachments', ['id' => $legacyAttachment->id]);
     }
 
+    public function test_real_migrator_rolls_back_scan_attempt_schema_without_dropping_canonical_or_legacy_tables(): void
+    {
+        $this->runAllPreAttachmentMigrations();
+        $legacyAttachment = $this->createLegacyAttachmentFixture();
+        $legacySchemaBefore = $this->legacyMessagingSchemaSnapshot();
+        $legacyRowsBefore = $this->legacyMessagingRowsSnapshot();
+
+        [$attachmentExitCode, $attachmentOutput] = $this->runCanonicalAttachmentMigration();
+        $this->assertSame(0, $attachmentExitCode, $attachmentOutput);
+
+        [$scanExitCode, $scanOutput] = $this->runCanonicalAttachmentScanMigration();
+        $this->assertSame(0, $scanExitCode, $scanOutput);
+        $this->assertTrue(Schema::hasTable('private_message_attachment_scan_results'));
+        $this->assertTrue(Schema::hasTable('private_message_attachments'));
+
+        [$rollbackExitCode, $rollbackOutput] = $this->rollbackCanonicalAttachmentScanMigration();
+
+        $this->assertSame(0, $rollbackExitCode, $rollbackOutput);
+        $this->assertFalse(Schema::hasTable('private_message_attachment_scan_results'));
+        $this->assertTrue(Schema::hasTable('private_message_attachments'));
+        $this->assertDatabaseMissing('migrations', ['migration' => $this->attachmentScanMigrationName()]);
+        $this->assertSame($legacySchemaBefore, $this->legacyMessagingSchemaSnapshot());
+        $this->assertSame($legacyRowsBefore, $this->legacyMessagingRowsSnapshot());
+        $this->assertDatabaseHas('message_attachments', ['id' => $legacyAttachment->id]);
+    }
+
     public function test_real_migrator_rolls_back_all_attachment_ddl_after_a_controlled_trigger_collision(): void
     {
         $this->runAllPreAttachmentMigrations();
@@ -167,9 +193,12 @@ class CanonicalPrivateMessageAttachmentMigrationTest extends TestCase
 
     private function runAllPreAttachmentMigrations(): void
     {
-        $target = '2026_12_31_000400_create_private_message_attachments_table.php';
+        $targets = [
+            '2026_12_31_000400_create_private_message_attachments_table.php',
+            $this->attachmentScanMigrationName().'.php',
+        ];
         foreach (glob(database_path('migrations').'/*.php') ?: [] as $migrationFile) {
-            if (basename($migrationFile) === $target) {
+            if (in_array(basename($migrationFile), $targets, true)) {
                 continue;
             }
 
@@ -187,6 +216,49 @@ class CanonicalPrivateMessageAttachmentMigrationTest extends TestCase
         ]);
         $this->assertSame(0, $exitCode, Artisan::output());
         $this->assertSame(1, (int) DB::selectOne('PRAGMA foreign_keys')->foreign_keys);
+    }
+
+    private function runCanonicalAttachmentScanMigration(): array
+    {
+        $path = database_path('migrations/'.$this->attachmentScanMigrationName().'.php');
+        $this->assertFileExists($path);
+
+        try {
+            $exitCode = Artisan::call('migrate', [
+                '--database' => 'sqlite',
+                '--path' => [$path],
+                '--realpath' => true,
+                '--force' => true,
+            ]);
+            $output = Artisan::output();
+        } catch (Throwable $exception) {
+            $exitCode = 1;
+            $output = $exception->getMessage().' '.Artisan::output();
+        }
+
+        return [$exitCode, strtolower($output)];
+    }
+
+    private function rollbackCanonicalAttachmentScanMigration(): array
+    {
+        $path = database_path('migrations/'.$this->attachmentScanMigrationName().'.php');
+        $this->assertFileExists($path);
+
+        try {
+            $exitCode = Artisan::call('migrate:rollback', [
+                '--database' => 'sqlite',
+                '--path' => [$path],
+                '--realpath' => true,
+                '--step' => 1,
+                '--force' => true,
+            ]);
+            $output = Artisan::output();
+        } catch (Throwable $exception) {
+            $exitCode = 1;
+            $output = $exception->getMessage().' '.Artisan::output();
+        }
+
+        return [$exitCode, strtolower($output)];
     }
 
     private function rollbackCanonicalAttachmentMigration(): array
@@ -235,6 +307,11 @@ class CanonicalPrivateMessageAttachmentMigrationTest extends TestCase
     private function attachmentMigrationName(): string
     {
         return '2026_12_31_000400_create_private_message_attachments_table';
+    }
+
+    private function attachmentScanMigrationName(): string
+    {
+        return '2026_12_31_000500_create_private_message_attachment_scan_results_table';
     }
 
     private function createLegacyAttachmentFixture(): MessageAttachment

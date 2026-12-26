@@ -38,6 +38,14 @@ return [
             'report' => false,
         ],
 
+        'message-attachments-private' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/message-attachments'),
+            'visibility' => 'private',
+            'throw' => true,
+            'report' => true,
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),
