@@ -9,6 +9,7 @@ use LogicException;
 /** Read-only projection of append-only Canonical scanner evidence. */
 class PrivateMessageAttachmentScanAttempt extends Model
 {
+    protected $table = 'private_message_attachment_scan_results';
     public $timestamps = false;
 
     protected $guarded = ['*'];
